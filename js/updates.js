@@ -10,7 +10,7 @@ import { shape } from './shapes.js';
 import { esc, fmt } from './util.js';
 
 /** Versione di BCW per il web (la stessa dell'app per iPhone e iPad). */
-export const VERSION = '4.0.1';
+export const VERSION = '4.1';
 
 const REPOSITORY = 'kubos5/BCW-web';
 const LAST_KEY = 'bcw.lastRunVersion';

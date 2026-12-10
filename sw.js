@@ -1,7 +1,7 @@
 // Service worker: rende BCW installabile e la apre anche offline.
 // I dati del registro sono salvati a parte (IndexedDB) dall'app stessa.
 
-const VERSION = 'bcw-v20';
+const VERSION = 'bcw-v21';
 const SHELL = [
   './',
   'index.html',
@@ -17,12 +17,15 @@ const SHELL = [
   'icons/apple-touch-icon.png',
   'js/app.js',
   'js/api.js',
+  'js/app-icon.js',
   'js/calendar-bar.js',
   'js/calendar-export.js',
+  'js/class-timetable.js',
   'js/cloud.js',
   'js/charts.js',
   'js/components.js',
   'js/date-picker.js',
+  'js/debug.js',
   'js/demo.js',
   'js/dom.js',
   'js/gradebook.js',
@@ -31,6 +34,7 @@ const SHELL = [
   'js/logo.js',
   'js/models.js',
   'js/news.js',
+  'js/notification-previews.js',
   'js/onboarding.js',
   'js/plus.js',
   'js/updates.js',
@@ -43,6 +47,7 @@ const SHELL = [
   'js/prefs.js',
   'js/reminders.js',
   'js/store.js',
+  'js/support.js',
   'js/util.js',
   'js/viewer.js',
   'js/views/index.js',
@@ -57,6 +62,8 @@ const SHELL = [
   'js/views/search.js',
   'js/views/settings.js',
   'js/views/login.js',
+  'js/views/justification.js',
+  'js/views/debug-menu.js',
 ];
 
 self.addEventListener('install', (event) => {

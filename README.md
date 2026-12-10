@@ -81,7 +81,7 @@ Il server è [BCW-api](https://github.com/kubos5/BCW-api), un Cloudflare Worker 
 
 ### BCW+
 
-Nell'app per iPhone e iPad BCW+ è un acquisto unico (2,99 €) che sblocca orario, attività in diretta e widget. Sul web per ora non si compra: come in BCW per Android tutte le funzioni sono sbloccate. Arriverà presto anche qui per l'orario, quindi in cima alle Impostazioni un banner lo spiega e in cima alla scheda Orario un avviso dice che l'orario è ancora gratuito; si nascondono con la X e si rimostrano da Impostazioni › Generale › BCW+.
+Nell'app per iPhone e iPad BCW+ è un acquisto unico (2,99 €) che sblocca orario, attività in diretta e widget. Sul web per ora non si compra: come in BCW per Android tutte le funzioni sono sbloccate. Arriverà presto anche qui per l'orario, quindi in cima alle Impostazioni un banner lo spiega e in cima alla scheda Orario un avviso dice che l'orario è ancora gratuito; si nascondono con la X e si rimostrano da Impostazioni › Generale › BCW+. Chi ha BCW+ nell'app ha in Tu l'immagine profilo con l'emblema di BCW+ (Emblema, Contorno o Semplice): sul web si vede simulando BCW+ dal menu di debug.
 
 ### Installazione come app
 
@@ -98,16 +98,17 @@ Le stesse dell'app nativa:
 - "Nei prossimi giorni" come la vista Programma di Google Calendar: la data in un riquadro (solo toccando quella si va al giorno), il nome del giorno che comprime gli elementi e gli elementi in una lista segmentata, con le stesse azioni del giorno scelto
 - ricerca dalla barra in cima alla Dashboard, con la vista e l'avatar dell'account (che apre gli account): toccandola diventa il campo e i risultati prendono il posto della pagina
 - toccando di nuovo la scheda aperta si torna in cima alla pagina in vista (anche a una pagina aperta dentro la scheda, poi alla pagina principale); se si è già in cima, la Dashboard va a domani, l'Orario al giorno con il prossimo evento e i Voti tornano alla media dell'anno
+- dalla Dashboard "Mostra in Orario" apre lo stesso giorno nell'Orario, e dall'Orario "Mostra in Dashboard" il contrario; anche dall'indirizzo (`#/timetable?giorno=2026-12-10`, `#/dashboard?giorno=…`)
 - puoi segnare i compiti come fatti e, opzionalmente, nasconderli
 - anche i compiti assegnati con il modulo Compiti di Classeviva (non solo come annotazioni dell'agenda) compaiono insieme agli altri, con il numero di allegati del docente (da aprire su Classeviva); quelli segnati come fatti su Classeviva diventano fatti anche in BCW
-- Voti con la media in primo piano e i periodi in un gruppo di pulsanti collegati, grafico dell'andamento, schede Ultimi voti (divisi per mese, espandibili e filtrabili per materia) e Materie
+- Voti con la media in primo piano e i periodi in un gruppo di pulsanti collegati, grafico dell'andamento (toccandolo o trascinando si legge la media di quel giorno), schede Ultimi voti (divisi per mese, espandibili e filtrabili per materia) e Materie
 - effetto di ogni voto sulla media della materia (▲/▼) e grafico dei voti di ogni materia
 - dato un obiettivo di media, il voto necessario nelle prossime 1-5 prove; nella pagina di una materia "Obiettivo" ed "E se prendessi…" sono due card collegate, chiuse all'inizio, e da chiusa l'obiettivo riassume il risultato
 - "E se prendessi…": come cambierebbe la media (della materia e generale) con uno o più voti ipotetici, nei Voti (scegliendo la materia di ogni voto tra tutte quelle dell'anno, anche senza voti) e nella pagina di ogni materia; i voti ipotetici non vengono salvati
 - media di tutti i voti o media delle medie, con o senza pesi
 - Tu con il profilo al centro (Gestisci account, Cambia o Aggiungi), statistiche collegate, "Da vedere" (comunicazioni e note da leggere, assenze da giustificare) e tutte le altre sezioni in liste segmentate; le Impostazioni si aprono dall'ingranaggio
 - bacheca con filtri e ricerca, "Leggi tutto" (dopo una conferma segna come lette tutte le comunicazioni, anche su Classeviva), adesione, firma e risposta alle comunicazioni e anteprima degli allegati: immagini da ingrandire (pulsanti, pizzico, doppio tocco, Ctrl + rotellina, tasti + − 0) e scorrere, adatte alla finestra o alla larghezza, anteprima a schermo intero con i controlli in alto, apertura in una nuova scheda senza scaricare e Scarica
-- note disciplinari e annotazioni, assenze e ritardi con quelli da giustificare
+- note disciplinari e annotazioni, assenze e ritardi con quelli da giustificare; con un account genitore, se la scuola le usa, le giustificazioni online (motivo, date o orario e le altre informazioni che chiede la scuola), che restano "In approvazione" finché la scuola non le approva o le respinge
 - scrutini e pagelle con riepilogo per periodo e insufficienze
 - anni precedenti: pagelle dall'archivio di Classeviva e accesso al sito per il resto
 - materiale didattico per docente e cartella, registro delle lezioni per giorno o per materia, agenda completa, materie e docenti, libri di testo, calendario scolastico con il conto alla rovescia alle prossime vacanze
@@ -118,11 +119,13 @@ Le stesse dell'app nativa:
 - consultazione offline con i dati dell'ultima volta
 - account genitore con più figli, più account salvati e passaggio dall'uno all'altro (anche tenendo premuta la scheda Tu), con una dissolvenza tra i dati di un account e quelli dell'altro; con un account BCW nel popup degli account c'è anche "Esci da BCW"
 - account BCW: account Classeviva abbinati con un solo accesso, impostazioni e orario sincronizzati tra i dispositivi (scegliendo cosa sincronizzare), scollegamento dagli account BCW anche dal lato Classeviva
-- modalità demo con dati di esempio, anche con un account già collegato (uscendo si torna all'account)
-- notifiche per nuovi voti, comunicazioni, note, assenze e compiti, da attivare in Impostazioni › Notifiche
+- modalità demo con dati di esempio, anche con un account già collegato (uscendo si torna all'account, toccandolo; senza account salvati "Esci dalla demo" nel menu degli account)
+- notifiche per nuovi voti, comunicazioni, note, assenze e compiti, da attivare in Impostazioni › Notifiche, con un'anteprima; "Nascondi i dettagli" le fa dire solo cosa c'è di nuovo ("Nuovo voto di matematica"), anche nei promemoria, che hanno la loro pagina con l'orario
+- sotto gli errori di accesso (Classeviva o account BCW) "Hai bisogno di aiuto?" apre la domanda giusta del [sito di supporto](https://bcw.kubos5.com/support); il server ufficiale di BCW si chiama così invece che con il suo indirizzo
 - impostazioni divise in Generale, Aspetto, Voti, Dashboard, Orario, Notifiche e Account; in Generale anche la versione, le note di rilascio, BCW+, "Rivedi l'introduzione" e i collegamenti su GitHub (BCW per iOS, Web e Android, il backend, l'autore e mikqsdev, che contribuisce a BCW per Android)
+- un menu di debug, di serie nascosto (si mostra da Impostazioni › Generale › BCW+ o toccando 7 volte la versione), per provare l'interfaccia: BCW+ acquistata, un'ora del giorno, rete lenta o assente, la demo come account genitore, l'introduzione da un passaggio, le note di rilascio, notifiche di prova e la diagnostica da copiare; cambia solo come BCW si mostra
 - dopo un aggiornamento un foglio mostra le note della release di GitHub di quella versione (mai alla prima apertura); si riaprono da Impostazioni › Generale › Note di rilascio
-- alla prima apertura un'introduzione guida tra colori, tema (sugli schermi larghi anche la spaziatura della barra laterale, con un'anteprima per ogni scelta), forme e movimento, vista della Dashboard, funzioni, accesso a Classeviva, account BCW e orario ricavato dalle lezioni (saltato se un orario c'è già, anche nell'account BCW): BCW parte in bianco e nero e i colori arrivano con un cerchio che si allarga dal colore scelto, con il bordo del nuovo colore come nell'app; sugli schermi larghi l'introduzione è un pannello in due colonne (titolo e forma a sinistra, scelte a destra)
+- alla prima apertura un'introduzione guida tra colori (quello che hai già ha un bordo), tema (sugli schermi larghi anche la spaziatura della barra laterale, con un'anteprima per ogni scelta), vista della Dashboard (con quella consigliata per lo schermo), funzioni, notifiche, accesso a Classeviva, account BCW e orario ricavato dalle lezioni (saltato se un orario c'è già, anche nell'account BCW): BCW parte in bianco e nero e i colori arrivano con un cerchio che si allarga dal colore scelto, con il bordo del nuovo colore come nell'app. Le funzioni dell'account BCW girano attorno a una nuvola, spiegate a turno in una card; rivedendo l'introduzione con un accesso già fatto, "Sei già dentro" mostra gli account (per aggiungerne, uscire o scollegarli) e l'account BCW. "Salta" chiede conferma; sugli schermi larghi l'introduzione è un pannello in due colonne (titolo e forma a sinistra, scelte a destra)
 - aspetto personalizzabile (Impostazioni › Aspetto): tema chiaro, scuro o automatico, colore d'accento (campioni o un colore qualsiasi) da cui si generano tutti i colori del sito, stile dei colori (Tonale, Vivace, Espressivo, Fedele, Neutro, Arcobaleno, Macedonia), contrasto, angoli più o meno arrotondati, animazioni espressive, standard o ridotte, caratteri arrotondati; "Ripristina l'aspetto di BCW" riporta tutto com'era
 
 ### Orario
@@ -136,9 +139,9 @@ La scheda Orario contiene l'orario settimanale, che si compila a mano o si gener
 - oggi una scheda in cima mostra la lezione in corso (quanto manca, con l'avanzamento, contando come una sola le ore uguali di seguito) e quella dopo, oppure la prossima lezione; si può nascondere da Impostazioni › Orario
 - toccando un evento si vedono i dettagli e si aggiungono note, file e foto, per un solo giorno o per ogni settimana
 - le verifiche segnate dai docenti su Classeviva compaiono da sole sulla lezione della materia e si possono nascondere; altre verifiche si segnano a mano, per un giorno o per ogni settimana
-- Verifiche nascoste (dal menu dell'orario): l'elenco delle verifiche nascoste, con il motivo, da cui si possono mostrare di nuovo, e le regole per nasconderle in automatico (per docente, materia, giorno della settimana, periodo, parole nel testo o materie che quel giorno non sono in orario)
+- Verifiche nascoste (dal menu dell'orario): l'elenco delle verifiche nascoste, con il motivo, da cui si possono mostrare di nuovo, e le regole per nasconderle in automatico (per docente, materia, giorno della settimana, periodo, parole nel testo o materie che quel giorno non sono in orario: quest'ultima è attiva di serie, perché di solito sono verifiche segnate nel giorno sbagliato)
 - modificando un evento si può applicare la modifica a tutti quelli con lo stesso nome
-- gli eventi uguali di seguito (es. due ore di matematica) sono uniti in un gruppo, con la barretta del colore divisa in segmenti, uno per ora; quelli contemporanei sono affiancati
+- gli eventi uguali di seguito (es. due ore di matematica) sono una card sola, con gli orari a sinistra, la linea del colore per tutta l'altezza e accanto a ogni ora ciò che riguarda solo lei (verifica, nota, file, ora in corso); toccando si apre l'ora toccata e il menu contestuale la sceglie in un sottomenu. Gli eventi contemporanei sono affiancati
 - intervalli che nella vista Giorno stanno sopra le lezioni senza cambiarne la durata e nella vista Lista sono una pillola con l'orario tra due linee ondulate
 - le verifiche nella vista Lista si possono togliere spegnendo "Mostra le verifiche" (Impostazioni o menu dell'orario)
 - il pulsante + apre un menu con nuovo evento, nuovo intervallo, Modifica orario e generazione dalle lezioni
@@ -149,6 +152,7 @@ La scheda Orario contiene l'orario settimanale, che si compila a mano o si gener
 - generazione automatica di una bozza dell'orario dalle lezioni registrate, mostrata in anteprima prima di applicarla: pillole morbide con un'onda di luce che attraversa la giornata, che applicando si assestano nell'orario; Applica, Scarta e Rigenera stanno in una barra degli strumenti al posto della barra di navigazione. Con ore che non iniziano all'ora o alla mezz'ora (es. dalle 8:10, o da 50 minuti) gli orari restano esatti e applicando l'orario passa da solo all'allineamento libero
 - per ogni evento, intervalli compresi, la scelta per l'attività in diretta dell'app per iPhone (Segui default, Mostra, Non mostrare): il web non ha attività in diretta, ma la scelta si salva nell'orario e si sincronizza
 - backup dell'orario da esportare e reimportare dalle Impostazioni (con i file allegati), compatibile con l'app BCW per iPhone e iPad
+- importazione da Class Timetable (Impostazioni › Orario › Da un'altra app, file `.timetable`): prima un'anteprima della settimana, con la scelta della settimana se l'orario ne alterna più di una, dei colori e degli intervalli da aggiungere; poi l'orario si sostituisce o si aggiunge dove è libero
 
 L'orario è salvato nel browser, separato per ogni account (il documento in `localStorage`, i file in IndexedDB); con un account BCW si sincronizza anche con il server.
 
@@ -182,7 +186,7 @@ Il sito segue [Material 3 Expressive](https://m3.material.io/):
 - forme che si trasformano l'una nell'altra nell'introduzione, e un cerchio che si allarga cambiando colori o tema chiaro e scuro, con un anello del nuovo colore sul bordo (View Transitions)
 - transizioni di Material 3: asse condiviso tra i giorni e tra le schede dei Voti, dissolvenza incrociata verso la ricerca e tra le viste Lista e Giorno dell'orario; sui telefoni, cambiando scheda, le pagine salgono dal basso
 - forme espressive (MaterialShapes): i voti in un "biscotto" a nove lobi, l'indicatore di caricamento che cambia forma ruotando, avatar e stati vuoti nelle forme di Material
-- medie in anelli con la parte piena ondulata e barre di avanzamento ondulate
+- medie in anelli con la parte piena ondulata e barre di avanzamento ondulate (lisce finché la parte piena è corta, poi l'onda cresce con lei)
 - animazioni a molla (pulsanti che stringono gli angoli alla pressione, selezioni che diventano pillole)
 
 ---
@@ -208,8 +212,12 @@ js/
 ├── lock.js           Blocco con passkey o codice
 ├── theme.js          Aspetto: colori dal colore d'accento, angoli, animazioni, caratteri
 ├── theme-boot.js     Applica l'aspetto salvato prima del primo disegno (alla prima apertura il bianco e nero)
+├── class-timetable.js Lettura degli orari di Class Timetable (ZIP e property list XML o binaria)
 ├── onboarding.js     Introduzione: passaggi, forme che si trasformano, colori scelti con il cerchio
-├── plus.js           BCW+: banner delle Impostazioni e avviso dell'Orario
+├── plus.js           BCW+: banner delle Impostazioni, avviso dell'Orario ed emblema sull'avatar
+├── support.js        Domande del sito di supporto e "Hai bisogno di aiuto?" sotto gli errori
+├── debug.js          Prove del menu di debug (BCW+, ora e rete simulate, demo come genitore)
+├── notification-previews.js Anteprime delle notifiche nelle Impostazioni e nell'introduzione
 ├── updates.js        Versione e note di rilascio da GitHub
 ├── vendor/           material-color-utilities (licenza Apache 2.0), raccolta in un file
 ├── demo.js, pdf.js   Server demo e PDF di esempio
@@ -221,7 +229,7 @@ js/
 ├── viewer.js         Anteprima dei file con zoom e schermo intero
 ├── charts.js         Grafici SVG
 ├── dom.js            Aggiornamento del DOM per confronto
-└── views/            Dashboard, Orario, Voti, Tu e sottosezioni, Bacheca, Cerca, Impostazioni, Accesso
+└── views/            Dashboard, Orario, Voti, Tu e sottosezioni, Bacheca, Cerca, Impostazioni, Accesso, giustificazioni, menu di debug
 config.json           Proxy e server BCW predefiniti
 server.js             Server statico e proxy (Node, senza dipendenze)
 proxy/                Proxy come Cloudflare Worker
