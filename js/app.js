@@ -50,6 +50,11 @@ const app = {
   searching: false,
   /** Menu del pulsante d'azione flottante aperto. */
   fabOpen: false,
+  /**
+   * Collegamento in attesa della scheda di arrivo (4.1, `openLink`): `{ tab, day, event, animated }`.
+   * Lo prende la vista al disegno (`ctx.takeLink`).
+   */
+  link: null,
   width: window.innerWidth,
   nav: { stacks: {}, current: null },
   scroll: new Map(),
@@ -139,7 +144,8 @@ function leaveHiddenTimetable() {
 }
 
 function parsePath(path) {
-  const parts = path.replace(/^#?\/?/, '').split('/').filter(Boolean);
+  // La parte dopo `?` è di un collegamento (`parseLink`), non del percorso.
+  const parts = path.replace(/^#?\/?/, '').split('?')[0].split('/').filter(Boolean);
   const name = parts[0] && routes[parts[0]] ? parts[0] : 'dashboard';
   return { name, param: parts[1] ?? null, path: [name, parts[1]].filter(Boolean).join('/') };
 }
@@ -355,7 +361,62 @@ function resetNavigation(path) {
   app.nav.stacks = { [key]: path === key ? [key] : [key, path] };
 }
 
+// MARK: - Collegamenti (4.1)
+
+/**
+ * Collegamenti tra le schede e da un indirizzo (4.1, come `model.openedLink` e i collegamenti
+ * `bcw://` dell'app): `#/timetable?giorno=AAAA-MM-GG[&evento=<id>]` e `#/dashboard?giorno=…`.
+ * "Mostra in Orario" della Dashboard e "Mostra in Dashboard" dell'Orario passano da qui.
+ */
+function parseLink(hash) {
+  const [path, query] = String(hash ?? '').replace(/^#?\/?/, '').split('?');
+  if (!query) return null;
+  const { name } = parsePath(path);
+  if (name !== 'timetable' && name !== 'dashboard') return null;
+  const params = new URLSearchParams(query);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('giorno') ?? '');
+  const day = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  const valid = day && day.getMonth() === Number(m[2]) - 1;
+  return normalizeLink({ tab: name, day: valid ? day : null, event: name === 'timetable' ? params.get('evento') : null });
+}
+
+/** Con la scheda Orario nascosta un collegamento all'orario porta allo stesso giorno della Dashboard. */
+function normalizeLink(link) {
+  if (link?.tab === 'timetable' && !model.preferences.showsTimetableTab) return { tab: 'dashboard', day: link.day, event: null };
+  return link;
+}
+
+/**
+ * Apre una scheda su un giorno (e, nell'Orario, sul dettaglio di un evento). Le pagine aperte sopra
+ * la scheda si chiudono; la vista prende il collegamento al disegno (`ctx.takeLink`) e cambia giorno
+ * con la transizione solo se era già in vista, altrimenti compare già sul giorno (come nell'app).
+ */
+export function openLink(raw) {
+  const link = normalizeLink(raw);
+  if (!link) return;
+  const tab = link.tab;
+  const stack = app.nav.stacks[tab];
+  const onScreen = app.nav.current === tab && (stack?.length ?? 1) === 1 && !app.searching;
+  app.link = { ...link, animated: onScreen };
+  if (stack && stack.length > 1) {
+    forgetPages(stack.slice(1));
+    app.nav.stacks[tab] = [tab];
+  }
+  if (app.nav.current !== tab || app.searching) {
+    selectSection(tab);
+    return;
+  }
+  syncHash();
+  app.update();
+}
+
 window.addEventListener('popstate', () => {
+  // Un indirizzo scritto a mano con un collegamento: lo prende la scheda, l'indirizzo resta pulito.
+  const link = parseLink(location.hash);
+  if (link) {
+    app.link = { ...link, animated: false };
+    history.replaceState(null, '', `#/${parsePath(location.hash).path}`);
+  }
   const path = parsePath(location.hash).path;
   const stack = app.nav.stacks[app.nav.current];
   const index = stack?.lastIndexOf(path) ?? -1;
@@ -417,6 +478,14 @@ function makeContext() {
     pageScroller,
     openSearch,
     openDatePicker,
+    openLink,
+    /** Il collegamento in attesa per questa scheda (4.1), che così non vale più per le altre volte. */
+    takeLink(tab) {
+      if (app.link?.tab !== tab) return null;
+      const link = app.link;
+      app.link = null;
+      return link;
+    },
     afterRender: (fn) => app.afterRender.push(fn),
     /** Scorre un'area senza colorare la barra superiore (scorrimenti fatti dall'app). */
     scrollQuietly,
@@ -1809,6 +1878,9 @@ let hiddenAt = null;
 async function start() {
   await Promise.all([Lock.detect(), Proxy.init(), BCWServer.init()]);
   const initial = location.hash ? parsePath(location.hash).path : null;
+  // Un collegamento nell'indirizzo (4.1): giorno ed evento li prende la scheda al primo disegno.
+  const link = parseLink(location.hash);
+  if (link) app.link = { ...link, animated: false };
   let saved = null;
   try { saved = localStorage.getItem('bcw.section'); } catch { /* ignorato */ }
   // L'app riapre l'ultima sezione visitata (su schermi larghi) o parte dalla Dashboard.

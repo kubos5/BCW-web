@@ -12,7 +12,7 @@ import {
   PASTEL_ID, TimeOfDay, Weekday, builtInPalettes, cloneEntry, colorDescription, defaultColor,
   displayTitle, duration, dynamicHex, entryColor, generateEntries, generationRange, hexString, isAutoAligned, isBreak,
   isBuiltInPalette, makeEntry, matchKey, newID, normalized, order, paletteColor, paletteSamples, parseHex, rulesCount,
-  emptyRules, seriesPositions, subjectTint, timeRange, matchTests, fileExtension, LiveActivityChoice, shiftedEntry,
+  noRules, seriesPositions, subjectTint, timeRange, matchTests, fileExtension, LiveActivityChoice, shiftedEntry,
 } from '../timetable.js';
 import { registerTestRow } from './timetable.js';
 
@@ -1250,7 +1250,7 @@ export const timetableSheetActions = {
   },
   'tt-rule-word-remove': (ctx, el) => updateRules(ctx, (r) => { r.keywords.splice(Number(el.dataset.index), 1); }),
   'tt-rule-unmatched': (ctx, el) => updateRules(ctx, (r) => { r.unmatched = el.checked; }),
-  'tt-rules-clear': (ctx) => ctx.model.timetable.setTestRules(emptyRules()),
+  'tt-rules-clear': (ctx) => ctx.model.timetable.setTestRules(noRules()),
 };
 
 export { pill };

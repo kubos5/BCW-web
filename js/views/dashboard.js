@@ -38,12 +38,37 @@ function select(ctx, day) {
   s.collapsedDays.clear();
 }
 
+/**
+ * Il giorno chiesto da un collegamento (4.1: "Mostra in Dashboard" dell'Orario, `#/dashboard?giorno=…`).
+ * Con la Dashboard già in vista cambia con la transizione, altrimenti compare già sul giorno, in cima.
+ */
+function consumeLink(ctx) {
+  const link = ctx.takeLink('dashboard');
+  if (!link) return;
+  const target = startOfDay(link.day ?? addDays(startOfDay(new Date()), 1));
+  if (link.animated) {
+    select(ctx, target);
+    return;
+  }
+  const s = dashState(ctx);
+  s.selected = target;
+  s.dir = 0;
+  s.weekDir = 0;
+  s.monthDir = 0;
+  s.collapsedDays.clear();
+  ctx.afterRender(() => {
+    const scroller = ctx.pageScroller();
+    if (scroller) ctx.scrollQuietly(scroller, 0);
+  });
+}
+
 // MARK: - Pagina
 
 export const dashboard = {
   title: 'Dashboard',
 
   render(ctx) {
+    consumeLink(ctx);
     const s = dashState(ctx);
     const day = s.selected;
     const mode = ctx.prefs.dashboardMode;
@@ -111,6 +136,10 @@ export const dashboard = {
       }
       items.push({ divider: true });
       items.push({ label: 'Vai a oggi', icon: 'sun', run: () => { select(ctx, new Date()); ctx.update(); } });
+      // Lo stesso giorno nell'Orario (4.1, come nell'app), se la scheda c'è.
+      if (prefs.showsTimetableTab) {
+        items.push({ label: 'Mostra in Orario', icon: 'timetable', run: () => ctx.openLink({ tab: 'timetable', day: dashState(ctx).selected }) });
+      }
       items.push({ label: 'Nascondi compiti fatti', icon: 'checkCircle', checked: prefs.hideCompletedHomework,
         run: () => prefs.set('hideCompletedHomework', !prefs.hideCompletedHomework) });
       if (mode === 'list' || ctx.wide) {

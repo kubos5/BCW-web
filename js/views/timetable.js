@@ -68,6 +68,58 @@ function jumpButton(ctx, selected) {
   return { title, action: 'tt-jump', help: `Vai a ${title.toLowerCase()} (Alt+T)`, label: `Vai a ${title.toLowerCase()}` };
 }
 
+/**
+ * Il giorno chiesto da un collegamento (4.1: "Mostra in Orario" della Dashboard,
+ * `#/timetable?giorno=…&evento=…`); senza giorno quello predefinito. Con l'orario già in vista cambia
+ * con la transizione, altrimenti compare già sul giorno, fuori dalla modifica e in cima.
+ */
+function consumeLink(ctx) {
+  const link = ctx.takeLink('timetable');
+  if (!link) return;
+  const s = ttState(ctx);
+  const target = startOfDay(link.day ?? defaultDay(ctx));
+  s.editing = false;
+  if (link.animated) {
+    select(ctx, target);
+  } else {
+    s.selected = target;
+    s.dir = 0;
+    s.weekDir = 0;
+    s.monthDir = 0;
+    s.scrollToHour = true;
+    ctx.afterRender(() => {
+      const scroller = ctx.pageScroller();
+      if (scroller && effectiveMode(ctx) === 'list') ctx.scrollQuietly(scroller, 0);
+    });
+  }
+  openEventDetail(ctx, link.event, target);
+}
+
+/**
+ * Il dettaglio dell'evento di un collegamento (`evento=<id>`, come nell'app). Se l'evento non c'è
+ * più (eliminato, o di un altro account) resta solo il giorno. Oggi, se è in corso un'ora successiva
+ * dello stesso gruppo di ore uguali, si apre quella. Un foglio aperto con qualcosa da non perdere
+ * (editor, generatore, colori, "Sposta gli orari", un altro dettaglio) resta: si apre solo il giorno.
+ */
+function openEventDetail(ctx, id, day) {
+  const store = ctx.model.timetable;
+  const entry = id ? store.entry(String(id).toUpperCase()) : null;
+  if (!entry) return;
+  let shown = entry;
+  if (!isBreak(entry) && isToday(day)) {
+    const now = TimeOfDay.nowMinutes();
+    if (!(entry.start <= now && now < entry.end)) {
+      const current = store.entriesOn(day, false).find((e) => !isBreak(e) && e.start > entry.start && e.start <= now && now < e.end
+        && displayTitle(e) === displayTitle(entry) && (e.room ?? '') === (entry.room ?? ''));
+      if (current) shown = current;
+    }
+  }
+  const sheet = ctx.app.sheet;
+  if (sheet && !String(sheet.id).startsWith('tt-hidden-')) return;
+  ctx.app.datePicker = null;
+  ctx.afterRender(() => ctx.openSheet(detailSheet(ctx, shown.id, day)));
+}
+
 /** Vista effettiva: in modifica sempre Giorno; il mese c'è nella Dashboard. */
 function effectiveMode(ctx) {
   if (ttState(ctx).editing) return 'day';
@@ -134,6 +186,8 @@ export const timetable = {
       // Oggi finché c'è un evento da finire, altrimenti il prossimo giorno con eventi.
       s.selected = defaultTimetableDay(store);
     }
+    // Dopo il giorno iniziale, che altrimenti prenderebbe il posto di quello chiesto.
+    consumeLink(ctx);
     if (store.draft && s.editing) s.editing = false;
     const mode = effectiveMode(ctx);
     const day = s.selected;
@@ -267,6 +321,10 @@ export const timetable = {
       const prefs = ctx.prefs;
       const isDraft = !!store.draft;
       ctx.openMenu(el, [
+        // Lo stesso giorno nella Dashboard (4.1, come nell'app); la bozza in anteprima è una modalità
+        // temporanea: si esce con Applica o Scarta.
+        { label: 'Mostra in Dashboard', icon: 'dashboard', disabled: isDraft, run: () => ctx.openLink({ tab: 'dashboard', day: ttState(ctx).selected }) },
+        { divider: true },
         // Cambia ciò che mostra la lista: sta con la scelta della vista.
         { label: 'Mostra le verifiche', icon: 'test', checked: prefs.timetableShowsTests, run: () => prefs.set('timetableShowsTests', !prefs.timetableShowsTests) },
         { label: 'Verifiche nascoste…', icon: 'eyeOff', run: () => ctx.run('tt-hidden-tests') },

@@ -383,9 +383,21 @@ function decodeOccurrence(v, strict) {
   };
 }
 
+/**
+ * Le regole di serie delle verifiche nascoste: nessuna, tranne le verifiche senza lezione in orario
+ * (4.1, come nell'app: di solito sono segnate nel giorno sbagliato).
+ */
 export function emptyRules() {
-  return { teachers: [], subjects: [], weekdays: [], periods: [], keywords: [], unmatched: false };
+  return { teachers: [], subjects: [], weekdays: [], periods: [], keywords: [], unmatched: true };
 }
+
+/** Nessuna regola, neanche quella delle verifiche senza lezione ("Elimina tutte le regole"). */
+export function noRules() {
+  return { ...emptyRules(), unmatched: false };
+}
+
+/** Le regole sono tutte spente, come quelle di serie della 4.0 (che salvava sempre `unmatched: false`). */
+const rulesAreNone = (r) => rulesCount(r) === 0;
 
 function decodeRules(v) {
   const rules = emptyRules();
@@ -395,7 +407,8 @@ function decodeRules(v) {
   rules.subjects = strings(v.subjects);
   rules.weekdays = Array.isArray(v.weekdays) ? v.weekdays.filter((x) => Number.isInteger(x) && x >= 1 && x <= 7) : [];
   rules.keywords = strings(v.keywords);
-  rules.unmatched = v.unmatched === true;
+  // Un orario senza il campo (prima della 3.2) prende il valore di serie.
+  rules.unmatched = typeof v.unmatched === 'boolean' ? v.unmatched : true;
   if (Array.isArray(v.periods)) {
     rules.periods = v.periods.map((p) => {
       const start = parseISO(p?.start);
@@ -801,6 +814,26 @@ export function readBackup(text) {
 
 const safeName = (owner) => (String(owner ?? '').replace(/[^A-Za-z0-9_-]/g, '_') || 'default');
 const storageKey = (owner) => `bcw.timetable.${safeName(owner)}`;
+const TEST_RULE_DEFAULTS_KEY = 'bcw.testRuleDefaults41';
+
+/**
+ * Aggiornando alla 4.1 (una volta per account, come `markTestRuleDefaults41` dell'app): `true` la
+ * prima volta per quell'account. Chi non aveva mai toccato le regole delle verifiche nascoste (tutte
+ * spente, come di serie nella 4.0) riceve quelle nuove; un account senza orario viene segnato subito,
+ * così "Elimina tutte le regole" fatto dopo non torna indietro.
+ */
+function markTestRuleDefaults41(owner) {
+  try {
+    const done = new Set(JSON.parse(localStorage.getItem(TEST_RULE_DEFAULTS_KEY) || '[]'));
+    const name = safeName(owner);
+    if (done.has(name)) return false;
+    done.add(name);
+    localStorage.setItem(TEST_RULE_DEFAULTS_KEY, JSON.stringify([...done].sort()));
+    return true;
+  } catch {
+    return false;
+  }
+}
 const fileSpace = (owner) => `ttfile-${safeName(owner)}`;
 
 const fileTypes = {
@@ -832,13 +865,23 @@ export class TimetableStore {
     this.draft = null;
     this.saveError = null;
     let timetable = emptyTimetable();
+    let stored = false;
     if (this.owner != null) {
       try {
         const text = localStorage.getItem(storageKey(this.owner));
-        if (text) timetable = decodeTimetable(JSON.parse(text));
+        if (text) {
+          timetable = decodeTimetable(JSON.parse(text));
+          stored = true;
+        }
       } catch { /* orario vuoto */ }
     }
     this.timetable = timetable;
+    // 4.1: le verifiche senza lezione nascoste di serie anche per chi aggiorna (senza orario salvato
+    // le regole nuove valgono già).
+    if (this.owner != null && markTestRuleDefaults41(this.owner) && stored && rulesAreNone(timetable.testRules)) {
+      timetable.testRules = emptyRules();
+      this.save();
+    }
     this.reindex();
     this.removeUnreferencedFiles();
     this.onChange?.();
