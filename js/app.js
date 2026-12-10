@@ -978,7 +978,8 @@ function searchAppBar(page) {
       ${query ? `<button class="icon-btn" data-action="search-input" data-clear="1" aria-label="Cancella" title="Cancella">${icon('x')}</button>` : ''}</div></header>`;
   }
   const actions = (page.actions ?? []).map(barItem).join('');
-  return `<header class="search-app-bar"><div class="sab-pill">
+  // Come la barra superiore prende il colore del contenitore a pagina scorsa (4.1).
+  return `<header class="search-app-bar ${app.scrolled.has(currentPath()) ? 'scrolled' : ''}"><div class="sab-pill">
     <button class="sab-open" data-action="search-open" aria-label="Cerca">${icon('search')}<span>${esc(page.searchBar.prompt ?? 'Cerca nel registro')}</span></button>
     <div class="sab-trail">${actions}${accountAvatar('account-switcher')}</div></div></header>`;
 }
@@ -1030,11 +1031,12 @@ function renderMobile(ctx, page) {
     const search = page.search ? searchField(page.search) : '';
     const refreshing = app.refreshing.has(path);
     const body = page.split ? `<div class="stack gap-16">${page.split.side}${page.split.main}</div>` : (page.body ?? '');
-    // Con una parte ferma in alto (la settimana) il contenuto non scorre sotto la barra.
-    const ignore = page.fixed || page.searchBar ? ' data-bar-ignore' : '';
-    content = `${page.fixed ? `<div class="page-fixed" data-key="fixed">${page.fixed}</div>` : ''}
+    // La parte ferma in alto (la settimana o il mese) e la barra sono una superficie sola (4.1, come
+    // nell'app): a pagina scorsa prendono insieme il colore del contenitore.
+    const fixedScrolled = app.scrolled.has(path) ? ' scrolled' : '';
+    content = `${page.fixed ? `<div class="page-fixed${fixedScrolled}" data-key="fixed">${page.fixed}</div>` : ''}
       <div class="page-main">
-        <div class="page-scroll" data-scroll="main" data-refreshable="${page.refresh ? '1' : ''}"${ignore}>
+        <div class="page-scroll" data-scroll="main" data-refreshable="${page.refresh ? '1' : ''}">
           <div class="ptr ${refreshing ? 'active' : ''}">${loadingIndicator({ contained: true })}</div>
           ${search}<div class="page-body ${page.bottomInset ? 'bottom-inset' : ''} ${page.fabMenu || page.fab || page.toolbar ? 'fab-inset' : ''}">${page.body != null || page.split ? body : ''}</div>
         </div>
@@ -1735,7 +1737,7 @@ function updateBarState(page = root.querySelector('.page.active'), { canTint = f
   const scrolled = [...page.querySelectorAll('[data-scroll]:not([data-bar-ignore])')].some((el) => el.scrollTop > threshold);
   if (scrolled === app.scrolled.has(path) || (scrolled && !canTint)) return;
   if (scrolled) app.scrolled.add(path); else app.scrolled.delete(path);
-  page.querySelector('.app-bar')?.classList.toggle('scrolled', scrolled);
+  for (const bar of page.querySelectorAll('.app-bar, .search-app-bar, .page-fixed')) bar.classList.toggle('scrolled', scrolled);
 }
 
 let pull = null;

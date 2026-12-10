@@ -966,7 +966,10 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .page.mobile .page-scroll, .page.mobile .page-fixed { animation: page-in var(--spring-dur) var(--spring); }
 @keyframes page-in { from { opacity: 0; transform: translateY(14px); } }
 /* Parte ferma sopra l'area che scorre (la settimana di Dashboard e Orario). */
-.page-fixed { flex: none; position: relative; z-index: 4; background: var(--surface); }
+.page-fixed { flex: none; position: relative; z-index: 4; background: var(--surface); transition: background-color var(--effects-dur) var(--effects); }
+/* 4.1: barra e parte ferma sono una superficie sola, che a pagina scorsa prende il colore del
+   contenitore (i giorni fuori dal mese restano senza forma, con i numeri attenuati). */
+.page-fixed.scrolled, .search-app-bar.scrolled { background: var(--surface-container); }
 .page-fixed .tt-extras { padding: 0 var(--gutter) 12px; }
 /* La settimana alla stessa altezza nelle due schede: la barra di ricerca è 4 px più alta del titolo. */
 .app-bar + .page-fixed .calendar-bar { padding-top: 4px; }
@@ -998,7 +1001,7 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .bar-text { margin: 0 4px; }
 
 /* Barra di ricerca in alto (come Gmail e Google Foto): pillola sospesa di 56 px. */
-.search-app-bar { flex: none; padding: calc(4px + var(--safe-top)) 16px 8px; background: var(--surface); position: relative; z-index: 5; }
+.search-app-bar { flex: none; padding: calc(4px + var(--safe-top)) 16px 8px; background: var(--surface); position: relative; z-index: 5; transition: background-color var(--effects-dur) var(--effects); }
 .sab-pill {
   display: flex;
   align-items: center;
