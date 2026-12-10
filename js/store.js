@@ -915,6 +915,32 @@ export class AppModel {
     return this.run(parseAbsencesResponse, 'absences/details', (r) => { this.absences = r.events.sort((a, b) => b.date - a.date); });
   }
 
+  /**
+   * Account genitore (il codice comincia con "G"): può giustificare online; l'introduzione non saluta
+   * per nome, perché il nome sulla tessera è quello dello studente.
+   */
+  get isParentAccount() {
+    if (this.card) return this.card.usrType === 'G';
+    return (this.activeAccount?.credentials?.ident ?? '').toUpperCase().startsWith('G');
+  }
+
+  /** Giustificazioni online della scuola (4.1): `null` se non attive, non raggiungibili o senza account. */
+  async justificationConfig() {
+    if (!this.client) return null;
+    try {
+      return await this.client.justificationConfig();
+    } catch {
+      return null;
+    }
+  }
+
+  /** Invia una giustificazione e ricarica le assenze (lo stato diventa "in approvazione"). */
+  async justify(request) {
+    if (!this.client) throw APIError.notAuthenticated();
+    await this.client.justify(request);
+    await this.loadAbsences();
+  }
+
   sortedNotices(items) {
     return items.filter((n) => !n.isDeleted).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
   }
@@ -1144,7 +1170,8 @@ export class AppModel {
   events(day) { return this.index(this.agenda, (e) => e.begin, 'eventsIndex').get(dayKey(day)) ?? []; }
   absencesOn(day) { return this.index(this.absences, (a) => a.date, 'absencesIndex').get(dayKey(day)) ?? []; }
   calendarStatus(day) { return this.index(this.calendarDays, (d) => d.date, 'calendarIndex').get(dayKey(day))?.[0] ?? null; }
-  get unjustifiedAbsences() { return this.absences.filter((a) => !a.isJustified); }
+  /** Da giustificare: non giustificati e non già giustificati online in attesa della scuola. */
+  get unjustifiedAbsences() { return this.absences.filter((a) => !a.isJustified && !a.isAwaitingApproval); }
 }
 
 /**

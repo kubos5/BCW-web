@@ -914,7 +914,9 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .status-line .icon { width: 20px; height: 20px; }
 
 .warning-box { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-l); background: var(--poor-container); color: var(--on-poor-container); font-weight: 600; font-size: 14px; }
-.warning-box .icon { width: 22px; height: 22px; }
+.warning-box .icon { width: 22px; height: 22px; flex: none; }
+.warning-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.warning-text small { font-size: 13px; font-weight: 400; }
 
 /* Avanzamento lineare ondulato: parte piena ondulata, spazio, traccia e punto finale. */
 .wavy-progress { position: relative; height: 12px; display: flex; align-items: center; }
@@ -2237,6 +2239,9 @@ textarea.reply { width: 100%; }
 .date-box { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; }
 .date-box .numeral { font-size: 22px; line-height: 26px; }
 .date-box small { font-size: 11px; color: var(--on-surface-variant); font-weight: 600; text-transform: uppercase; }
+/* "Giustifica" (4.1, account genitore): sotto la riga, allineato al testo dopo la data. */
+.absence-justify { display: flex; padding-left: 56px; margin-top: 10px; }
+.justify-note { padding: 0 4px; }
 .topic-row { display: grid; grid-template-columns: 56px 1fr; gap: 10px; font-size: 14px; line-height: 20px; }
 .topic-row > :first-child { color: var(--on-surface-variant); }
 .day-navigator { display: flex; align-items: center; gap: 8px; }

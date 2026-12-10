@@ -113,9 +113,12 @@ export function debugPane(ctx, h) {
     buttonRow('Aggiorna tutto', 'debug-refresh', 'refresh', { disabled: model.isRefreshing }),
     buttonRow('Svuota la cache e aggiorna', 'debug-clear-cache', 'trash'),
     valueRow('Compiti da', homeworkRoute(model), { iconName: 'listUnchecked' }),
+    toggleRow('Demo come genitore', d.demoParent, 'debug-demo-parent', {
+      iconName: 'users', subtitle: 'Per provare le giustificazioni online in Assenze e ritardi',
+    }),
   ], {
     header: 'Rete e dati',
-    footer: 'La rete simulata vale per le richieste a Classeviva, anche nella demo: lenta per vedere i caricamenti, assente per i dati salvati e gli errori. Vale finché la pagina resta aperta.',
+    footer: 'La rete simulata vale per le richieste a Classeviva, anche nella demo: lenta per vedere i caricamenti, assente per i dati salvati e gli errori. Vale finché la pagina resta aperta. La demo come genitore resta in questo browser.',
   }));
   parts.push(section([
     valueRow('Permesso', permissionLabel(), { iconName: 'bellActive' }),
@@ -182,7 +185,19 @@ export const debugActions = {
     }
   },
   'debug-menu-visible': (ctx, el) => DebugOverrides.setMenuVisible(el.checked),
-  'debug-reset': () => DebugOverrides.reset(),
+  'debug-reset': (ctx) => {
+    const parent = DebugOverrides.demoParent;
+    DebugOverrides.reset();
+    if (parent && ctx.model.isDemo) ctx.model.refreshAll();
+  },
+  // La demo cambia tessera (e codice dell'account): si ricarica tutto.
+  'debug-demo-parent': (ctx, el) => {
+    DebugOverrides.setDemoParent(el.checked);
+    if (ctx.model.isDemo) {
+      ctx.model.refreshAll();
+      ctx.toast(el.checked ? 'La demo ora è un account genitore' : 'La demo ora è un account studente', 'users');
+    }
+  },
   'debug-plus': (ctx, el) => DebugOverrides.setPlus(el.value),
   'debug-step': (ctx, el) => { debugState(ctx).step = el.value; },
   'debug-error': (ctx) => {

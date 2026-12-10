@@ -62,7 +62,15 @@ export class DemoTransport {
     this.yearOffset = yearOffset;
     // Le adesioni e le firme della demo restano finché la pagina è aperta.
     this.replies = new Map();
+    // Giustificazioni online inviate nella demo (giorno e tipo): finché la pagina è aperta sono "in approvazione".
+    this.sentJustifications = new Set();
   }
+
+  /**
+   * Account genitore nella demo, per provare le giustificazioni online (4.1): dal menu di debug, come
+   * `-BCWDemoParent YES` dell'app e il file `demo-parent` delle build di prova di Android.
+   */
+  get isParent() { return DebugOverrides.demoParent; }
 
   get referenceDate() {
     const d = startOfDay(new Date());
@@ -89,7 +97,7 @@ export class DemoTransport {
 
     if (path === '/auth/login') {
       return json({
-        ident: 'S1234567X', firstName: 'GIULIA', lastName: 'ESPOSITO',
+        ident: this.isParent ? 'G1234567X' : 'S1234567X', firstName: 'GIULIA', lastName: 'ESPOSITO',
         token: 'demo-token', release: isoLocal(new Date()),
         expire: isoLocal(new Date(Date.now() + 90 * 60_000)),
       });
@@ -117,7 +125,19 @@ export class DemoTransport {
         const today = startOfDay(new Date());
         return json({ lessons: this.lessons(from ?? today, to ?? today) });
       }
-      case 'absences': return json({ events: this.absences() });
+      case 'absences':
+        // Giustificazioni online (account genitore): configurazione e invio.
+        if (route[1] === 'librettowebconf') return json(this.justificationConfig());
+        if (route[1] === 'librettoweb') {
+          let request = null;
+          try { request = method === 'POST' && body ? JSON.parse(body) : null; } catch { /* corpo non valido */ }
+          if (request?.dateStart) {
+            this.sentJustifications.add(`${request.dateStart}|${Number(request.evtType) || 0}`);
+            return json({ msg: 'ok' });
+          }
+          return json({ items: [] });
+        }
+        return json({ events: this.absences() });
       case 'noticeboard':
         if (route[1] === 'read') return json(this.noticeDetail(Number(route[3]) || 0, body));
         if (route[1] === 'attach') {
@@ -159,7 +179,7 @@ export class DemoTransport {
 
   card() {
     return {
-      ident: 'S1234567X', usrType: 'S', usrId: 1234567,
+      ident: this.isParent ? 'G1234567X' : 'S1234567X', usrType: this.isParent ? 'G' : 'S', usrId: 1234567,
       firstName: 'GIULIA', lastName: 'ESPOSITO', birthDate: '2009-03-21',
       fiscalCode: 'SPSGLI09C61F205X', schCode: 'MIPS00000', schName: 'LICEO SCIENTIFICO STATALE',
       schDedication: 'ALESSANDRO VOLTA', schCity: 'MILANO', schProv: 'MI',
@@ -333,13 +353,33 @@ export class DemoTransport {
       const code = isLast ? 'ABR0' : ['ABA0', 'ABR0', 'ABU0', 'ABA0', 'ABR1'][n % 5];
       const justified = !isLast && (index < days.length - 4 || n % 2 === 0);
       const hour = code === 'ABU0' ? 5 : (code === 'ABA0' ? null : 2);
+      const type = code === 'ABA0' ? 0 : (code === 'ABU0' ? 2 : 1);
+      const sent = this.sentJustifications.has(`${dayKey(days[index])}|${type}`);
       return {
         evtId: 700_000 + n, evtCode: code, evtDate: dayKey(days[index]), evtHPos: hour,
         evtValue: 1, isJustified: justified,
         justifReasonCode: justified ? 'A' : '', justifReasonDesc: justified ? 'Motivi di salute' : '',
         hoursAbsence: [],
+        evtTime: code === 'ABU0' ? '12:10' : (code === 'ABA0' ? '' : '08:40'),
+        webJustifStatus: sent ? 1 : 0,
       };
     });
+  }
+
+  /** Giustificazioni online della demo: tutti i tipi attivi, i motivi di Classeviva. */
+  justificationConfig() {
+    return {
+      enableJustA: true, enableJustR: true, enableJustU: true,
+      numDaysStopA: 99, numDaysStopR: 99, numDaysStopU: 99, maxPeriodDays: 15,
+      otherInfo: [{ id: 1, desc: "L'alunno è stato visitato da un medico" }],
+      causals: [
+        { code: 'A', usercode: 'A', shortdesc: 'Salute', longdesc: 'Motivi di salute' },
+        { code: 'AC', usercode: 'AC', shortdesc: 'Salute + certificato', longdesc: 'Motivi di salute con certificato medico' },
+        { code: 'B', usercode: 'B', shortdesc: 'Famiglia', longdesc: 'Motivi di famiglia' },
+        { code: 'C', usercode: 'C', shortdesc: 'Altro', longdesc: 'Altri motivi' },
+        { code: 'D', usercode: 'D', shortdesc: 'Trasporti', longdesc: 'Problemi di trasporto' },
+      ],
+    };
   }
 
   notices() {

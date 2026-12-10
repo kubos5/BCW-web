@@ -353,9 +353,12 @@ function absenceTint(absence) {
 export function absenceRow(absence, { showsReason = false } = {}) {
   const kind = AbsenceKind[absence.kind];
   const tone = absenceTint(absence);
+  // Giustificata online (4.1, account genitore): manca l'approvazione della scuola, o l'ha respinta.
   const status = absence.isJustified
     ? `<span class="justified" title="Giustificata">${icon('checkSealFill')}</span>`
-    : pill('Da giustificare', { short: 'Da giust.', color: 'var(--poor)' });
+    : absence.isAwaitingApproval ? pill('In approvazione', { short: 'In appr.', color: 'var(--fair)' })
+      : absence.isRejected ? pill('Respinta', { short: 'Resp.', color: 'var(--poor)' })
+        : pill('Da giustificare', { short: 'Da giust.', color: 'var(--poor)' });
   return `<div class="absence-row">
     <span class="absence-letter shaped numeral" style="--shape-fill:var(--${tone}-container);color:var(--on-${tone}-container)">${shape('cookie6Sided')}<span>${kind.letter}</span></span>
     <div class="grow"><div class="row-title">${kind.title}</div><div class="row-sub">${esc(absence.detail)}</div>

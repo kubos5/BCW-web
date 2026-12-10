@@ -5,6 +5,7 @@
 
 const MENU_KEY = 'bcw.debug.menuVisible';
 const PLUS_KEY = 'bcw.debug.plus';
+const DEMO_PARENT_KEY = 'bcw.debug.demoParent';
 
 /**
  * BCW+ sul web: di serie tutto è sbloccato e BCW+ non si compra. "Con BCW+" mostra ciò che vede chi
@@ -45,6 +46,8 @@ export const DebugOverrides = {
   /** L'orario fa come se fosse questo minuto del giorno (evento in corso, card "Adesso", linea dell'ora). */
   nowMinute: null,
   network: 'normal',
+  /** La demo è un account genitore, per provare le giustificazioni online (4.1, come `-BCWDemoParent` dell'app). */
+  demoParent: load(DEMO_PARENT_KEY) === '1',
 
   setMenuVisible(on) {
     this.menuVisible = Boolean(on);
@@ -61,12 +64,17 @@ export const DebugOverrides = {
     if (Object.hasOwn(DebugNetwork, value)) this.network = value;
   },
 
+  setDemoParent(on) {
+    this.demoParent = Boolean(on);
+    save(DEMO_PARENT_KEY, this.demoParent ? '1' : null);
+  },
+
   /** Ha BCW+ acquistata (solo simulata: sul web BCW+ non si compra ancora). */
   get isSupporter() { return this.plus === 'supporter'; },
 
   /** Qualche prova è attiva (per l'avviso in cima al menu). */
   get isActive() {
-    return this.plus !== 'automatic' || this.nowMinute != null || this.network !== 'normal';
+    return this.plus !== 'automatic' || this.nowMinute != null || this.network !== 'normal' || this.demoParent;
   },
 
   /** Toglie tutte le prove (il menu resta). */
@@ -74,6 +82,7 @@ export const DebugOverrides = {
     this.setPlus('automatic');
     this.nowMinute = null;
     this.network = 'normal';
+    this.setDemoParent(false);
   },
 
   /**
