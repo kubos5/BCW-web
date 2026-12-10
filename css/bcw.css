@@ -2936,14 +2936,25 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .ob-summary strong { display: block; font-size: 18px; font-weight: 600; }
 .ob-summary small { display: block; font-size: 14px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ob-summary-art { width: 52px; height: 52px; color: var(--on-secondary-container); --shape-fill: var(--secondary-container); }
-/* La settimana dell'anteprima: una colonna per giorno, le lezioni come pillole con l'onda di luce. */
-.ob-glance { display: flex; gap: 4px; padding: 10px; border-radius: var(--r-xl); background: var(--surface-container-low); }
-.ob-glance-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.ob-glance-day > small { font-size: 12px; font-weight: 650; color: var(--on-surface-variant); text-align: center; }
-.ob-glance-col { position: relative; }
-.ob-glance-block { position: absolute; display: grid; place-items: center; overflow: hidden; padding: 0 3px; border-radius: var(--r-m); background: color-mix(in srgb, var(--tint) 34%, var(--surface));
+/* La settimana dell'anteprima (introduzione e Class Timetable): una colonna per giorno, le lezioni
+   come pillole con l'onda di luce, gli intervalli sopra come pillole nel loro colore staccate dalle
+   lezioni da un filo dello sfondo (4.1). */
+.week-glance { display: flex; gap: 4px; padding: 10px; border-radius: var(--r-xl); background: var(--surface-container-low); }
+.week-glance-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.week-glance-day > small { font-size: 12px; font-weight: 650; color: var(--on-surface-variant); text-align: center; }
+.week-glance-col { position: relative; }
+.week-glance-block { position: absolute; display: grid; place-items: center; overflow: hidden; padding: 0 3px; border-radius: var(--r-m); background: color-mix(in srgb, var(--tint) 34%, var(--surface));
   animation: ob-in var(--spring-slow-dur) var(--spring) calc(50ms + var(--i, 0) * 55ms) backwards; }
-.ob-glance-name { position: relative; z-index: 2; font-size: 10.5px; line-height: 13px; font-weight: 650; color: var(--on-surface); text-align: center; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.week-glance-name { position: relative; z-index: 2; font-size: 10.5px; line-height: 13px; font-weight: 650; color: var(--on-surface); text-align: center; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.week-glance-break { position: absolute; left: 0; width: calc(100% - 2px); z-index: 3; border-radius: var(--r-full); outline: 1.5px solid var(--surface-container-low); outline-offset: -0.75px;
+  animation: ob-in var(--spring-slow-dur) var(--spring) calc(50ms + var(--i, 0) * 55ms) backwards; }
+/* Importazione da Class Timetable (4.1): in cima la forma con l'icona, il nome del file e il riassunto. */
+.ct-header { display: flex; align-items: center; gap: 14px; padding: 0 4px; }
+.ct-header-art { flex: none; width: 52px; height: 52px; color: var(--on-secondary-container); --shape-fill: var(--secondary-container); }
+.ct-header-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ct-header-text strong { font-size: 18px; font-weight: 600; color: var(--on-surface); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ct-header-text small { font-size: 14px; color: var(--on-surface-variant); }
+.ct-import > .list-footer { padding: 0 16px; margin: 0; }
 @media (min-width: 600px) {
   .ob-content { padding-left: 32px; padding-right: 32px; }
   .ob-actions { padding-left: 32px; padding-right: 32px; padding-bottom: 24px; }

@@ -22,8 +22,8 @@ import { Reminders } from './reminders.js';
 import { Lock } from './lock.js';
 import { APIError, Proxy } from './api.js';
 import { BCWServer } from './cloud.js';
-import { Weekday, entryColor, isBreak, timetableLayout } from './timetable.js';
-import { generationFields, makeTimetableDraft } from './views/timetable-sheets.js';
+import { isBreak } from './timetable.js';
+import { generationFields, makeTimetableDraft, weekGlance } from './views/timetable-sheets.js';
 import { themePreview } from './views/settings.js';
 import { offerLinking, proxyWarning } from './views/login.js';
 
@@ -805,41 +805,10 @@ function previewPage(ctx, draft) {
   const lessons = draft.entries.filter((e) => !isBreak(e)).length;
   return stepParts('Ecco la tua settimana',
     `${plural(lessons, '1 lezione ricavata', '# lezioni ricavate')} da ${plural(draft.analyzedDays, '1 giorno', '# giorni')} di registro. Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.`,
-    stagger(1, weekGlance(ctx, draft)),
+    stagger(1, weekGlance(ctx, draft.entries)),
     `${nextButton({ title: "Applica l'orario", action: 'ob-apply' })}
     <div class="ob-row">${button('Cambia le ore', { action: 'ob-regenerate', style: 'tonal', cls: 's wide' })}
       <button class="btn text s wide" data-action="ob-next">Non ora</button></div>`);
-}
-
-/**
- * La settimana dell'anteprima: una colonna per giorno, con le lezioni come pillole nella loro
- * tinta e l'onda di luce dell'anteprima dell'orario.
- */
-function weekGlance(ctx, draft) {
-  const store = ctx.model.timetable;
-  // Sugli schermi larghi c'è posto per ore più alte.
-  const hourHeight = ctx.wide ? 54 : 40;
-  const days = [1, 2, 3, 4, 5, 6, 7].map((w) => ({ w, entries: draft.entries.filter((e) => e.weekday === w) })).filter((d) => d.entries.length);
-  const starts = draft.entries.map((e) => e.start);
-  const ends = draft.entries.map((e) => e.end);
-  const first = Math.floor((starts.length ? Math.min(...starts) : 480) / 60) * 60;
-  const last = Math.max(first + 60, Math.ceil((ends.length ? Math.max(...ends) : 840) / 60) * 60);
-  const height = ((last - first) / 60) * hourHeight;
-  let order = 0;
-  const columns = days.map(({ w, entries }, column) => {
-    const blocks = timetableLayout(entries).clusters.flatMap((cluster) => cluster.blocks.map((p) => ({ ...p, lanes: cluster.columns })));
-    const items = blocks.map(({ block, column: lane, lanes }) => {
-      const entry = block.entries[0];
-      const top = ((block.start - first) / 60) * hourHeight;
-      const h = Math.max(14, ((block.end - block.start) / 60) * hourHeight - 3);
-      order += 1;
-      const delay = (block.start / 420) % 3.4 - 3.4;
-      return `<span class="ob-glance-block" style="--tint:${entryColor(entry, store)};top:${top}px;height:${h}px;left:calc(${(lane / lanes) * 100}%);width:calc(${100 / lanes}% - 2px);--i:${column + order % 6}">
-        <span class="draft-sheen" style="animation-delay:${delay.toFixed(3)}s"></span><span class="ob-glance-name">${esc(entry.title || 'Senza titolo')}</span></span>`;
-    }).join('');
-    return `<div class="ob-glance-day"><small>${esc(Weekday.shortName(w))}</small><div class="ob-glance-col" style="height:${height}px">${items}</div></div>`;
-  }).join('');
-  return `<div class="ob-glance" role="img" aria-label="Anteprima della settimana">${columns}</div>`;
 }
 
 async function generate(ctx) {

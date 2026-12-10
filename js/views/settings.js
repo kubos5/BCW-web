@@ -15,7 +15,9 @@ import { makeICS, downloadFile } from '../calendar-export.js';
 import { accountColorID, accountInitials } from '../store.js';
 import { subjectColor } from '../components.js';
 import { readBackup, Alignment } from '../timetable.js';
+import { readClassTimetable } from '../class-timetable.js';
 import { requestAlignment } from './timetable.js';
+import { classTimetableSheet } from './timetable-sheets.js';
 import { esc, fmt, GradeFormat, sentenceCased, nameCased, startOfDay } from '../util.js';
 import { proxySheet } from './login.js';
 import { BCWServer, SyncCategory } from '../cloud.js';
@@ -275,7 +277,15 @@ function timetablePane(ctx) {
   ], {
     header: "Backup dell'orario",
     footer: `${synced ? "L'orario si sincronizza con il tuo account BCW." : "L'orario è salvato solo in questo browser."} Il backup contiene eventi, colori, note e file; importarlo sostituisce l'orario attuale.`,
-  }) + `<input type="file" id="tt-import-input" accept=".json,application/json" hidden data-change="tt-import-file">` + timetableSyncSection(ctx);
+  }) + `<input type="file" id="tt-import-input" accept=".json,application/json" hidden data-change="tt-import-file">` + section([
+    buttonRow('Importa da Class Timetable…', 'ct-import-pick', 'download', { disabled: !hasOwner }),
+  ], {
+    // Da un'altra app (4.1, richiesta dell'utente all'app): gli orari esportati da Class Timetable.
+    // Il selettore accetta qualsiasi file (i `.timetable` non hanno un tipo noto): il contenuto si
+    // controlla leggendolo.
+    header: "Da un'altra app",
+    footer: "Gli orari esportati da Class Timetable (file .timetable), con i loro colori se vuoi. Prima di importarlo vedi un'anteprima.",
+  }) + `<input type="file" id="ct-import-input" hidden data-change="ct-import-file">` + timetableSyncSection(ctx);
 }
 
 function timetableSyncSection(ctx) {
@@ -872,6 +882,21 @@ export const settings = {
       }
     },
     'tt-import': () => document.getElementById('tt-import-input')?.click(),
+    // Orario di Class Timetable (4.1): letto il file, il foglio con l'anteprima.
+    'ct-import-pick': () => document.getElementById('ct-import-input')?.click(),
+    'ct-import-file': async (ctx, el) => {
+      const file = el.files?.[0];
+      el.value = '';
+      if (!file) return;
+      let timetable;
+      try {
+        timetable = await readClassTimetable(await file.arrayBuffer());
+      } catch (error) {
+        ctx.confirm({ title: 'Importazione non riuscita', message: error.message, confirmLabel: 'OK', cancelLabel: null });
+        return;
+      }
+      ctx.openSheet(classTimetableSheet(ctx, timetable, file.name.replace(/\.[^.]*$/, '') || file.name));
+    },
     'tt-import-file': async (ctx, el) => {
       const file = el.files?.[0];
       el.value = '';

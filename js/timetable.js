@@ -748,17 +748,27 @@ export function generateEntries(lessons, settings, today = new Date()) {
       }
     }
   }
-  for (const weekday of [...new Set(entries.map((e) => e.weekday))].sort((a, b) => a - b)) {
-    const dayEntries = entries.filter((e) => e.weekday === weekday);
-    for (const rule of settings.breaks) {
-      if (!(rule.duration > 0)) continue;
-      const end = Math.min(1440, rule.start + rule.duration);
-      if (!dayEntries.some((e) => e.start < end && rule.start < e.end)) continue;
-      entries.push(makeEntry({ weekday, start: rule.start, end, kind: 'breakTime', title: 'Intervallo' }));
-    }
-  }
+  entries.push(...timetableBreaks(settings.breaks, entries));
   entries.sort((a, b) => (a.weekday - b.weekday) || (a.start - b.start) || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
   return { entries, analyzedDays: byDay.size };
+}
+
+/**
+ * Gli intervalli fissi come eventi, solo nei giorni in cui c'è lezione a quell'ora (generazione e
+ * importazione da Class Timetable, 4.1).
+ */
+export function timetableBreaks(rules, lessons) {
+  const result = [];
+  for (const weekday of [...new Set(lessons.map((e) => e.weekday))].sort((a, b) => a - b)) {
+    const dayLessons = lessons.filter((e) => e.weekday === weekday && !isBreak(e));
+    for (const rule of rules) {
+      if (!(rule.duration > 0)) continue;
+      const end = Math.min(1440, rule.start + rule.duration);
+      if (!dayLessons.some((e) => e.start < end && rule.start < e.end)) continue;
+      result.push(makeEntry({ weekday, start: rule.start, end, kind: 'breakTime', title: 'Intervallo' }));
+    }
+  }
+  return result;
 }
 
 // MARK: - Backup
@@ -1322,6 +1332,30 @@ export class TimetableStore {
         t.entries.push(...additions);
       }
       t.generation = draft.settings;
+    });
+    this.draft = null;
+    this.removeUnreferencedFiles();
+    this.onChange?.();
+  }
+
+  /**
+   * Importa gli eventi di un altro orario (Class Timetable, 4.1): sostituisce gli eventi o aggiunge
+   * solo quelli che non si sovrappongono, come la bozza. Con orari fuori dalle mezz'ore passa da sé
+   * all'allineamento libero, che li tiene esatti. Colori, palette e regole delle verifiche restano.
+   */
+  importEntries(entries, replacing) {
+    const current = this.timetable.entries;
+    const added = replacing ? entries : entries.filter((n) => !current.some((o) => o.weekday === n.weekday &&
+      isBreak(o) === isBreak(n) && o.start < n.end && n.start < o.end));
+    const needsFree = this.alignment === 'automatic' && added.some((e) => !isAutoAligned(e));
+    this.mutate((t) => {
+      if (needsFree) t.alignment = 'free';
+      if (replacing) {
+        t.entries = added;
+        t.occurrences = {};
+      } else {
+        t.entries.push(...added);
+      }
     });
     this.draft = null;
     this.removeUnreferencedFiles();
