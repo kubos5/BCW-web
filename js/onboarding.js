@@ -685,7 +685,7 @@ function bcwPage(ctx) {
   if (model.isCloud) {
     return stepParts('Sei nel tuo account BCW', 'Impostazioni, orario e account abbinati ti seguono su ogni dispositivo.',
       stagger(1, `<div class="ob-summary"><span class="ob-summary-art shaped">${shape('cookie9Sided')}${icon('cloud')}</span>
-        <span class="grow"><strong>${esc(model.cloudUser?.username ?? '')}</strong><small>${esc(BCWServer.isConfigured ? hostOf(BCWServer.base) : '')}</small></span></div>`),
+        <span class="grow"><strong>${esc(model.cloudUser?.username ?? '')}</strong><small>${esc(BCWServer.isConfigured ? BCWServer.displayName : '')}</small></span></div>`),
       nextButton({ loading: ob.checkingTimetable }));
   }
   const subtitle = "È facoltativo. Con un nome utente e una password ritrovi tutto su ogni dispositivo, anche nell'app per iPhone e iPad.";
@@ -723,10 +723,6 @@ function bcwPage(ctx) {
     stagger(1, form),
     nextButton({ title: create ? 'Crea account' : 'Accedi', action: 'ob-bcw-submit', disabled, loading: ob.bcwLoading })
       + (isTyping(ctx) ? '' : '<button class="btn text s wide" data-action="ob-bcw-choice" data-value="none">Indietro</button>'));
-}
-
-function hostOf(base) {
-  try { return new URL(base).host; } catch { return base; }
 }
 
 async function bcwSubmit(ctx) {

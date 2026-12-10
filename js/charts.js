@@ -95,12 +95,81 @@ function render(spec, width) {
   for (const dot of dots) {
     svg += `<circle cx="${x(dot.date)}" cy="${y(dot.value)}" r="6" fill="${dot.color}" class="chart-dot"><title>${dot.title ?? ''}</title></circle>`;
   }
-  // L'ultimo valore: un punto grande con l'anello del colore della card.
+  // L'ultimo valore: un punto grande con l'anello del colore della card. Con `select` il punto è un
+  // segno che si sposta sul punto scelto, con una linea tratteggiata (`chart-marker`).
   if (spec.lastDot && line.length) {
     const p = line[line.length - 1];
-    svg += `<circle cx="${x(p.date)}" cy="${y(p.value)}" r="7" fill="${color}" class="chart-dot"/>`;
+    if (spec.select) {
+      svg += `<g class="chart-marker" style="transform:translate(${x(p.date).toFixed(1)}px,0)">`
+        + `<line class="chart-sel-rule" x1="0" x2="0" y1="${top}" y2="${top + plotH}"/>`
+        + `<circle class="chart-dot chart-sel-dot" cx="0" cy="0" r="7" fill="${color}" style="transform:translateY(${y(p.value).toFixed(1)}px)"/></g>`;
+    } else {
+      svg += `<circle cx="${x(p.date)}" cy="${y(p.value)}" r="7" fill="${color}" class="chart-dot"/>`;
+    }
   }
-  return svg + '</svg>';
+  return { svg: svg + '</svg>', points: line.map((p) => ({ x: x(p.date), y: y(p.value), date: p.date, value: p.value })) };
+}
+
+/**
+ * Toccando, trascinando o passando con il puntatore sul grafico si legge il valore del punto più
+ * vicino (come nell'app: la media di quel giorno in grande sopra il grafico, una linea tratteggiata
+ * e il punto grande lì); lasciando torna l'ultimo. Cambia solo il segno e l'intestazione, senza
+ * ridisegnare il grafico. `spec.select`: `{ value, detail }` (selettori nella card, dal contenitore
+ * `.card`), `format(valore)`, `date(data)` e `lastLabel`.
+ */
+function makeSelectable(el) {
+  if (el.chartSelectable) return;
+  el.chartSelectable = true;
+  el.style.touchAction = 'pan-y';
+  let index = null;
+  const apply = (next) => {
+    const spec = specs.get(el.dataset.chart);
+    const points = el.chartPoints ?? [];
+    if (!spec?.select || !points.length) return;
+    if (next != null && next >= points.length) next = null;
+    if (next === index) return;
+    index = next;
+    const point = points[index ?? points.length - 1];
+    const marker = el.querySelector('.chart-marker');
+    if (marker) {
+      marker.style.transform = `translate(${point.x.toFixed(1)}px,0)`;
+      marker.classList.toggle('active', index != null);
+      marker.querySelector('.chart-sel-dot')?.style.setProperty('transform', `translateY(${point.y.toFixed(1)}px)`);
+    }
+    const card = el.closest('.card');
+    const value = card?.querySelector(spec.select.value);
+    const detail = card?.querySelector(spec.select.detail);
+    if (value) value.textContent = spec.select.format(point.value);
+    if (detail) detail.textContent = index == null ? spec.select.lastLabel : spec.select.date(point.date);
+    if (index != null) navigator.vibrate?.(5);
+  };
+  const nearest = (event) => {
+    const points = el.chartPoints ?? [];
+    if (!points.length) return null;
+    const x = event.clientX - el.getBoundingClientRect().left;
+    let best = 0;
+    for (let i = 1; i < points.length; i++) {
+      if (Math.abs(points[i].x - x) <= Math.abs(points[best].x - x)) best = i;
+    }
+    return best;
+  };
+  let pressed = false;
+  el.addEventListener('pointerdown', (event) => {
+    pressed = true;
+    apply(nearest(event));
+  });
+  el.addEventListener('pointermove', (event) => {
+    // Con il mouse basta passare sopra; con il dito o la penna solo trascinando.
+    if (pressed || event.pointerType === 'mouse') apply(nearest(event));
+  });
+  const end = (event) => {
+    pressed = false;
+    if (event.type !== 'pointerup' || event.pointerType !== 'mouse') apply(null);
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerleave', end);
+  el.chartReset = () => { index = -1; apply(null); };
 }
 
 /** Disegna (o ridisegna, se cambiati) i grafici presenti nella pagina. */
@@ -113,6 +182,13 @@ export function drawCharts(root) {
     const signature = `${width}|${spec.signature}`;
     if (el.dataset.signature === signature) continue;
     el.dataset.signature = signature;
-    el.innerHTML = render(spec, width);
+    const { svg, points } = render(spec, width);
+    el.innerHTML = svg;
+    el.chartPoints = points;
+    if (spec.select) {
+      makeSelectable(el);
+      // Altri punti (periodo, materia, misura): la scelta di prima non vale più.
+      el.chartReset();
+    }
   }
 }

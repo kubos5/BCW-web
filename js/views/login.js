@@ -7,7 +7,8 @@ import { spinner, button, segmented } from '../components.js';
 import { shape } from '../shapes.js';
 import { logo } from '../logo.js';
 import { APIError, Proxy } from '../api.js';
-import { BCWServer } from '../cloud.js';
+import { BCWServer, isOfficialBCWServer } from '../cloud.js';
+import { SupportTopic, loginErrorBox, supportForClassevivaLogin, supportForCloud } from '../support.js';
 import { esc } from '../util.js';
 
 function loginState(ctx) {
@@ -120,8 +121,9 @@ function closeKeyboard() {
 /** Il fuoco nei campi decide la disposizione compatta dei telefoni (tastiera aperta). */
 const focusAttrs = ' data-focus="login-focus" data-blur="login-blur"';
 
+/** L'errore, con "Hai bisogno di aiuto?" che apre la domanda giusta del sito di supporto (4.1). */
 function errorLine(s) {
-  return s.error ? `<p class="login-error">${icon('alertTriangleFill')}<span>${esc(s.error)}</span></p>` : '';
+  return s.error ? loginErrorBox(s.error, s.errorHelp) : '';
 }
 
 function classevivaForm(ctx, s, { adding, linkingFirst, compact = false }) {
@@ -293,11 +295,20 @@ export function proxySheet() {
 }
 
 /** Indirizzo del server BCW (BCW-api). */
+/** Cosa succede lasciando vuoto l'indirizzo: il server ufficiale o quello di `config.json`. */
+function defaultServerHint() {
+  if (!BCWServer.defaultBase || isOfficialBCWServer(BCWServer.defaultBase)) {
+    return "Lascia vuoto per usare il server ufficiale di BCW, oppure inserisci l'indirizzo di un altro server.";
+  }
+  return `Lascia vuoto per usare quello predefinito (<code>${esc(BCWServer.defaultBase)}</code>), oppure inserisci l'indirizzo di un altro server.`;
+}
+
 export function cloudServerSheet() {
   return {
     id: 'cloud-server',
     render: (ctx) => {
-      const s = ctx.state('cloud-server', () => ({ value: BCWServer.isCustom ? BCWServer.base : '' }));
+      // Vuoto con il server ufficiale: il suo indirizzo non si mostra (4.1, come nell'app).
+      const s = ctx.state('cloud-server', () => ({ value: BCWServer.isCustom && !BCWServer.isOfficial ? BCWServer.base : '' }));
       const locked = ctx.model.isCloud;
       return {
         title: 'Server BCW',
@@ -306,8 +317,8 @@ export function cloudServerSheet() {
         body: `<div class="stack gap-14 sheet-pad">
           <p class="body-text">Il server BCW (BCW-api) conserva gli account BCW, gli account Classeviva abbinati e le impostazioni e gli orari sincronizzati.</p>
           ${locked
-    ? `<p class="caption secondary">Stai usando <code>${esc(BCWServer.base)}</code>. Per cambiare server esci prima dall'account BCW.</p>`
-    : `<p class="caption secondary">Lascia vuoto per usare quello predefinito${BCWServer.defaultBase ? ` (<code>${esc(BCWServer.defaultBase)}</code>)` : ''}, oppure inserisci l'indirizzo di un altro server.</p>
+    ? `<p class="caption secondary">Stai usando ${BCWServer.isOfficial ? 'il server ufficiale di BCW' : `<code>${esc(BCWServer.base)}</code>`}. Per cambiare server esci prima dall'account BCW.</p>`
+    : `<p class="caption secondary">${defaultServerHint()}</p>
           <input class="text-input" type="url" placeholder="https://bcw-api.esempio.workers.dev" value="${esc(s.value)}" data-input="cloud-server-input" autocapitalize="none" spellcheck="false">`}
         </div>`,
       };
@@ -333,6 +344,7 @@ async function signIn(ctx, ident) {
       ctx.openSheet(profileSheet(ctx));
     } else {
       s.error = error.message;
+      s.errorHelp = supportForClassevivaLogin(error);
     }
   } finally {
     s.loading = false;
@@ -370,11 +382,13 @@ async function cloudSubmit(ctx) {
   if (s.register) {
     if (s.bcwPassword.length < 8) {
       s.error = 'La password deve avere almeno 8 caratteri.';
+      s.errorHelp = SupportTopic.bcwLocked;
       ctx.update();
       return;
     }
     if (s.bcwPassword !== s.bcwConfirm) {
       s.error = 'Le due password non coincidono.';
+      s.errorHelp = SupportTopic.bcwLocked;
       ctx.update();
       return;
     }
@@ -390,6 +404,7 @@ async function cloudSubmit(ctx) {
     if (candidates.length) offerLinking(ctx, candidates);
   } catch (error) {
     s.error = error.message;
+    s.errorHelp = supportForCloud(error);
   } finally {
     s.loading = false;
     ctx.update();

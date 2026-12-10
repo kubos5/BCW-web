@@ -29,6 +29,9 @@ const defaults = {
   timetableShowsNowCard: true,
   showsTimetableTab: true,
   newsNotifications: [],
+  // 4.1: notifiche senza dettagli (voti, testi, docenti), anche nei promemoria. Solo in questo
+  // browser, come le notifiche.
+  notificationsHideDetails: false,
   unsyncedCategories: [],
   // BCW+ (4.0.1): banner in cima alle Impostazioni e avviso in cima all'Orario. Solo in questo
   // browser, come `showsPlusBanner` nell'app.
@@ -140,6 +143,12 @@ export class Preferences {
     for (const key of APPEARANCE_KEYS) this.values[key] = defaults[key];
     this.save();
   }
+
+  /**
+   * Notifiche senza i dettagli (4.1, come nell'app): dicono solo cosa c'è di nuovo ("Nuovo voto di
+   * matematica"), per la privacy o per non rovinarsi la sorpresa. Vale anche per i promemoria.
+   */
+  get notificationsHideDetails() { return this.values.notificationsHideDetails === true; }
 
   newsEnabled(kind) { return this.values.newsNotifications.includes(kind); }
 

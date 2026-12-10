@@ -19,6 +19,8 @@ import { requestAlignment } from './timetable.js';
 import { esc, fmt, GradeFormat, sentenceCased, nameCased, startOfDay } from '../util.js';
 import { proxySheet } from './login.js';
 import { BCWServer, SyncCategory } from '../cloud.js';
+import { SupportTopic, supportURL, loginErrorBox } from '../support.js';
+import { reminderPreview } from '../notification-previews.js';
 import { PLUS_PRICE, plusBanner } from '../plus.js';
 
 import { VERSION, Updates } from '../updates.js';
@@ -319,24 +321,61 @@ function syncStatus(sync) {
   }
 }
 
+/**
+ * Impostazioni › Notifiche (4.1, come nell'app): in alto le novità, poi i dettagli da nascondere e in
+ * fondo la sottopagina dei promemoria (prima i promemoria stavano in cima, sulla pagina).
+ */
 function notificationsPane(ctx) {
+  const p = ctx.prefs;
+  const supported = Reminders.supported;
+  const news = section([
+    ...Object.values(NewsKind).map((kind) => toggleRow(kind.title, p.newsEnabled(kind.id), 'pref-news', { iconName: kind.icon, disabled: !supported, params: { kind: kind.id } })),
+    listItem({
+      title: 'Le notifiche arrivano in ritardo?', href: supportURL(SupportTopic.lateNotifications), cls: 'form-button',
+      leading: `<span class="form-icon">${icon('help')}</span>`,
+    }),
+  ], {
+    header: 'Novità',
+    footer: supported
+      ? 'Una notifica per ogni novità trovata aggiornando i dati mentre BCW è aperta (anche in secondo piano o installata come app).'
+      : 'Questo browser non supporta le notifiche.',
+  });
+  const privacy = section([
+    toggleRow('Nascondi i dettagli', p.notificationsHideDetails, 'pref-hide-details', { iconName: 'visibilityOff', subtitle: 'Niente voti, testi o docenti nelle notifiche' }),
+  ], {
+    header: 'Privacy',
+    footer: 'Le notifiche dicono solo cosa c\'è di nuovo, per esempio «Nuovo voto di matematica»: il resto lo vedi aprendo BCW. Utile per la privacy, o per non rovinarti la sorpresa.',
+  });
+  const reminders = section([listItem({
+    title: 'Promemoria', subtitle: p.get('homeworkReminders') ? `La sera prima, alle ${p.get('reminderHour')}:00` : 'Spenti',
+    action: 'settings-sub', params: { pane: 'reminders' }, cls: 'form-row',
+    leading: `<span class="form-icon">${icon('bell')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }),
+  })]);
+  return news + privacy + reminders;
+}
+
+/**
+ * Impostazioni › Notifiche › Promemoria (4.1, come nell'app): in alto l'anteprima della notifica,
+ * sotto l'interruttore, l'orario (sempre al suo posto, spento finché i promemoria sono spenti) e
+ * l'esportazione dell'agenda.
+ */
+function remindersPane(ctx) {
   const p = ctx.prefs;
   const enabled = p.get('homeworkReminders');
   const hours = [];
   for (let h = 14; h <= 22; h++) hours.push([h, `${h}:00`]);
-  return section([
-    toggleRow('Promemoria compiti e verifiche', enabled, 'pref-reminders', { iconName: 'bell', disabled: !Reminders.supported }),
-    enabled ? row('Orario', select(hours, p.get('reminderHour'), 'pref-reminder-hour', { label: 'Orario' }), { iconName: 'clock' }) : '',
-    buttonRow("Esporta l'agenda nel Calendario", 'export-agenda', 'calendarPlus'),
-  ], {
-    header: 'Promemoria',
-    footer: Reminders.supported
-      ? 'Ricevi una notifica la sera prima di ogni compito o verifica, mentre BCW è aperta (anche in secondo piano o installata come app). I compiti segnati come fatti vengono saltati. Per avvisi sempre affidabili esporta l\'agenda nel Calendario: ogni compito e verifica avrà un avviso all\'orario scelto.'
-      : 'Questo browser non supporta le notifiche. Puoi esportare l\'agenda nel Calendario: ogni compito e verifica avrà un avviso la sera prima.',
-  }) + section(Object.values(NewsKind).map((kind) => toggleRow(kind.title, p.newsEnabled(kind.id), 'pref-news', { iconName: kind.icon, disabled: !Reminders.supported }).replace('data-change="pref-news"', `data-change="pref-news" data-kind="${kind.id}"`)), {
-    header: 'Novità',
-    footer: 'Una notifica per ogni novità trovata aggiornando i dati mentre BCW è aperta (anche in secondo piano o installata come app).',
-  });
+  return reminderPreview({ hour: p.get('reminderHour'), enabled, hidingDetails: p.notificationsHideDetails })
+    + section([
+      toggleRow('Promemoria compiti e verifiche', enabled, 'pref-reminders', { iconName: 'bell', disabled: !Reminders.supported }),
+    ], {
+      footer: Reminders.supported
+        ? 'Ricevi una notifica la sera prima di ogni compito o verifica, mentre BCW è aperta (anche in secondo piano o installata come app). I compiti segnati come fatti vengono saltati.'
+        : 'Questo browser non supporta le notifiche: esporta l\'agenda nel Calendario per avere un avviso la sera prima di ogni compito o verifica.',
+    })
+    + section([
+      row('Orario', select(hours, p.get('reminderHour'), 'pref-reminder-hour', { label: 'Orario', disabled: !enabled }), { iconName: 'clock', cls: enabled ? '' : 'dimmed' }),
+      buttonRow("Esporta l'agenda nel Calendario", 'export-agenda', 'calendarPlus'),
+    ], { footer: 'Per avvisi sempre affidabili, anche con BCW chiusa: ogni compito e verifica avrà un avviso all\'orario scelto.' });
 }
 
 /** Righe degli account salvati: tocco = passa a quell'account; il cestino lo rimuove. */
@@ -358,7 +397,10 @@ export function accountsSection(ctx, { showsHeader = true } = {}) {
   if (!model.isDemo) rows.push(buttonRow('Prova la demo', 'start-demo', 'sparkles'));
   const tap = ctx.wide ? 'Fai clic su un account per passare ad esso.' : 'Tocca un account per passare ad esso.';
   let footer;
-  if (cloud) {
+  if (model.isDemo && model.accounts.length) {
+    // Nella demo si esce toccando un account (4.1, come nell'app).
+    footer = `Stai usando la demo: ${ctx.wide ? 'fai clic su' : 'tocca'} un account per uscire e tornare ai tuoi dati.`;
+  } else if (cloud) {
     footer = `Gli account Classeviva abbinati all'account BCW ${model.cloudUser?.username ?? ''}: li ritrovi accedendo con l'account BCW su qualsiasi dispositivo.${model.accounts.length > 1 ? ` ${tap}` : ''}`;
   } else {
     footer = model.accounts.length > 1
@@ -375,7 +417,7 @@ export function accountsSection(ctx, { showsHeader = true } = {}) {
 export function cloudSection(ctx) {
   const model = ctx.model;
   const serverRow = listItem({
-    title: 'Server BCW', subtitle: BCWServer.isConfigured ? BCWServer.host : 'Non impostato', action: 'cloud-server-sheet',
+    title: 'Server BCW', subtitle: BCWServer.isConfigured ? BCWServer.displayName : 'Non impostato', action: 'cloud-server-sheet',
     leading: `<span class="form-icon">${icon('server')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }), cls: 'form-button',
   });
   if (!model.isCloud) {
@@ -476,6 +518,15 @@ const panes = {
   accounts: { title: 'Account', icon: 'users', tint: 'var(--subject-5)', render: accountsPane },
 };
 
+/**
+ * Sottopagine di una sottopagina (4.1: Notifiche › Promemoria). Sui telefoni sono pagine aperte con
+ * `settings/<nome>`; sugli schermi larghi stanno nel dettaglio, con la loro sottopagina scelta
+ * nell'elenco e la freccia per tornarci.
+ */
+const subpanes = {
+  reminders: { title: 'Promemoria', parent: 'notifications', render: remindersPane },
+};
+
 export const settings = {
   title: 'Impostazioni',
 
@@ -483,23 +534,26 @@ export const settings = {
     const param = ctx.route.param;
     if (ctx.wide) {
       const s = ctx.state('settings', { pane: 'general' });
-      if (param && panes[param] && s.routedPane !== param) {
-        s.pane = param;
+      if (param && (panes[param] || subpanes[param]) && s.routedPane !== param) {
+        s.pane = subpanes[param]?.parent ?? param;
+        s.sub = subpanes[param] ? param : null;
         s.routedPane = param;
       }
       const pane = panes[s.pane] ?? panes.general;
+      const sub = subpanes[s.sub]?.parent === s.pane ? subpanes[s.sub] : null;
       // Elenco e dettaglio affiancati (layout elenco-dettaglio di Material 3).
       // In cima all'elenco il banner di BCW+ (come nell'app, sopra le sottopagine).
       const list = plusBanner(ctx) + listGroup(Object.entries(panes).map(([key, p]) => listItem({
         title: p.title, action: 'settings-pane', params: { value: key }, cls: key === s.pane ? 'selected' : '', leading: iconBadge(p.icon, p.tint, 40),
       })));
-      return {
-        title: 'Impostazioni',
-        split: { sideWidth: 320, side: list, main: `<div class="form readable" data-key="pane-${s.pane}">${pane.render(ctx)}</div>` },
-      };
+      const main = sub
+        ? `<div class="form readable" data-key="sub-${s.sub}"><div class="settings-sub-head"><button class="icon-btn" data-action="settings-sub-back" aria-label="${esc(pane.title)}" title="${esc(pane.title)}">${icon('arrowBack')}</button><h2>${esc(sub.title)}</h2></div>${sub.render(ctx)}</div>`
+        : `<div class="form readable" data-key="pane-${s.pane}">${pane.render(ctx)}</div>`;
+      return { title: 'Impostazioni', split: { sideWidth: 320, side: list, main } };
     }
-    if (param && panes[param]) {
-      return { title: panes[param].title, body: `<div class="form">${panes[param].render(ctx)}</div>`, bottomInset: true };
+    const page = panes[param] ?? subpanes[param];
+    if (page) {
+      return { title: page.title, body: `<div class="form">${page.render(ctx)}</div>`, bottomInset: true };
     }
     // Su schermi stretti: elenco delle sottopagine.
     const nav = (key) => {
@@ -515,8 +569,29 @@ export const settings = {
   },
 
   actions: {
-    'settings-pane': (ctx, el) => { ctx.state('settings', {}).pane = el.dataset.value; },
+    'settings-pane': (ctx, el) => {
+      const s = ctx.state('settings', {});
+      s.pane = el.dataset.value;
+      s.sub = null;
+    },
     'settings-open': (ctx, el) => ctx.navigate(`settings/${el.dataset.pane}`),
+    'settings-sub': (ctx, el) => {
+      if (!ctx.wide) {
+        ctx.navigate(`settings/${el.dataset.pane}`);
+        return;
+      }
+      ctx.state('settings', {}).sub = el.dataset.pane;
+      ctx.afterRender(() => {
+        const scroller = document.querySelector('.page.active .split-main');
+        if (scroller) ctx.scrollQuietly(scroller, 0);
+      });
+    },
+    'settings-sub-back': (ctx) => { ctx.state('settings', {}).sub = null; },
+    'pref-hide-details': (ctx, el) => {
+      ctx.prefs.set('notificationsHideDetails', el.checked);
+      // I promemoria già in programma vanno riscritti.
+      ctx.model.rescheduleReminders();
+    },
     'pref-average-mode': (ctx, el) => ctx.prefs.set('averageMode', el.value),
     'pref-weighted': (ctx, el) => ctx.prefs.set('weightedAverage', el.checked),
     'pref-dashboard-mode': (ctx, el) => ctx.prefs.set('dashboardMode', el.value),
@@ -854,7 +929,7 @@ function cloudPasswordSheet() {
           ${field('current', 'Password attuale', 'current-password')}
           ${field('next', 'Nuova password (almeno 8 caratteri)', 'new-password')}
           ${field('confirm', 'Ripeti la nuova password', 'new-password')}
-          ${s.error ? `<p class="login-error">${icon('alertTriangleFill')}<span>${esc(s.error)}</span></p>` : ''}
+          ${s.error ? loginErrorBox(s.error) : ''}
         </div>`,
       };
     },
@@ -872,7 +947,7 @@ function cloudDeleteSheet() {
         body: `<div class="stack gap-14 sheet-pad">
           <p class="body-text">Verranno eliminati l'account BCW ${esc(ctx.model.cloudUser?.username ?? '')}, gli abbinamenti con gli account Classeviva, le impostazioni sincronizzate e gli orari salvati sul server, con i loro file. Da questo browser spariranno gli account abbinati.</p>
           <input class="text-input" type="password" autocomplete="current-password" placeholder="Password dell'account BCW" value="${esc(s.password)}" data-input="cloud-delete-input">
-          ${s.error ? `<p class="login-error">${icon('alertTriangleFill')}<span>${esc(s.error)}</span></p>` : ''}
+          ${s.error ? loginErrorBox(s.error) : ''}
           <button class="btn danger m wide" data-action="cloud-delete-confirm"${s.loading ? ' disabled' : ''}>${s.loading ? spinner() : "<span>Elimina l'account BCW</span>"}</button>
         </div>`,
       };
@@ -918,9 +993,13 @@ export function accountSwitcherSheet() {
     id: 'account-switcher',
     closesOnSessionChange: true,
     // Con l'account BCW anche l'uscita (3.3, come nell'app), con la conferma di Impostazioni › Account.
+    // Nella demo senza account salvati anche l'uscita dalla demo (4.1, come nell'app): con un account
+    // salvato si esce toccandolo.
     render: (ctx) => ({
       title: 'Account', size: 'medium',
-      body: `<div class="form sheet-form">${accountsSection(ctx, { showsHeader: false })}${ctx.model.isCloud ? section([
+      body: `<div class="form sheet-form">${accountsSection(ctx, { showsHeader: false })}${ctx.model.isDemo && !ctx.model.accounts.length ? section([
+        buttonRow('Esci dalla demo', 'sign-out', 'logout', { destructive: true }),
+      ], { footer: ctx.model.demoExitMessage }) : ''}${ctx.model.isCloud ? section([
         buttonRow('Esci da BCW', 'cloud-sign-out', 'logout', { destructive: true }),
       ], { footer: `Hai effettuato l'accesso con l'account BCW ${ctx.model.cloudUser?.username ?? ''}.` }) : ''}</div>`,
     }),

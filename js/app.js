@@ -16,7 +16,7 @@ import { Reminders } from './reminders.js';
 import { Proxy } from './api.js';
 import { BCWServer } from './cloud.js';
 import { esc } from './util.js';
-import { avatar, collapsible, loadingIndicator, subjectColor } from './components.js';
+import { avatar, collapsible, fitWavyProgress, loadingIndicator, subjectColor } from './components.js';
 import { shape } from './shapes.js';
 import { logo } from './logo.js';
 import { routes, sections, sectionGroups, commonActions, sectionBadge } from './views/index.js';
@@ -541,6 +541,7 @@ function render() {
   drawCharts(root);
   fitDayTitles();
   fitLoginTitles();
+  fitWavyProgress(root);
   animateMorphShapes(root);
   positionMenu();
   const pending = app.afterRender.splice(0);

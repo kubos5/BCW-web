@@ -207,6 +207,8 @@ function trendCard(book, period, subjectId) {
     lastDot: true,
     monthAxis: true,
     label: 'Andamento della media',
+    // Toccando o trascinando si legge la media di quel giorno (come nell'app).
+    select: { value: '.trend-value strong', detail: '.trend-value span', format: (v) => GradeFormat.average(v), date: (d) => fmt.longDay(d), lastLabel: 'ultimo voto' },
     signature: `${period}|${subjectId}|${points.length}|${last.value}|${book.weighted}|${book.mode}`,
   });
   return `<div class="card trend-card"><div class="trend-head"><div><span class="trend-label">Andamento della media</span>
