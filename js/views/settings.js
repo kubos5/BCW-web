@@ -21,7 +21,9 @@ import { proxySheet } from './login.js';
 import { BCWServer, SyncCategory } from '../cloud.js';
 import { SupportTopic, supportURL, loginErrorBox } from '../support.js';
 import { reminderPreview } from '../notification-previews.js';
-import { PLUS_PRICE, plusBanner } from '../plus.js';
+import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
+import { DebugOverrides } from '../debug.js';
+import { debugPane, debugActions } from './debug-menu.js';
 
 import { VERSION, Updates } from '../updates.js';
 
@@ -41,7 +43,7 @@ function toggleRow(label, checked, action, { iconName, subtitle, disabled = fals
 }
 
 /** `mono`: valori tecnici (versione, codici) in carattere monospazio (4.0, come nell'app). */
-const valueRow = (label, value, { mono = false } = {}) => row(label, `<span class="form-value${mono ? ' mono' : ''}">${esc(value)}</span>`, { cls: 'value-row' });
+const valueRow = (label, value, { mono = false, iconName } = {}) => row(label, `<span class="form-value${mono ? ' mono' : ''}">${esc(value)}</span>`, { cls: 'value-row', iconName });
 
 function buttonRow(label, action, iconName, { destructive = false, disabled = false, params = {} } = {}) {
   return listItem({ title: label, action, params, cls: `form-button ${destructive ? 'danger' : ''}`, disabled, leading: `<span class="form-icon">${icon(iconName)}</span>` });
@@ -152,7 +154,8 @@ function serverSection() {
 function aboutSection(ctx) {
   const loading = ctx.state('release-notes', { loading: false }).loading;
   return section([
-    valueRow('Versione', VERSION, { mono: true }),
+    // 7 tocchi di fila mostrano il menu di debug (4.1, come nell'app).
+    `<div class="list-item form-row value-row" data-action="version-tap"><span class="li-text"><strong>Versione</strong></span><span class="form-value mono">${esc(VERSION)}</span></div>`,
     // Le note della release su GitHub (4.0, come nell'app), nello stesso foglio che si apre dopo un
     // aggiornamento.
     listItem({
@@ -174,12 +177,19 @@ function aboutSection(ctx) {
  */
 function plusSection(ctx) {
   const p = ctx.prefs;
+  const supporter = isPlusSupporter();
   return section([
     toggleRow('Mostra il banner nelle Impostazioni', p.showsPlusBanner, 'pref-plus-banner', { iconName: 'globe' }),
     toggleRow("Mostra l'avviso nell'Orario", p.showsTimetablePlusNotice, 'pref-plus-notice', { iconName: 'workspacePremium' }),
+    // L'avatar in cima a Tu con BCW+ (4.1, come nell'app): sul web solo con BCW+ simulata.
+    supporter ? row('Immagine profilo', select(Object.entries(PlusAvatarStyle), p.plusAvatarStyle, 'pref-plus-avatar', { label: 'Immagine profilo' }), { iconName: 'person', subtitle: 'In Tu' }) : '',
+    // Il menu di debug, di serie nascosto (4.1): la voce va in fondo alle Impostazioni.
+    toggleRow('Mostra il menu di debug', DebugOverrides.menuVisible, 'debug-menu-visible', { iconName: 'tune', subtitle: 'In fondo alle Impostazioni' }),
   ], {
     header: 'BCW+',
-    footer: `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco l'orario richiederà BCW+, un pagamento unico di ${PLUS_PRICE}, come nell'app per iPhone e iPad.`,
+    footer: supporter
+      ? "BCW+ simulata dal menu di debug: Tu mostra l'immagine profilo di chi ha BCW+ nell'app."
+      : `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco l'orario richiederà BCW+, un pagamento unico di ${PLUS_PRICE}, come nell'app per iPhone e iPad.`,
   });
 }
 
@@ -516,7 +526,12 @@ const panes = {
   timetable: { title: 'Orario', icon: 'timetable', tint: 'var(--subject-3)', render: timetablePane },
   notifications: { title: 'Notifiche', icon: 'bellActive', tint: 'var(--fair)', render: notificationsPane },
   accounts: { title: 'Account', icon: 'users', tint: 'var(--subject-5)', render: accountsPane },
+  // 4.1: di serie nascosto (`DebugOverrides.menuVisible`), in fondo all'elenco.
+  debug: { title: 'Debug', icon: 'tune', tint: 'var(--error)', render: (ctx) => debugPane(ctx, { section, row, toggleRow, valueRow, buttonRow }) },
 };
+
+/** Le sottopagine che si vedono: il menu di debug solo se è stato mostrato. */
+const paneVisible = (key) => key !== 'debug' || DebugOverrides.menuVisible;
 
 /**
  * Sottopagine di una sottopagina (4.1: Notifiche › Promemoria). Sui telefoni sono pagine aperte con
@@ -534,24 +549,28 @@ export const settings = {
     const param = ctx.route.param;
     if (ctx.wide) {
       const s = ctx.state('settings', { pane: 'general' });
-      if (param && (panes[param] || subpanes[param]) && s.routedPane !== param) {
+      if (param && ((panes[param] && paneVisible(param)) || subpanes[param]) && s.routedPane !== param) {
         s.pane = subpanes[param]?.parent ?? param;
         s.sub = subpanes[param] ? param : null;
         s.routedPane = param;
       }
+      // Il menu di debug nascosto mentre è aperto: si torna a Generale.
+      if (!paneVisible(s.pane)) s.pane = 'general';
       const pane = panes[s.pane] ?? panes.general;
       const sub = subpanes[s.sub]?.parent === s.pane ? subpanes[s.sub] : null;
       // Elenco e dettaglio affiancati (layout elenco-dettaglio di Material 3).
       // In cima all'elenco il banner di BCW+ (come nell'app, sopra le sottopagine).
-      const list = plusBanner(ctx) + listGroup(Object.entries(panes).map(([key, p]) => listItem({
+      const paneItem = ([key, p]) => listItem({
         title: p.title, action: 'settings-pane', params: { value: key }, cls: key === s.pane ? 'selected' : '', leading: iconBadge(p.icon, p.tint, 40),
-      })));
+      });
+      const list = plusBanner(ctx) + listGroup(Object.entries(panes).filter(([key]) => key !== 'debug').map(paneItem))
+        + (paneVisible('debug') ? listGroup([paneItem(['debug', panes.debug])]) : '');
       const main = sub
         ? `<div class="form readable" data-key="sub-${s.sub}"><div class="settings-sub-head"><button class="icon-btn" data-action="settings-sub-back" aria-label="${esc(pane.title)}" title="${esc(pane.title)}">${icon('arrowBack')}</button><h2>${esc(sub.title)}</h2></div>${sub.render(ctx)}</div>`
         : `<div class="form readable" data-key="pane-${s.pane}">${pane.render(ctx)}</div>`;
       return { title: 'Impostazioni', split: { sideWidth: 320, side: list, main } };
     }
-    const page = panes[param] ?? subpanes[param];
+    const page = (paneVisible(param) ? panes[param] : null) ?? subpanes[param];
     if (page) {
       return { title: page.title, body: `<div class="form">${page.render(ctx)}</div>`, bottomInset: true };
     }
@@ -563,12 +582,14 @@ export const settings = {
     };
     return {
       title: 'Impostazioni',
-      body: `<div class="form">${plusBanner(ctx)}${section([nav('general'), nav('appearance')])}${section(['grades', 'dashboard', 'timetable', 'notifications'].map(nav))}${section([nav('accounts')])}</div>`,
+      body: `<div class="form">${plusBanner(ctx)}${section([nav('general'), nav('appearance')])}${section(['grades', 'dashboard', 'timetable', 'notifications'].map(nav))}${section([nav('accounts')])}${paneVisible('debug') ? section([nav('debug')]) : ''}</div>`,
       bottomInset: true,
     };
   },
 
   actions: {
+    ...debugActions,
+    'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },
     'settings-pane': (ctx, el) => {
       const s = ctx.state('settings', {});
       s.pane = el.dataset.value;

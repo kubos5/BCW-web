@@ -1,0 +1,87 @@
+// Le prove del menu di debug (Impostazioni › Debug, 4.1, come `DebugOverrides` dell'app e di BCW per
+// Android). Cambiano come BCW si mostra, non i dati: niente arriva a Classeviva o al server BCW.
+// Restano in questo browser solo la voce del menu e BCW+ simulata; ora simulata e rete valgono finché
+// la pagina resta aperta, così una rete "spenta" o un'ora finta non restano per sbaglio.
+
+const MENU_KEY = 'bcw.debug.menuVisible';
+const PLUS_KEY = 'bcw.debug.plus';
+
+/**
+ * BCW+ sul web: di serie tutto è sbloccato e BCW+ non si compra. "Con BCW+" mostra ciò che vede chi
+ * l'ha acquistata nell'app (l'emblema in Tu e "Immagine profilo" in Generale › BCW+).
+ */
+export const DebugPlus = {
+  automatic: 'Web, tutto sbloccato',
+  supporter: 'Con BCW+ acquistata',
+};
+
+/** Rete simulata per le richieste a Classeviva (anche nella demo). */
+export const DebugNetwork = {
+  normal: 'Normale',
+  slow: 'Lenta (3 s)',
+  offline: 'Senza rete',
+};
+
+function load(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function save(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch { /* spazio pieno o archiviazione bloccata: vale finché la pagina resta aperta */ }
+}
+
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+export const DebugOverrides = {
+  /**
+   * La voce Debug nelle Impostazioni, di serie nascosta: si mostra da Impostazioni › Generale › BCW+
+   * o con 7 tocchi su "Versione" in Impostazioni › Generale › Informazioni.
+   */
+  menuVisible: load(MENU_KEY) === '1',
+  plus: Object.hasOwn(DebugPlus, load(PLUS_KEY) ?? '') ? load(PLUS_KEY) : 'automatic',
+  /** L'orario fa come se fosse questo minuto del giorno (evento in corso, card "Adesso", linea dell'ora). */
+  nowMinute: null,
+  network: 'normal',
+
+  setMenuVisible(on) {
+    this.menuVisible = Boolean(on);
+    save(MENU_KEY, this.menuVisible ? '1' : null);
+  },
+
+  setPlus(value) {
+    if (!Object.hasOwn(DebugPlus, value)) return;
+    this.plus = value;
+    save(PLUS_KEY, value === 'automatic' ? null : value);
+  },
+
+  setNetwork(value) {
+    if (Object.hasOwn(DebugNetwork, value)) this.network = value;
+  },
+
+  /** Ha BCW+ acquistata (solo simulata: sul web BCW+ non si compra ancora). */
+  get isSupporter() { return this.plus === 'supporter'; },
+
+  /** Qualche prova è attiva (per l'avviso in cima al menu). */
+  get isActive() {
+    return this.plus !== 'automatic' || this.nowMinute != null || this.network !== 'normal';
+  },
+
+  /** Toglie tutte le prove (il menu resta). */
+  reset() {
+    this.setPlus('automatic');
+    this.nowMinute = null;
+    this.network = 'normal';
+  },
+
+  /**
+   * Prima di ogni richiesta a Classeviva (proxy e demo): attesa o errore di rete. `offline` riceve
+   * l'errore da lanciare, così questo modulo non dipende dal client.
+   */
+  async simulateNetwork(offline) {
+    if (this.network === 'slow') await sleep(3000);
+    else if (this.network === 'offline') throw offline();
+  },
+};

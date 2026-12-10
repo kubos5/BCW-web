@@ -89,6 +89,13 @@ export const Reminders = {
     this.check();
   },
 
+  /** Promemoria in programma (menu di debug). */
+  scheduledCount() {
+    const now = Date.now();
+    const delivered = new Set(load(DELIVERED_KEY, []));
+    return load(PLAN_KEY, []).filter((item) => item.fireAt > now && !delivered.has(item.id)).length;
+  },
+
   /** Invia i promemoria arrivati all'orario (entro qualche ora, per non disturbare a notte fonda). */
   async check() {
     if (!this.supported || Notification.permission !== 'granted') return;

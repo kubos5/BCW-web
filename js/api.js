@@ -7,6 +7,7 @@
 // o `proxy/cloudflare-worker.js`), che inoltra soltanto verso i server di Classeviva.
 
 import { HOMEWORK_PATH, isHomeworksResponse, parseHomeworksResponse, parseLoginResponse } from './models.js';
+import { DebugOverrides } from './debug.js';
 
 export class APIError extends Error {
   constructor(kind, message, extra = {}) {
@@ -142,6 +143,8 @@ export class HttpTransport {
    * proxy diverso, come BCW-api, può non avere).
    */
   async send(method, path, body, token, { headers: extra = null, quiet = false } = {}) {
+    // Menu di debug: rete lenta o assente (niente parte davvero).
+    await DebugOverrides.simulateNetwork(() => APIError.offline('Nessuna connessione a Internet.'));
     const headers = { Accept: 'application/json', 'Z-Dev-Apikey': 'Tg1NWEwNGIgIC0K', ...extra };
     if (token) headers['Z-Auth-Token'] = token;
     let payload;

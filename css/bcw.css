@@ -2153,8 +2153,14 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 
 /* Profilo centrato, come la pagina dell'account Google. */
 .profile-hero { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 8px; text-align: center; }
-.profile-avatar { border-radius: 50%; }
+.profile-avatar { position: relative; border-radius: 50%; transition: opacity var(--effects-dur) var(--effects); }
+.profile-avatar:active { opacity: .75; }
 .profile-avatar .avatar > .shape { transform: rotate(var(--turn, 0deg)); transition: transform var(--spring-slow-dur) var(--spring); }
+/* Con BCW+ (4.1) il bordo gira con il biscotto (dentro il pulsante); l'emblema sta fuori, fermo e
+   senza tocchi: premendo sbiadiscono solo avatar e bordo. */
+.profile-avatar-wrap { display: grid; place-items: center; }
+.profile-avatar-wrap > * { grid-area: 1 / 1; }
+.profile-avatar-wrap.ring { padding: var(--ring-pad); }
 .profile-text h2 { font-size: 28px; line-height: 36px; font-weight: 500; }
 .profile-text p { font-size: 14px; color: var(--on-surface-variant); margin-top: 4px; }
 .profile-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -3034,3 +3040,34 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 /* Sottopagina di una sottopagina sugli schermi larghi (Notifiche › Promemoria): freccia e titolo. */
 .settings-sub-head { display: flex; align-items: center; gap: 8px; margin: -8px 0 -8px -8px; }
 .settings-sub-head h2 { font-size: 22px; line-height: 28px; font-weight: 500; font-variation-settings: "ROND" var(--rond); }
+
+/* MARK: - BCW+ sull'avatar (4.1) */
+
+/* Il bordo: la forma allargata meno quella allargata di poco (maschera SVG da `plusRing`). */
+.plus-ring {
+  position: absolute;
+  inset: calc(var(--ring-pad) * -1);
+  pointer-events: none;
+  background: var(--primary);
+  -webkit-mask: var(--ring-mask) center / 100% 100% no-repeat;
+  mask: var(--ring-mask) center / 100% 100% no-repeat;
+  transform: rotate(var(--turn, 0deg));
+  transition: transform var(--spring-slow-dur) var(--spring);
+  animation: plus-in .35s var(--effects) backwards;
+}
+.plus-emblem { display: block; overflow: visible; pointer-events: none; user-select: none; animation: plus-in .35s var(--effects) backwards; }
+.plus-emblem path { fill: none; stroke: var(--primary); stroke-linecap: round; }
+.plus-emblem text {
+  fill: var(--on-surface);
+  font-family: var(--font);
+  font-weight: 850;
+  font-variation-settings: "ROND" 100;
+  letter-spacing: 0;
+  text-anchor: middle;
+}
+@keyframes plus-in { from { opacity: 0; } }
+/* L'avatar in alto a destra degli schermi larghi: il bordo segue il biscotto anche al passaggio. */
+.plus-ring-host { position: relative; display: grid; place-items: center; }
+.account-avatar .plus-ring { transition: transform var(--spring-dur) var(--spring), scale var(--spring-dur) var(--spring); }
+@media (hover: hover) { .account-avatar:hover .plus-ring { transform: rotate(30deg); } }
+.account-avatar:active .plus-ring { scale: .92; }

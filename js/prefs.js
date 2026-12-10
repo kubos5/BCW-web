@@ -28,6 +28,9 @@ const defaults = {
   timetableShowsTests: true,
   timetableShowsNowCard: true,
   showsTimetableTab: true,
+  // 4.1: l'immagine profilo in Tu con BCW+ (Emblema, Contorno, Semplice), sincronizzata come
+  // nell'app. Sul web si vede solo con BCW+ simulata dal menu di debug.
+  plusAvatarStyle: 'emblem',
   newsNotifications: [],
   // 4.1: notifiche senza dettagli (voti, testi, docenti), anche nei promemoria. Solo in questo
   // browser, come le notifiche.
@@ -110,6 +113,11 @@ export class Preferences {
   get timetableShowsNowCard() { return this.values.timetableShowsNowCard !== false; }
   /** La scheda Orario nella barra di navigazione (Impostazioni › Orario). */
   get showsTimetableTab() { return this.values.showsTimetableTab !== false; }
+  /** Aspetto dell'immagine profilo in Tu con BCW+ (`PlusAvatarStyle` in `js/plus.js`). */
+  get plusAvatarStyle() {
+    const value = this.values.plusAvatarStyle;
+    return value === 'outline' || value === 'plain' ? value : 'emblem';
+  }
   /** Banner di BCW+ in cima alle Impostazioni (`js/plus.js`). */
   get showsPlusBanner() { return this.values.showsPlusBanner !== false; }
   /** Avviso di BCW+ in cima alla scheda Orario. */

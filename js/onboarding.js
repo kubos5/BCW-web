@@ -898,12 +898,21 @@ function finish(ctx, el) {
   });
 }
 
-/** La riapre dalle Impostazioni: un cerchio svuota BCW dei colori e sotto c'è l'introduzione. */
-export function presentOnboarding(ctx) {
+/**
+ * La riapre dalle Impostazioni: un cerchio svuota BCW dei colori e sotto c'è l'introduzione. `from`:
+ * il passaggio da cui cominciare (menu di debug, 4.1); dopo i colori il colore è già scelto, quindi
+ * niente bianco e nero.
+ */
+export function presentOnboarding(ctx, { from = null } = {}) {
   if (ctx.app.onboarding) return;
+  const start = ORDER.includes(from) ? from : 'welcome';
+  const colorChosen = ORDER.indexOf(start) > ORDER.indexOf('colors');
   ctx.revealTheme(null, () => {
-    setMonochrome(true);
-    ctx.app.onboarding = newOnboarding({ replay: true });
+    setMonochrome(!colorChosen);
+    const ob = newOnboarding({ replay: true });
+    ob.step = start;
+    ob.chosen = colorChosen;
+    ctx.app.onboarding = ob;
   });
 }
 
@@ -916,7 +925,7 @@ export const onboardingActions = {
   'ob-back': (ctx) => go(ctx, -1),
   'ob-skip': (ctx, el) => finish(ctx, el),
   'ob-finish': (ctx, el) => finish(ctx, el),
-  'ob-replay': (ctx) => presentOnboarding(ctx),
+  'ob-replay': (ctx, el) => presentOnboarding(ctx, { from: el?.dataset?.from }),
   'ob-color': (ctx, el) => chooseColor(ctx, el.dataset.value, centerOf(el)),
   'ob-color-pick': (ctx, el) => {
     const hex = normalizeHex(el.value);

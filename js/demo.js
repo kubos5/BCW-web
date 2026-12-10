@@ -6,6 +6,8 @@ import {
   startOfDay, addDays, isWeekend, dayKey, schoolYear, isoLocal, parseAPIDate, SeededRandom, sleep,
 } from './util.js';
 import { makePDF } from './pdf.js';
+import { APIError } from './api.js';
+import { DebugOverrides } from './debug.js';
 
 const subjects = [
   { id: 101, name: 'ITALIANO', teacher: 'BIANCHI LAURA',
@@ -81,6 +83,8 @@ export class DemoTransport {
   // MARK: Instradamento
 
   async send(method, path, body) {
+    // Menu di debug: rete lenta o assente anche nella demo.
+    await DebugOverrides.simulateNetwork(() => APIError.offline('Nessuna connessione a Internet.'));
     await sleep(150 + Math.random() * 300);
 
     if (path === '/auth/login') {

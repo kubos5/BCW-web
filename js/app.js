@@ -23,6 +23,7 @@ import { routes, sections, sectionGroups, commonActions, sectionBadge } from './
 import { renderLogin, loginActions } from './views/login.js';
 import { isFirstRun, newOnboarding, renderOnboarding, animateMorphShapes, onboardingActions } from './onboarding.js';
 import { Updates } from './updates.js';
+import { isPlusSupporter, plusRing } from './plus.js';
 
 // MARK: - Stato
 
@@ -883,9 +884,14 @@ function searchField(search) {
   return `<label class="search-bar page-search">${icon('search')}<input type="search" value="${esc(search.value)}" placeholder="${esc(search.placeholder)}" data-input="${search.input}" autocomplete="off" enterkeyhint="search">${search.value ? `<button class="icon-btn small" data-action="${search.input}" data-clear="1" aria-label="Cancella">${icon('x')}</button>` : ''}</label>`;
 }
 
-/** Avatar dell'account attivo (in un biscotto): apre gli account. */
-function accountAvatar(action, size = 34) {
-  return `<button class="account-avatar" data-action="${action}" aria-label="Account, ${esc(model.displayName)}" title="${esc(model.displayName)}">${avatar(model.initials, { size, shapeName: 'cookie9Sided' })}</button>`;
+/**
+ * Avatar dell'account attivo (in un biscotto): apre gli account. `ring`: con BCW+ il bordo (4.1, come
+ * l'avatar in alto a destra dell'iPad, che ha sempre solo il bordo qualunque sia l'immagine profilo).
+ */
+function accountAvatar(action, size = 34, { ring = false } = {}) {
+  const face = avatar(model.initials, { size, shapeName: 'cookie9Sided' });
+  const content = ring && isPlusSupporter() ? `<span class="plus-ring-host">${face}${plusRing('cookie9Sided', size)}</span>` : face;
+  return `<button class="account-avatar" data-action="${action}" aria-label="Account, ${esc(model.displayName)}" title="${esc(model.displayName)}">${content}</button>`;
 }
 
 /**
@@ -1072,7 +1078,7 @@ function renderDesktop(ctx, page) {
         <button class="icon-btn" data-action="toggle-rail" aria-label="${app.railIsCollapsed ? 'Espandi la barra di navigazione' : 'Riduci la barra di navigazione'}" title="${app.railIsCollapsed ? 'Espandi' : 'Riduci'}">${icon('menuOpen', { cls: app.railIsCollapsed ? 'flipped' : '' })}</button>
         <a class="top-home" href="${esc(homeURL())}" data-action="go-home" data-spa aria-label="BCW, vai alla Dashboard" title="Dashboard">${logo('top-logo')}</a></div>
       <div class="top-search" data-key="global-search">${globalSearchField()}</div>
-      <div class="top-actions">${refresh}${settings}${accountAvatar('account-menu', 36)}</div>
+      <div class="top-actions">${refresh}${settings}${accountAvatar('account-menu', 36, { ring: true })}</div>
     </header>
     <div class="shell-body">
       ${renderRail()}

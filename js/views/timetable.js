@@ -415,7 +415,7 @@ function dayChips(ctx, content) {
  * Impostazioni › Orario › Oggi (`timetableShowsNowCard`).
  */
 function nowCard(content) {
-  const minute = TimeOfDay.of(new Date());
+  const minute = TimeOfDay.nowMinutes();
   const lessons = timetableLayout(content.entries, { splitAtBreaks: true }).clusters
     .flatMap((c) => c.blocks.map((p) => p.block))
     .sort((a, b) => a.start - b.start);
@@ -500,7 +500,7 @@ function blockCard(ctx, block, content, { compact }) {
   const store = ctx.model.timetable;
   const showsTests = ctx.prefs.timetableShowsTests;
   const day = content.day;
-  const minute = isToday(day) && !content.isDraft ? TimeOfDay.of(new Date()) : null;
+  const minute = isToday(day) && !content.isDraft ? TimeOfDay.nowMinutes() : null;
   const count = block.entries.length;
   const rows = block.entries.map((entry, index) => {
     const badge = content.badges.get(entry.id) ?? {};
@@ -644,9 +644,8 @@ function timeline(ctx, days, selected) {
     return `<button class="tt-day-head ${isSel ? 'selected' : ''} ${isToday(day) ? 'today' : ''}" data-action="tt-select" data-time="${day.getTime()}">
       <span>${esc(fmt.weekdayShort(day))}</span><span class="tt-day-num numeral">${day.getDate()}</span></button>`;
   }).join('')}</div>` : '';
-  const now = new Date();
   const showsNow = days.some((d) => isToday(d));
-  const nowMinutes = TimeOfDay.of(now);
+  const nowMinutes = TimeOfDay.nowMinutes();
   const hours = [];
   for (let h = 0; h < 24; h++) {
     // L'ora coperta dall'etichetta di adesso (alta 18 px) si toglie: prima ne spuntava mezza sotto.

@@ -174,7 +174,7 @@ export function accountFromServer(remote) {
 export const SYNCED_PREFERENCES = [
   'averageMode', 'weightedAverage', 'targetAverage', 'dashboardMode', 'hideCompletedHomework', 'showUpcomingDays',
   'completedHomework', 'collapsedSections', 'timetableMode', 'timetableShowsTests', 'timetableShowsNowCard',
-  'titleAbbreviation', 'showsTimetableTab',
+  'titleAbbreviation', 'showsTimetableTab', 'plusAvatarStyle',
   'appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText',
 ];
 
@@ -217,6 +217,9 @@ const validators = {
   timetableShowsNowCard: isBool,
   showsTimetableTab: isBool,
   titleAbbreviation: oneOf('automatic', 'always', 'never'),
+  // L'immagine profilo in Tu con BCW+ (4.1): sul web conta solo con BCW+ simulata dal menu di debug,
+  // ma la scelta fatta nell'app resta e si sincronizza.
+  plusAvatarStyle: oneOf('emblem', 'outline', 'plain'),
   appearance: oneOf('system', 'light', 'dark'),
   accentColor: (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v),
   colorStyle: oneOf('tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'rainbow', 'fruitSalad'),

@@ -6,6 +6,7 @@
 // date ISO 8601 senza millisecondi. Il JSON sta in `localStorage`, i file allegati in IndexedDB.
 
 import { BlobStore } from './api.js';
+import { DebugOverrides } from './debug.js';
 import { addDays, dayKey, fmt, schoolYear, startOfDay, startOfWeek, StableID } from './util.js';
 
 // MARK: - Basi
@@ -41,6 +42,11 @@ export const TimeOfDay = {
   snapped: (m, step) => roundHalfAway(m / step) * step,
   /** Minuti dalla mezzanotte di una data. */
   of: (date) => date.getHours() * 60 + date.getMinutes(),
+  /**
+   * Minuto attuale del giorno, per l'evento in corso, la card "Adesso", la linea dell'ora e il giorno
+   * predefinito: con l'ora simulata del menu di debug (4.1) è quella.
+   */
+  nowMinutes: (date = new Date()) => DebugOverrides.nowMinute ?? date.getHours() * 60 + date.getMinutes(),
   /** "08:30" → 510. */
   parse(text) {
     const m = /^(\d{1,2}):(\d{2})$/.exec(text ?? '');
@@ -1325,7 +1331,7 @@ export class TimetableStore {
 export function defaultTimetableDay(store, now = new Date()) {
   const today = startOfDay(now);
   const events = (day) => store.entries(Weekday.of(day), false).filter((e) => !isBreak(e));
-  const minute = TimeOfDay.of(now);
+  const minute = TimeOfDay.nowMinutes(now);
   if (events(today).some((e) => e.end > minute)) return today;
   for (let i = 1; i <= 7; i++) {
     const day = addDays(today, i);
