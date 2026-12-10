@@ -432,9 +432,10 @@ export function accountsSection(ctx, { showsHeader = true } = {}) {
 
 /**
  * Account BCW: chi ha effettuato l'accesso, la sincronizzazione e le azioni sull'account;
- * con gli account del browser, l'invito ad accedere o a crearne uno.
+ * con gli account del browser, l'invito ad accedere o a crearne uno. `showsSignOut` falso nel
+ * foglio "Rivedi impostazioni" dell'introduzione, che ha già "Esci da BCW" nella pagina sotto.
  */
-export function cloudSection(ctx) {
+export function cloudSection(ctx, { showsSignOut = true } = {}) {
   const model = ctx.model;
   const serverRow = listItem({
     title: 'Server BCW', subtitle: BCWServer.isConfigured ? BCWServer.displayName : 'Non impostato', action: 'cloud-server-sheet',
@@ -463,7 +464,7 @@ export function cloudSection(ctx) {
     buttonRow('Sincronizza ora', 'cloud-sync-now', 'refresh', { disabled: sync.status === 'syncing' }),
     buttonRow('Cambia password…', 'cloud-password', 'key'),
     serverRow,
-    buttonRow('Esci da BCW', 'cloud-sign-out', 'logout', { destructive: true }),
+    showsSignOut ? buttonRow('Esci da BCW', 'cloud-sign-out', 'logout', { destructive: true }) : '',
     buttonRow("Elimina l'account BCW…", 'cloud-delete', 'trash', { destructive: true }),
   ], {
     header: 'Account BCW',

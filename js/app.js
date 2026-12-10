@@ -744,8 +744,10 @@ function playFlips(before) {
     if (!old?.width) continue;
     const now = el.getBoundingClientRect();
     if (!now.width) continue;
-    const dx = old.left - now.left;
-    const dy = old.top - now.top;
+    // Dai centri: un elemento che cambia misura al suo posto (la forma che diventa l'orbita
+    // dell'account BCW) non scivola.
+    const dx = old.left + old.width / 2 - (now.left + now.width / 2);
+    const dy = old.top + old.height / 2 - (now.top + now.height / 2);
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
     el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], timing);
   }
@@ -1356,11 +1358,15 @@ const shellActions = {
     app.update();
     d?.onCancel?.();
   },
-  'dialog-confirm': () => {
+  'dialog-confirm': (ctx, el) => {
     const d = app.dialog;
+    // Il centro del pulsante, preso prima di chiudere il dialogo: il cerchio dei colori può partire
+    // da lì ("Salta" dell'introduzione, 4.1).
+    const rect = el?.getBoundingClientRect?.();
+    const point = rect?.width ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null;
     app.dialog = null;
     app.update();
-    d?.onConfirm?.();
+    d?.onConfirm?.({ point });
   },
   'dialog-choice': (ctx, el) => {
     const action = app.dialog?.actions?.[Number(el.dataset.index)];
@@ -1720,7 +1726,14 @@ root.addEventListener('touchcancel', () => {
 
 root.addEventListener('scroll', (event) => {
   const el = event.target;
-  if (!(el instanceof Element) || !el.matches('[data-scroll]')) return;
+  if (!(el instanceof Element)) return;
+  // Introduzione (4.1): la parte ferma in alto si colora quando il passaggio le scorre sotto. La
+  // pagina che esce (rimessa al suo posto con il suo scorrimento) non conta.
+  if (el.classList.contains('ob-scroll')) {
+    if (app.onboarding && !el.closest('[data-exiting]')) onboardingScrolled(el);
+    return;
+  }
+  if (!el.matches('[data-scroll]')) return;
   const page = el.closest('.page');
   if (!page) return;
   // Uno scorrimento fatto dall'app (es. l'Orario che va alla prima ora) non cambia la barra.
@@ -1730,6 +1743,14 @@ root.addEventListener('scroll', (event) => {
 
 /** Scorrimenti fatti dall'app: non colorano la barra superiore. */
 const quietScrollers = new WeakSet();
+
+/** La parte ferma dell'introduzione (barra e forma) colorata se il passaggio le passa sotto. */
+function onboardingScrolled(el) {
+  const scrolled = el.scrollTop > 0.5;
+  if (app.onboarding.scrolled === scrolled) return;
+  app.onboarding.scrolled = scrolled;
+  root.querySelector('.onboarding')?.classList.toggle('scrolled', scrolled);
+}
 
 function scrollQuietly(el, top) {
   if (Math.abs(el.scrollTop - top) < 1) return;
