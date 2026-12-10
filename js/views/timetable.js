@@ -355,6 +355,21 @@ export const timetable = {
         { label: 'Elimina', icon: 'trash', destructive: true, run: () => deleteEntryDialog(ctx, entry) },
       ], { align: 'start' });
     },
+    /** Menu di un gruppo di ore uguali (4.1, come nell'app): le azioni su una sola ora la scelgono in un sottomenu. */
+    'context-tt-group': (ctx, el, event) => {
+      const store = ctx.model.timetable;
+      if (store.draft) return;
+      const entries = (el.dataset.ids ?? '').split(',').map((id) => store.entry(id)).filter(Boolean);
+      if (!entries.length || entries.some((entry) => store.isDraftEntry(entry.id))) return;
+      const hours = (run, options = {}) => entries.map((entry) => ({ label: timeRange(entry), ...options, run: () => run(entry) }));
+      ctx.openMenu({ x: event?.clientX ?? 0, y: event?.clientY ?? 0 }, [
+        { label: 'Modifica', icon: 'edit', submenu: hours((entry) => ctx.openSheet(editorSheet(ctx, { entry }))) },
+        { label: 'Duplica', icon: 'duplicate', submenu: hours((entry) => store.duplicate(entry)) },
+        { label: 'Colora la giornata…', icon: 'palette', run: () => ctx.openSheet(seriesSheet(ctx, entries[0].weekday)) },
+        { divider: true },
+        { label: 'Elimina', icon: 'trash', destructive: true, submenu: hours((entry) => deleteEntryDialog(ctx, entry), { destructive: true }) },
+      ], { align: 'start' });
+    },
     'tt-test-hide': (ctx, el) => {
       const test = ctx.model.agenda.find((e) => String(e.id) === el.dataset.id);
       if (test) ctx.model.timetable.setTestHidden(el.dataset.hide === '1', test, el.dataset.unmatched === '1');
@@ -528,7 +543,11 @@ export function dayList(ctx, content) {
     if (row.type === 'gap') return `<div class="tt-gap"><hr><span>Libero · ${esc(TimeOfDay.duration(row.end - row.start))}</span><hr></div>`;
     // In anteprima le righe sono pillole staccate, che applicando si uniscono in una lista.
     return `<div class="tt-run ${content.isDraft ? 'draft' : ''}">${row.clusters.map((cluster) => {
-      if (cluster.columns === 1) return blockCard(ctx, cluster.blocks[0].block, content, { compact: false });
+      if (cluster.columns === 1) {
+        const block = cluster.blocks[0].block;
+        // Più ore uguali di seguito: una card sola con gli orari a sinistra (4.1).
+        return block.entries.length > 1 ? groupCard(ctx, block, content) : blockCard(ctx, block, content, { compact: false });
+      }
       const columns = [];
       for (let c = 0; c < cluster.columns; c++) {
         columns.push(`<div class="tt-column">${cluster.blocks.filter((p) => p.column === c).map((p) => blockCard(ctx, p.block, content, { compact: true })).join('')}</div>`);
@@ -548,11 +567,11 @@ function badgesLine(badge) {
 }
 
 /**
- * Uno o più eventi uguali accostati: un blocco unico, diviso in righe. Come nell'app dalla 3.3, le
- * ore di un gruppo non hanno un separatore (prima una linea tratteggiata): la barretta della tinta
- * arriva al bordo tra un'ora e l'altra (`join-up`/`join-down`), così le ore formano una barra a
- * segmenti con 4 px di stacco, e ogni ora ha il suo orario a sinistra. In anteprima il blocco è una
- * pillola più piena nella tinta, con un'onda al posto della barretta e l'onda di luce (`draftSheen`).
+ * Un evento, o più eventi uguali accostati tra eventi contemporanei (versione stretta): un blocco
+ * unico, diviso in righe. Nella versione stretta la barretta della tinta arriva al bordo tra un'ora
+ * e l'altra (`join-up`/`join-down`), così le ore formano una barra a segmenti con 4 px di stacco.
+ * I gruppi a tutta larghezza sono `groupCard`. In anteprima il blocco è una pillola più piena nella
+ * tinta, con un'onda al posto della barretta e l'onda di luce (`draftSheen`).
  */
 function blockCard(ctx, block, content, { compact }) {
   const store = ctx.model.timetable;
@@ -587,6 +606,136 @@ function blockCard(ctx, block, content, { compact }) {
   }).join('');
   const draft = content.isDraft ? draftSheen(block.start) : '';
   return `<div class="tt-block ${content.isDraft ? 'draft' : ''}" style="--tint:${entryColor(block.entries[0], store)}${content.isDraft ? `;${draftDelay(block.start, content.layout.span)}` : ''}" data-key="blk-${block.id}">${rows}${draft}</div>`;
+}
+
+/** Altezze delle parti di un'ora in un gruppo (CSS di `.tt-group-parts`): pillole, righe di testo, stacco. */
+const GROUP_PART = { pill: 22, line: 16, gap: 4 };
+/** Fascia minima di un'ora in un gruppo, come `EntryGroupLayout.minBand` dell'app. */
+const GROUP_MIN_BAND = 52;
+
+/**
+ * Due o più ore uguali di seguito nella Lista (4.1, `EntryGroupCard` dell'app, disegno dell'utente):
+ * una card sola. A sinistra la colonna degli orari (inizio e fine in evidenza, i passaggi da un'ora
+ * all'altra piccoli, ognuno sul confine tra due fasce), poi la linea della tinta per tutta l'altezza
+ * e a destra materia e dettagli comuni (docente e aula se sono gli stessi in tutte le ore, durata:
+ * "2 ore", o "1 h 40 min" con ore da 50 minuti). Ciò che riguarda una sola ora (in corso, verifica,
+ * nota, file, docente o aula che cambiano) sta a destra: quello della prima ora in alto, come nelle
+ * righe singole, quello delle altre a metà della sua fascia.
+ *
+ * Le ore dividono l'altezza in fasce uguali (righe `1fr` della griglia): almeno 52 px, di più se le
+ * parti di un'ora non ci stanno con 13 px sopra e sotto (`--min-band`, calcolata qui dalle parti) o
+ * se il titolo, che occupa tutte le righe, è più alto. Il titolo prende tutta la larghezza tranne le
+ * parti alla sua altezza: quelle della prima ora (accanto nella stessa riga flessibile) e, se il
+ * titolo è alto, quelle delle ore dopo (`fitGroupTitles`, dopo il disegno). Un tocco apre l'ora
+ * toccata (fasce trasparenti sopra a tutto); il menu contestuale sceglie l'ora nei sottomenu.
+ */
+function groupCard(ctx, block, content) {
+  const store = ctx.model.timetable;
+  const showsTests = ctx.prefs.timetableShowsTests;
+  const day = content.day;
+  const entries = block.entries;
+  const count = entries.length;
+  const first = entries[0];
+  const last = entries[count - 1];
+  const minute = isToday(day) && !content.isDraft ? TimeOfDay.nowMinutes() : null;
+  const tints = entries.map((entry) => entryColor(entry, store));
+  // Docente e aula comuni a tutte le ore stanno sotto la materia; se cambiano, ogni ora ha i suoi.
+  const shared = (key) => (entries.every((e) => (e[key] || '') === (first[key] || '')) ? first[key] || '' : null);
+  const teacher = shared('teacher');
+  const room = shared('room');
+  const info = [teacher, room].filter(Boolean).concat(TimeOfDay.duration(last.end - first.start));
+
+  let tallest = 0;
+  const parts = entries.map((entry, index) => {
+    const badge = content.badges.get(entry.id) ?? {};
+    const items = [];
+    let height = 0;
+    const add = (html, h) => { items.push(html); height += (items.length > 1 ? GROUP_PART.gap : 0) + h; };
+    if (minute != null && minute >= entry.start && minute < entry.end) add(pill('In corso', { color: tints[index], filled: true, cls: 'bold' }), GROUP_PART.pill);
+    if (showsTests && badge.isTest) add(pill('Verifica', { cls: 'bold' }), GROUP_PART.pill);
+    const details = [teacher == null ? entry.teacher : '', room == null ? entry.room : ''].filter(Boolean);
+    if (details.length) add(`<span class="tt-details">${esc(details.join(' · '))}</span>`, GROUP_PART.line);
+    const badges = badgesLine(badge);
+    if (badges) add(badges, GROUP_PART.line);
+    tallest = Math.max(tallest, height);
+    return items.join('');
+  });
+  const minBand = Math.max(GROUP_MIN_BAND, tallest ? tallest + 26 : 0);
+  if (parts.slice(1).some(Boolean)) scheduleGroupFit(ctx);
+
+  // Orari: l'inizio in cima e la fine in fondo (come nelle righe singole), i passaggi da un'ora
+  // all'altra centrati sul confine tra due fasce.
+  const times = Array.from({ length: count + 1 }, (_, index) => {
+    const time = TimeOfDay.string(index < count ? entries[index].start : last.end);
+    const edge = index === 0 || index === count;
+    const place = index === 0 ? 'top:13px' : index === count ? 'bottom:13px' : `top:calc(100% * ${index} / ${count})`;
+    return `<span class="numeral-mono ${edge ? 'edge' : 'step'}" style="${place}">${time}</span>`;
+  }).join('');
+
+  // Ore con tinte diverse (palette su una serie): ogni fascia ha la sua, nella linea e nello sfondo.
+  const sameTint = tints.every((t) => t === tints[0]);
+  const band = (i) => `calc(100% * ${i} / ${count})`;
+  const stops = (color) => tints.map((t, i) => `${color(t)} ${band(i)} ${band(i + 1)}`).join(', ');
+  const multi = sameTint ? '' : `;--line:linear-gradient(${stops((t) => t)});background-image:linear-gradient(${stops((t) => `color-mix(in srgb, ${t} var(--fill-mix), var(--surface-container-low))`)})`;
+
+  const hits = entries.map((entry, index) => {
+    const badge = content.badges.get(entry.id) ?? {};
+    const label = [displayTitle(entry), `dalle ${TimeOfDay.string(entry.start)} alle ${TimeOfDay.string(entry.end)}`, entry.teacher, entry.room];
+    if (minute != null && minute >= entry.start && minute < entry.end) label.push('In corso');
+    if (showsTests && badge.isTest) label.push('Verifica');
+    if (badge.hasNote) label.push('Nota');
+    if (badge.attachmentCount) label.push(badge.attachmentCount === 1 ? '1 file' : `${badge.attachmentCount} file`);
+    const menu = content.isDraft ? '' : ` data-context="tt-group" data-ids="${entries.map((e) => e.id).join(',')}"`;
+    return `<button class="tt-group-hit" data-action="tt-open"${data({ id: entry.id, time: day.getTime() })}${menu} aria-label="${esc(label.filter(Boolean).join(', '))}"></button>`;
+  }).join('');
+
+  const draft = content.isDraft ? draftSheen(block.start) : '';
+  const style = `--tint:${tints[0]};--hours:${count};--min-band:${minBand}px${multi}${content.isDraft ? `;${draftDelay(block.start, content.layout.span)}` : ''}`;
+  return `<div class="tt-block tt-group ${sameTint ? '' : 'multi'} ${content.isDraft ? 'draft' : ''}" style="${style}" data-key="blk-${block.id}">
+    <span class="tt-group-line" aria-hidden="true"></span>
+    <span class="tt-group-times" aria-hidden="true">${times}</span>
+    <div class="tt-group-head" aria-hidden="true"><div class="tt-group-text"><strong class="tt-title">${esc(displayTitle(first))}</strong><span class="tt-group-info">${esc(info.join(' · '))}</span></div><div class="tt-group-parts first">${parts[0]}</div></div>
+    ${parts.slice(1).map((html, index) => (html ? `<div class="tt-group-parts later" style="grid-row:${index + 2}" aria-hidden="true">${html}</div>` : '')).join('')}
+    <div class="tt-group-hits">${hits}</div>${draft}</div>`;
+}
+
+let groupFitScheduled = false;
+
+function scheduleGroupFit(ctx) {
+  if (groupFitScheduled) return;
+  groupFitScheduled = true;
+  ctx.afterRender((root) => {
+    groupFitScheduled = false;
+    fitGroupTitles(root);
+  });
+}
+
+/**
+ * Il titolo di un gruppo evita anche le parti delle ore dopo la prima che arrivano alla sua altezza
+ * (`besideTitle` di `EntryGroupLayout`): di solito stanno più in basso e la materia prende tutta la
+ * larghezza (una verifica nella seconda ora non la manda a capo). Stretto, il titolo può diventare
+ * più alto e arrivare alle parti dell'ora dopo: un secondo giro le conta. La larghezza da lasciare
+ * è il minimo del riquadro delle parti della prima ora (`--beside`), che il disegno dopo toglie.
+ */
+function fitGroupTitles(root) {
+  for (const card of root.querySelectorAll('.tt-group')) {
+    const later = [...card.querySelectorAll('.tt-group-parts.later')];
+    const firstParts = card.querySelector('.tt-group-parts.first');
+    const text = card.querySelector('.tt-group-text');
+    if (!later.length || !firstParts || !text) continue;
+    firstParts.style.removeProperty('--beside');
+    // Senza parti nella prima ora il riquadro non ha il suo stacco di 8 px: lo comprende `--beside`.
+    const gap = firstParts.childElementCount ? 0 : 8;
+    let beside = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const bottom = text.getBoundingClientRect().bottom + 4;
+      const widths = later.map((part) => part.getBoundingClientRect()).filter((r) => r.height && r.top < bottom).map((r) => Math.ceil(r.width));
+      const next = Math.max(beside, ...widths);
+      if (next <= beside) break;
+      beside = next;
+      firstParts.style.setProperty('--beside', `${beside + gap}px`);
+    }
+  }
 }
 
 // MARK: - Anteprima della bozza

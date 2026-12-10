@@ -498,7 +498,9 @@ function makeContext() {
 
 /**
  * Apre un menu a comparsa accanto a un elemento. Le voci: `{ label, icon, checked, disabled,
- * destructive, subtitle, run }`, `{ section: 'Titolo' }` oppure `{ divider: true }`.
+ * destructive, subtitle, run }`, `{ section: 'Titolo' }` oppure `{ divider: true }`. Una voce con
+ * `submenu` (altre voci) apre un sottomenu al posto del menu, con in cima la voce per tornare
+ * indietro (come i sottomenu dell'app sull'iPhone, es. l'ora di un gruppo nell'Orario).
  */
 export function openMenu(anchor, items, { align = 'end' } = {}) {
   const rect = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
@@ -1230,7 +1232,7 @@ function renderOverlays() {
       return `<button class="menu-item ${item.destructive ? 'destructive' : ''} ${item.checked ? 'checked' : ''}" role="menuitem" data-action="menu-run" data-index="${index}"${item.disabled ? ' disabled' : ''}>
         ${hasLead ? `<span class="menu-lead">${item.checked ? icon('check') : (item.icon ? icon(item.icon) : '')}</span>` : ''}
         <span class="grow"><span>${esc(item.label)}</span>${item.subtitle ? `<small>${esc(item.subtitle)}</small>` : ''}</span>
-        ${item.trailing ? `<span class="menu-trail">${esc(item.trailing)}</span>` : ''}</button>`;
+        ${item.trailing ? `<span class="menu-trail">${esc(item.trailing)}</span>` : ''}${item.submenu ? `<span class="menu-trail">${icon('chevronRight')}</span>` : ''}</button>`;
     }).join('');
     html += `<div class="menu-layer" data-key="menu-${app.menu.id}"><div class="menu-scrim" data-action="menu-close"></div><div class="menu" role="menu">${items}</div></div>`;
   }
@@ -1250,6 +1252,9 @@ function positionMenu() {
   left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
   let top = rect.bottom + 4;
   if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4);
+  // Un sottomenu resta dove stava il menu, se ci sta (`menu-run`).
+  if (app.menu.top != null && app.menu.top + height <= window.innerHeight - 8) top = app.menu.top;
+  app.menu.top = top;
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
   menu.style.transformOrigin = `${align === 'start' ? 'left' : 'right'} ${top < rect.top ? 'bottom' : 'top'}`;
@@ -1366,6 +1371,14 @@ const shellActions = {
   'menu-close': () => { app.menu = null; app.update(); },
   'menu-run': (ctx, el) => {
     const item = app.menu?.items[Number(el.dataset.index)];
+    if (item?.submenu || item?.back) {
+      // Sottomenu: le sue voci prendono il posto del menu (stesso riquadro, si riposiziona).
+      const items = item.back ?? [{ label: item.label, icon: 'chevronLeft', back: app.menu.items }, { divider: true }, ...item.submenu];
+      app.menu = { ...app.menu, items };
+      app.update();
+      root.querySelector('.menu .menu-item')?.focus({ preventScroll: true });
+      return;
+    }
     app.menu = null;
     app.update();
     item?.run?.();
