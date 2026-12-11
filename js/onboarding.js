@@ -14,7 +14,7 @@
 // (accoglienza e fine: la forma a sinistra, titolo e pulsanti a destra).
 
 import { icon } from './icons.js';
-import { shape, shapes } from './shapes.js';
+import { flattenPath, outlineSVG, shape, shapes } from './shapes.js';
 import { logo } from './logo.js';
 import { esc, plural } from './util.js';
 import { avatar, axisPage, button, connectedGroup, listGroup, listItem, loadingIndicator, select, subjectColor, toggle, wavyProgress } from './components.js';
@@ -338,44 +338,9 @@ function shapeBurst() {
 const SAMPLES = 180;
 const sampled = new Map();
 
-/**
- * Punti del contorno di una forma (in `shapes.js` solo M, C e Z assoluti): le curve si
- * appiattiscono in tratti brevi e si ricampiona per lunghezza. Fatto a mano: `getPointAtLength`
- * del browser costava circa 0,2 s per forma e fermava il cambio di passaggio.
- */
-function outline(d) {
-  const numbers = (d.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) ?? []).map(Number);
-  const commands = d.match(/[MCZ]/gi) ?? [];
-  const points = [];
-  let n = 0;
-  let current = [0, 0];
-  for (const command of commands) {
-    if (command === 'M' || command === 'm') {
-      current = [numbers[n], numbers[n + 1]];
-      n += 2;
-      points.push(current);
-    } else if (command === 'C' || command === 'c') {
-      // Ogni C di `shapes.js` ha una sola curva: due punti di controllo e la fine.
-      const [x0, y0] = current;
-      const [x1, y1, x2, y2, x3, y3] = numbers.slice(n, n + 6);
-      n += 6;
-      for (let k = 1; k <= 16; k++) {
-        const t = k / 16;
-        const u = 1 - t;
-        points.push([
-          u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
-          u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
-        ]);
-      }
-      current = [x3, y3];
-    }
-  }
-  return points;
-}
-
 function samplePoints(name) {
   if (sampled.has(name)) return sampled.get(name);
-  const poly = outline(shapes[name] ?? shapes.circle);
+  const poly = flattenPath(shapes[name] ?? shapes.circle);
   // Lunghezze progressive lungo il contorno chiuso.
   const lengths = [0];
   for (let i = 1; i <= poly.length; i++) {
@@ -503,14 +468,14 @@ function colorsPage(ctx) {
     const isPrevious = hex === previous;
     const title = name.replace(' (BCW)', '');
     const shapeName = SWATCH_SHAPES[i % SWATCH_SHAPES.length];
-    return stagger(i + 1, `<button class="ob-swatch ${selected ? 'selected' : ''} ${isPrevious ? 'previous' : ''}" data-action="ob-color" data-value="${hex}" aria-label="${esc(title)}${isPrevious ? ', colore attuale' : ''}" aria-pressed="${selected}">
-      <span class="ob-swatch-art">${isPrevious ? swatchRing(shapeName) : ''}<span class="ob-swatch-fill" style="--c1:${c1};--c2:${c2};--c3:${c3};--mask:${esc(maskOf(shapeName))}"></span>${selected ? check : ''}</span>
+    return stagger(i + 1, `<button class="ob-swatch ${selected ? 'selected' : ''} ${isPrevious ? 'previous' : ''}" style="--side:${swatchSide(ctx, selected)}px" data-action="ob-color" data-value="${hex}" aria-label="${esc(title)}${isPrevious ? ', colore attuale' : ''}" aria-pressed="${selected}">
+      <span class="ob-swatch-art">${isPrevious ? swatchRing(ctx, shapeName, selected) : ''}<span class="ob-swatch-fill" style="--c1:${c1};--c2:${c2};--c3:${c3};--mask:${esc(maskOf(shapeName))}"></span>${selected ? check : ''}</span>
       <span class="ob-swatch-name">${esc(title)}</span></button>`);
   });
   // Un colore qualsiasi, come "Altro" nell'app (qui il selettore dei colori del browser).
   const customSelected = ob.chosen && isCustom;
-  items.push(stagger(AccentPresets.length + 1, `<label class="ob-swatch custom ${customSelected ? 'selected' : ''} ${previousIsCustom ? 'previous' : ''}" title="Scegli un colore qualsiasi">
-    <span class="ob-swatch-art">${previousIsCustom ? swatchRing('arch') : ''}<span class="ob-swatch-fill rainbow" style="--mask:${esc(maskOf('arch'))}"></span>${customSelected ? check : ''}</span>
+  items.push(stagger(AccentPresets.length + 1, `<label class="ob-swatch custom ${customSelected ? 'selected' : ''} ${previousIsCustom ? 'previous' : ''}" style="--side:${swatchSide(ctx, customSelected)}px" title="Scegli un colore qualsiasi">
+    <span class="ob-swatch-art">${previousIsCustom ? swatchRing(ctx, 'arch', customSelected) : ''}<span class="ob-swatch-fill rainbow" style="--mask:${esc(maskOf('arch'))}"></span>${customSelected ? check : ''}</span>
     <span class="ob-swatch-name">Altro</span><input type="color" value="${accent}" data-change="ob-color-pick" aria-label="Scegli un colore qualsiasi${previousIsCustom ? ', colore attuale' : ''}"></label>`));
   // Quattro per riga (sei sugli schermi larghi), o meno se non ci stanno, ognuna con lo stesso
   // spazio prima, tra e dopo i campioni: l'ultima, più corta, resta centrata (4.1, come nell'app).
@@ -525,8 +490,16 @@ function colorsPage(ctx) {
     nextButton({ action: 'ob-colors-next', disabled: !ob.chosen && !previous }));
 }
 
-/** Il bordo del colore di prima: la forma del campione, un po' più grande, solo il contorno. */
-const swatchRing = (name) => `<svg class="ob-swatch-ring" viewBox="0 0 100 100" aria-hidden="true"><path d="${shapes[name]}"/></svg>`;
+/** Lato della forma di un campione (più grande quello scelto) e del suo riquadro, in px. */
+const swatchSide = (ctx, selected) => (ctx.wide ? (selected ? 74 : 66) : (selected ? 60 : 54));
+const swatchBox = (ctx) => (ctx.wide ? 86 : 74);
+
+/**
+ * Il bordo del colore di prima: il contorno della forma a 5 px (`shapeOutline`, come
+ * `MaterialShapeOutline(distance: 5)` dell'app), largo 2 px. Diventando il colore scelto la forma
+ * cresce e il contorno la segue (`transition: d`).
+ */
+const swatchRing = (ctx, name, selected) => outlineSVG(name, swatchSide(ctx, selected), 5, swatchBox(ctx), { cls: 'ob-swatch-ring' });
 
 /** Larghezza di un campione (con il nome) e quanti al massimo per riga. */
 const swatchLayout = (ctx) => (ctx.wide ? { item: 88, perRow: 6 } : { item: 76, perRow: 4 });
@@ -1128,7 +1101,7 @@ function orbitView(ctx, diameter) {
       const selected = ob.orbit.selected === i;
       return `<span class="ob-chip-pos" style="--x:${(radius * Math.sin(angle)).toFixed(2)}px;--y:${(-radius * Math.cos(angle)).toFixed(2)}px;--i:${i}">
         <span class="ob-chip-spin"><button class="ob-chip ${selected ? 'selected' : ''}" data-action="ob-orbit-pick" data-index="${i}" aria-label="${esc(feature.title)}" aria-pressed="${selected}">
-          <svg class="ob-chip-ring" viewBox="0 0 100 100" aria-hidden="true"><path d="${shapes[feature.shape]}"/></svg>
+          ${outlineSVG(feature.shape, chip, 4, chip + 12, { cls: 'ob-chip-ring' })}
           <span class="ob-chip-shape" aria-hidden="true">${shape(feature.shape)}</span>${icon(feature.icon)}</button></span></span>`;
     }).join('');
     return `<span class="ob-ring ${kind}"><svg class="ob-ring-line" viewBox="${(-box / 2).toFixed(2)} ${(-box / 2).toFixed(2)} ${box.toFixed(2)} ${box.toFixed(2)}" style="width:${box.toFixed(2)}px;height:${box.toFixed(2)}px" aria-hidden="true">${line}</svg>${chips}</span>`;
@@ -1176,7 +1149,8 @@ function featureList(ctx) {
   const rows = BCW_FEATURES.map((feature, i) => {
     const selected = ob.orbit.selected === i;
     const contour = selected
-      ? `<svg class="ob-feature-contour ${cycling ? 'cycling' : ''}" viewBox="0 0 100 100" aria-hidden="true"><path d="${pathOf(samplePoints(feature.shape))}" pathLength="1"/></svg>`
+      // A 4 px dalla forma di 44 px, dall'alto in senso orario (`MaterialShapeContour` dell'app).
+      ? outlineSVG(feature.shape, 44, 4, 52, { cls: `ob-feature-contour ${cycling ? 'cycling' : ''}`, pathAttrs: 'pathLength="1"' })
       : '';
     return `<button class="ob-feature-item ${selected ? 'selected' : ''}" data-action="ob-orbit-pick" data-index="${i}" aria-pressed="${selected}">${featureContent(feature, { contour })}</button>`;
   }).join('');

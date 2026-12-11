@@ -8,7 +8,7 @@
 // come `showsPlusBanner` nell'app). Niente acquisto: verrà dopo.
 
 import { icon } from './icons.js';
-import { shape, shapes } from './shapes.js';
+import { outlineSVG, shape } from './shapes.js';
 import { DebugOverrides } from './debug.js';
 import { esc } from './util.js';
 
@@ -78,40 +78,24 @@ const ringLine = (size) => Math.max(2, Math.round(size * 0.022));
 const ringGap = (size) => Math.max(2.5, Math.round(size * 0.04));
 
 const round2 = (v) => Math.round(v * 100) / 100;
-const ringMasks = new Map();
-
 /**
- * Il bordo di BCW+ come maschera: la forma allargata di `gap + line` meno quella allargata di `gap`
- * (un tratto largo il doppio con gli angoli arrotondati allarga la forma della stessa distanza in
- * ogni punto, come `MaterialShapeOutline` dell'app). In un'immagine SVG a parte, così non servono id
- * nel documento.
- */
-function ringMask(shapeName, size) {
-  const key = `${shapeName}:${size}`;
-  if (!ringMasks.has(key)) {
-    const line = ringLine(size);
-    const gap = ringGap(size);
-    const pad = gap + line;
-    const outer = size + 2 * pad;
-    const k = size / 100;
-    const d = shapes[shapeName] ?? shapes.circle;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${outer} ${outer}"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${outer}" height="${outer}"><g transform="translate(${pad} ${pad}) scale(${k})" stroke-linejoin="round"><path d="${d}" fill="white" stroke="white" stroke-width="${round2((2 * pad) / k)}"/><path d="${d}" fill="black" stroke="black" stroke-width="${round2((2 * gap) / k)}"/></g></mask><rect width="${outer}" height="${outer}" mask="url(#m)"/></svg>`;
-    ringMasks.set(key, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
-  }
-  return ringMasks.get(key);
-}
-
-/**
- * Il bordo di BCW+ attorno a un avatar (`size` px, forma `shapeName`): nel colore primario, alla
- * distanza `gap` dalla forma, che segue anche quando gira (`--turn`). Sta sopra l'avatar senza
- * occupare spazio: chi lo usa lascia `plusRingPad(size)` attorno.
+ * Il bordo di BCW+ attorno a un avatar (`size` px, forma `shapeName`), come `PlusAvatarRing` dell'app:
+ * il contorno della forma gonfiata (`shapeOutline`, a metà del tratto: a `gap` dall'avatar comincia il
+ * bordo), nel colore primario, che segue anche quando gira (`--turn`). Un SVG in linea con il margine
+ * arrotondato ai pixel interi: la maschera di prima, larga `size + 9` px, a schermi con densità 1
+ * finiva spostata di mezzo pixel (segnalato dall'utente a 1080p). Sta sopra l'avatar senza occupare
+ * spazio: chi lo usa lascia `plusRingPad(size)` attorno.
  */
 export function plusRing(shapeName, size) {
-  const pad = ringGap(size) + ringLine(size);
-  return `<span class="plus-ring" aria-hidden="true" style="${esc(`--ring-pad:${pad}px;--ring-mask:${ringMask(shapeName, size)}`)}"></span>`;
+  const line = ringLine(size);
+  const pad = plusRingPad(size);
+  const box = size + 2 * pad;
+  const outline = outlineSVG(shapeName, size, ringGap(size) + line / 2, box, { cls: 'plus-ring', pathAttrs: `stroke-width="${line}"` });
+  return outline.replace('<svg ', `<svg style="--ring-pad:${pad}px" `);
 }
 
-export const plusRingPad = (size) => ringGap(size) + ringLine(size);
+/** Lo spazio attorno all'avatar per il bordo, in pixel interi (così bordo e avatar restano concentrici). */
+export const plusRingPad = (size) => Math.ceil(ringGap(size) + ringLine(size));
 
 /**
  * Larghezze delle lettere dell'emblema in Google Sans Flex 850 (in em; uguali con ogni ROND) e

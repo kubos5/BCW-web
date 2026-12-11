@@ -302,7 +302,17 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     (`waveRamp`, come `WaveRamp` dell'app; `fitWavyProgress` dopo il disegno). L'andamento dei Voti si legge anche
     toccando o trascinando (con il mouse passandoci sopra). "Leggi tutto" della Bacheca è solo l'icona delle due
     spunte nel primario (`.primary`).
+  - Contorni delle forme (segnalato dall'utente): mai la forma ingrandita (si allontana nelle rientranze e si
+    avvicina sulle punte), ma il bordo della forma gonfiata a distanza fissa, come `MaterialShapeOutline` dell'app:
+    `shapeOutline(nome, lato, distanza)` in `js/shapes.js` (tracciato centrato in 0,0, cercato lungo 240 raggi dal
+    centro, dall'alto in senso orario; in cache) e `outlineSVG(nome, lato, distanza, riquadro, { cls, pathAttrs })`,
+    da disegnare con `stroke` in px. Lo usano il bordo del colore di prima nell'introduzione (5 px, `swatchSide` dà
+    il lato e `--side`; scegliendolo il contorno segue la forma con `transition: d`), le funzioni scelte dell'orbita
+    (4 px), il contorno dell'elenco delle funzioni (4 px, `pathLength="1"`) e il bordo di BCW+ (`plusRing`). Un SVG
+    più grande della sua cella non deve allargarla: `.ob-chip` ha `grid-template: 100% / 100%`. Le due orbite si
+    sovrappongono: `.ob-ring` senza tocchi (`pointer-events: none`), le icone con.
   - BCW+ in Tu: con BCW+ (sul web solo simulata dal menu di debug, `isPlusSupporter()`) l'avatar di Tu ha il bordo
+    (SVG in linea con margine intero, `plusRingPad`: la maschera di prima a densità 1 finiva spostata di mezzo pixel)
     che gira con il biscotto e l'emblema fermo con "BCW+" e "SBLOCCATO" (`plusEmblem` in `js/plus.js`); "Immagine
     profilo" in Generale › BCW+ (`plusAvatarStyle`: Emblema, Contorno, Semplice; sincronizzata come impostazione).
   - Menu di debug (Impostazioni › Debug, `js/debug.js` + `views/debug-menu.js`, come nell'app e in Android): di serie

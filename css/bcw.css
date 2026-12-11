@@ -2879,15 +2879,14 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 /* Righe di al massimo quattro campioni (sei sugli schermi larghi), ognuna con lo stesso spazio
    prima, tra e dopo: l'ultima, più corta, resta centrata (4.1, come nell'app e Android). */
 .ob-swatch-row { display: flex; flex-wrap: wrap; justify-content: space-evenly; row-gap: 16px; }
-.ob-swatch { --side: 54px; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; cursor: pointer; transition: scale var(--spring-fast-dur) var(--spring-fast); -webkit-tap-highlight-color: transparent; }
-.ob-swatch.selected { --side: 60px; }
+.ob-swatch { width: 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; cursor: pointer; transition: scale var(--spring-fast-dur) var(--spring-fast); -webkit-tap-highlight-color: transparent; }
 .ob-swatch:active { scale: .9; }
 .ob-swatch-art { width: 74px; height: 74px; display: grid; place-items: center; }
 .ob-swatch-art > * { grid-area: 1 / 1; }
-/* Il colore di prima (rivedendo l'introduzione): un contorno che segue la forma, 5 px fuori. */
-.ob-swatch-ring { width: calc(var(--side) + 10px); height: calc(var(--side) + 10px); fill: none; stroke: var(--outline); stroke-width: 2px; stroke-linejoin: round; overflow: visible;
-  transition: width var(--spring-dur) var(--spring), height var(--spring-dur) var(--spring); }
-.ob-swatch-ring path { vector-effect: non-scaling-stroke; }
+/* Il colore di prima (rivedendo l'introduzione): il contorno della forma gonfiata di 5 px
+   (`shapeOutline`), non la forma ingrandita. `--side` (lato della forma) viene da `swatchSide`. */
+.ob-swatch-ring { fill: none; stroke: var(--outline); stroke-width: 2px; stroke-linejoin: round; overflow: visible; }
+.ob-swatch-ring path { transition: d var(--spring-dur) var(--spring); }
 .ob-swatch-fill { width: var(--side); height: var(--side); transition: width var(--spring-dur) var(--spring), height var(--spring-dur) var(--spring);
   background: linear-gradient(var(--c1) 0 50%, transparent 50%), linear-gradient(90deg, var(--c2) 0 50%, var(--c3) 50%);
   -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
@@ -2993,7 +2992,8 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .ob-hero.orbiting { height: calc(var(--orbit) + 8px); }
 .ob-hero.orbiting :is(.ob-main, .ob-hero-center) { pointer-events: none; }
 .ob-orbit { position: relative; width: var(--d); height: var(--d); }
-.ob-ring { position: absolute; inset: 0; display: grid; place-items: center; animation: ob-spin 54s linear infinite; }
+/* Le due orbite si sovrappongono (quella esterna copre tutta l'interna): i tocchi passano alle icone. */
+.ob-ring { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; animation: ob-spin 54s linear infinite; }
 .ob-ring.outer { animation-duration: 80s; animation-direction: reverse; }
 .ob-ring-line { fill: none; stroke: var(--outline-variant); stroke-width: 1.5; stroke-linejoin: round; overflow: visible; animation: ob-ring-in var(--spring-slow-dur) var(--spring) backwards; }
 .ob-chip-pos { position: absolute; left: 50%; top: 50%; width: var(--chip); height: var(--chip); margin: calc(var(--chip) / -2) 0 0 calc(var(--chip) / -2); translate: var(--x) var(--y);
@@ -3001,16 +3001,18 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .ob-chip-spin { display: block; width: 100%; height: 100%; animation: ob-spin 54s linear infinite reverse; }
 .ob-ring.outer .ob-chip-spin { animation-duration: 80s; animation-direction: normal; }
 .ob-chip { --fill: var(--secondary-container); position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--on-secondary-container);
-  cursor: pointer; transition: scale var(--spring-dur) var(--spring), color var(--effects-dur) var(--effects); -webkit-tap-highlight-color: transparent; }
+  cursor: pointer; pointer-events: auto; transition: scale var(--spring-dur) var(--spring), color var(--effects-dur) var(--effects); -webkit-tap-highlight-color: transparent; }
 .ob-ring.outer .ob-chip { --fill: var(--tertiary-container); color: var(--on-tertiary-container); }
 .ob-ring .ob-chip.selected { --fill: var(--primary); color: var(--on-primary); scale: 1.18; }
+/* Una cella grande quanto l'icona: il contorno, più grande, sporge in modo uguale da ogni lato. */
+.ob-chip { grid-template: 100% / 100%; }
 .ob-chip > * { grid-area: 1 / 1; }
 .ob-chip-shape { position: relative; width: 100%; height: 100%; }
 .ob-chip-shape .shape { color: var(--fill); transition: color var(--effects-dur) var(--effects); }
 .ob-chip > .icon { position: relative; width: calc(var(--chip) * .46); height: calc(var(--chip) * .46); }
-.ob-chip-ring { width: calc(100% + 8px); height: calc(100% + 8px); fill: none; stroke: color-mix(in srgb, var(--primary) 40%, transparent); stroke-width: 2px; stroke-linejoin: round; overflow: visible;
+/* Il contorno della funzione scelta a 4 px dalla forma (`shapeOutline`), largo 2 px. */
+.ob-chip-ring { fill: none; stroke: color-mix(in srgb, var(--primary) 40%, transparent); stroke-width: 2px; stroke-linejoin: round; overflow: visible; pointer-events: none;
   opacity: 0; scale: .8; transition: opacity var(--effects-dur) var(--effects), scale var(--spring-dur) var(--spring); }
-.ob-chip-ring path { vector-effect: non-scaling-stroke; }
 .ob-chip.selected .ob-chip-ring { opacity: 1; scale: 1; }
 .ob-orbit-center { position: absolute; left: 50%; top: 50%; z-index: 1; width: calc(var(--d) * .34); height: calc(var(--d) * .34); translate: -50% -50%; padding: 0; border: 0; border-radius: 50%; background: none; -webkit-tap-highlight-color: transparent; }
 .ob-orbit-center.resumable { cursor: pointer; }
@@ -3056,7 +3058,7 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .ob-feature-item.selected .ob-feature-art { color: var(--on-primary); --shape-fill: var(--primary); }
 .ob-feature-item.selected .ob-feature-text strong { color: var(--on-secondary-container); }
 .ob-feature-item.selected .ob-feature-text small { color: color-mix(in srgb, var(--on-secondary-container) 80%, transparent); }
-.ob-feature-contour { position: absolute; left: -4px; top: -4px; z-index: 1; width: 52px; height: 52px; fill: none; stroke: var(--primary); stroke-width: 3.85; stroke-linecap: round; stroke-linejoin: round;
+.ob-feature-contour { position: absolute; left: -4px; top: -4px; z-index: 1; width: 52px; height: 52px; fill: none; stroke: var(--primary); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
   stroke-dasharray: 1; overflow: visible; animation: fade-in var(--effects-dur) var(--effects); }
 .ob-feature-contour.cycling { animation: ob-contour 4.5s linear both; }
 @keyframes ob-contour { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
@@ -3119,8 +3121,7 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .onboarding.wide .ob-center-page .ob-actions { flex-direction: row; justify-content: flex-start; padding: 0; }
 .onboarding.wide .ob-swatches, .onboarding.wide .ob-swatch-row { gap: 20px; }
 .onboarding.wide .ob-swatch-row { column-gap: 0; }
-.onboarding.wide .ob-swatch { --side: 66px; width: 88px; }
-.onboarding.wide .ob-swatch.selected { --side: 74px; }
+.onboarding.wide .ob-swatch { width: 88px; }
 .onboarding.wide .ob-swatch-art { width: 86px; height: 86px; }
 .onboarding.wide .ob-swatch-name { font-size: 13px; }
 .onboarding.wide .ob-choices { gap: 16px; }
@@ -3233,14 +3234,16 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 
 /* MARK: - BCW+ sull'avatar (4.1) */
 
-/* Il bordo: la forma allargata meno quella allargata di poco (maschera SVG da `plusRing`). */
+/* Il bordo: il contorno della forma gonfiata (SVG da `plusRing`), largo `size + 2 × --ring-pad`. */
 .plus-ring {
   position: absolute;
-  inset: calc(var(--ring-pad) * -1);
+  left: calc(var(--ring-pad) * -1);
+  top: calc(var(--ring-pad) * -1);
+  overflow: visible;
   pointer-events: none;
-  background: var(--primary);
-  -webkit-mask: var(--ring-mask) center / 100% 100% no-repeat;
-  mask: var(--ring-mask) center / 100% 100% no-repeat;
+  fill: none;
+  stroke: var(--primary);
+  stroke-linejoin: round;
   transform: rotate(var(--turn, 0deg));
   transition: transform var(--spring-slow-dur) var(--spring);
   animation: plus-in .35s var(--effects) backwards;
