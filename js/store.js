@@ -742,7 +742,13 @@ export class AppModel {
 
   async refreshAll() {
     const client = this.client;
-    if (!client || this.refreshingClient === client) return;
+    if (!client) return;
+    // Già in corso per questo account (es. quello partito all'avvio e un Aggiorna): si aspetta che
+    // finisca, così chi chiama ritrova i dati nuovi e le notifiche già partite (4.1, come nell'app).
+    if (this.refreshingClient === client) {
+      while (this.refreshingClient === client) await new Promise((resolve) => setTimeout(resolve, 100));
+      return;
+    }
     if (this.cloud) this.refreshCloud();
     this.refreshingClient = client;
     this.isRefreshing = true;
@@ -765,15 +771,17 @@ export class AppModel {
         return;
       }
 
+      // Le notifiche delle novità di ogni tipo partono appena arrivano i suoi dati (`loadThenNotify`),
+      // senza aspettare le altre richieste (4.1, come nell'app).
       await Promise.all([
-        this.loadCard(), this.loadGrades(), this.loadAgenda(), this.loadAbsences(),
-        this.loadNotices(), this.loadNotes(), this.loadCalendar(),
+        this.loadCard(), this.loadThenNotify('grades', client), this.loadThenNotify('agenda', client),
+        this.loadThenNotify('absences', client), this.loadThenNotify('notices', client),
+        this.loadThenNotify('notes', client), this.loadCalendar(),
       ]);
       if (client !== this.client) return;
       this.lessonsByDay = new Map();
       this.loadedLessonDays = new Set();
       this.lastUpdated = new Date();
-      if (!this.isDemo) News.process(this);
     } finally {
       if (this.refreshingClient === client) {
         this.refreshingClient = null;
@@ -781,6 +789,20 @@ export class AppModel {
       }
       this.changed();
     }
+  }
+
+  /** Scarica i dati di un tipo di novità e, se l'account è ancora quello, manda le sue notifiche. */
+  async loadThenNotify(kind, client) {
+    switch (kind) {
+      case 'grades': await this.loadGrades(); break;
+      case 'agenda': await this.loadAgenda({ notifying: client }); break;
+      case 'absences': await this.loadAbsences(); break;
+      case 'notices': await this.loadNotices(); break;
+      case 'notes': await this.loadNotes(); break;
+      default: return;
+    }
+    if (client !== this.client) return;
+    await News.process(this, [kind]);
   }
 
   /**
@@ -843,11 +865,21 @@ export class AppModel {
     this.changed();
   }
 
-  async loadAgenda() {
-    await Promise.all([
-      this.run(parseAgendaResponse, this.agendaPath, (r) => this.updateAgenda({ events: r.events })),
-      this.loadHomework(),
-    ]);
+  /**
+   * Agenda e compiti del modulo Compiti. Con `notifying` (il client dell'aggiornamento) le notifiche
+   * dei compiti e delle verifiche dell'agenda partono appena arriva l'agenda: i compiti del modulo
+   * Compiti possono metterci di più (fino a tre strade, con l'accesso al sito) e le loro notifiche
+   * partono dopo (`loadThenNotify`).
+   */
+  async loadAgenda({ notifying = null } = {}) {
+    const homework = this.loadHomework();
+    await this.run(parseAgendaResponse, this.agendaPath, (r) => this.updateAgenda({ events: r.events }));
+    if (notifying && notifying === this.client) {
+      // Solo se le novità dell'agenda sono già state viste almeno una volta: la prima volta si
+      // ricordano tutte insieme, compiti compresi (altrimenti questi sembrerebbero nuovi).
+      await News.process(this, ['agenda'], { establishingBaseline: false });
+    }
+    await homework;
     this.rescheduleReminders();
   }
 
@@ -883,6 +915,32 @@ export class AppModel {
     return this.run(parseAbsencesResponse, 'absences/details', (r) => { this.absences = r.events.sort((a, b) => b.date - a.date); });
   }
 
+  /**
+   * Account genitore (il codice comincia con "G"): può giustificare online; l'introduzione non saluta
+   * per nome, perché il nome sulla tessera è quello dello studente.
+   */
+  get isParentAccount() {
+    if (this.card) return this.card.usrType === 'G';
+    return (this.activeAccount?.credentials?.ident ?? '').toUpperCase().startsWith('G');
+  }
+
+  /** Giustificazioni online della scuola (4.1): `null` se non attive, non raggiungibili o senza account. */
+  async justificationConfig() {
+    if (!this.client) return null;
+    try {
+      return await this.client.justificationConfig();
+    } catch {
+      return null;
+    }
+  }
+
+  /** Invia una giustificazione e ricarica le assenze (lo stato diventa "in approvazione"). */
+  async justify(request) {
+    if (!this.client) throw APIError.notAuthenticated();
+    await this.client.justify(request);
+    await this.loadAbsences();
+  }
+
   sortedNotices(items) {
     return items.filter((n) => !n.isDeleted).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
   }
@@ -913,7 +971,7 @@ export class AppModel {
 
   rescheduleReminders() {
     const p = this.preferences;
-    Reminders.reschedule(this.agenda, p.get('reminderHour'), p.get('homeworkReminders'), p.completed);
+    Reminders.reschedule(this.agenda, p.get('reminderHour'), p.get('homeworkReminders'), p.completed, p.notificationsHideDetails);
   }
 
   // MARK: Lezioni
@@ -1112,7 +1170,8 @@ export class AppModel {
   events(day) { return this.index(this.agenda, (e) => e.begin, 'eventsIndex').get(dayKey(day)) ?? []; }
   absencesOn(day) { return this.index(this.absences, (a) => a.date, 'absencesIndex').get(dayKey(day)) ?? []; }
   calendarStatus(day) { return this.index(this.calendarDays, (d) => d.date, 'calendarIndex').get(dayKey(day))?.[0] ?? null; }
-  get unjustifiedAbsences() { return this.absences.filter((a) => !a.isJustified); }
+  /** Da giustificare: non giustificati e non già giustificati online in attesa della scuola. */
+  get unjustifiedAbsences() { return this.absences.filter((a) => !a.isJustified && !a.isAwaitingApproval); }
 }
 
 /**

@@ -373,7 +373,15 @@ export function parseAbsence(c) {
     value: int(c, 'evtValue'),
     isJustified: bool(c, 'isJustified'),
     justificationReason: nilIfEmpty(str(c, 'justifReasonDesc')),
+    /** Orario di ritardi e uscite ("HH:MM"), se Classeviva lo dà. */
+    time: nilIfEmpty(str(c, 'evtTime')),
+    /** Giustificazione online: 1 = in attesa di approvazione, -1 = respinta (vedi `parseJustificationConfig`). */
+    webStatus: int(c, 'webJustifStatus'),
   };
+  /** Giustificata online, in attesa che la scuola approvi. */
+  a.isAwaitingApproval = !a.isJustified && a.webStatus === 1;
+  /** Giustificazione respinta dalla scuola (si può rimandare). */
+  a.isRejected = !a.isJustified && a.webStatus === -1;
   a.id = int(c, 'evtId') ?? StableID.make(a.code, dayKey(a.date));
   a.kind = { ABR0: 'late', ABR1: 'shortLate', ABU0: 'earlyExit' }[a.code] ?? 'absence';
   a.day = startOfDay(a.date);
@@ -386,6 +394,60 @@ export function parseAbsence(c) {
 }
 
 export const parseAbsencesResponse = (c) => ({ events: arr(c, 'events', parseAbsence) });
+
+// MARK: - Giustificazioni online ("libretto web")
+//
+// Un genitore può giustificare assenze, ritardi e uscite anche online, se la scuola l'ha attivato
+// (4.1, come `Justification.swift` dell'app, richiesta dell'utente). Percorsi e campi sono quelli del
+// sito di Classeviva (documentati da open-viva/endpoints e da BetterViva): la configurazione in
+// `absences/librettowebconf`, l'invio con una POST JSON su `absences/librettoweb`. Lo stato arriva con
+// le assenze: `webJustifStatus` 1 = in attesa che la scuola approvi, -1 = respinta. Non provato con
+// un account genitore vero: solo con la demo (come nell'app).
+
+/** Configurazione della scuola per le giustificazioni online. */
+export function parseJustificationConfig(c) {
+  if (!c || typeof c !== 'object') return null;
+  return {
+    absences: bool(c, 'enableJustA'),
+    lates: bool(c, 'enableJustR'),
+    exits: bool(c, 'enableJustU'),
+    /** Giorni dopo i quali un evento non si giustifica più (99 = nessun limite). */
+    absenceDays: int(c, 'numDaysStopA'),
+    lateDays: int(c, 'numDaysStopR'),
+    exitDays: int(c, 'numDaysStopU'),
+    /** Durata massima di un'assenza da giustificare in una volta. */
+    maxPeriodDays: Math.max(1, int(c, 'maxPeriodDays') ?? 15),
+    causals: arr(c, 'causals', (o) => {
+      const code = str(o, 'code') ?? str(o, 'usercode') ?? '';
+      const title = str(o, 'longdesc') ?? str(o, 'desc') ?? str(o, 'shortdesc') ?? str(o, 'description') ?? code;
+      return { code, title: sentenceCased(title) };
+    }).filter((x) => x.code),
+    /** Voci di "Altre informazioni" (caselle da spuntare). */
+    otherInfo: arr(c, 'otherInfo', (o) => ({ id: int(o, 'id') ?? -1, title: str(o, 'desc') ?? str(o, 'description') ?? str(o, 'label') ?? '' }))
+      .filter((x) => x.id >= 0 && x.title),
+  };
+}
+
+/** Tipo per le giustificazioni online: 0 = assenza, 1 = ritardo, 2 = uscita. */
+export function justificationType(event) {
+  switch (event.kind) {
+    case 'absence': return 0;
+    case 'earlyExit': return 2;
+    default: return 1;
+  }
+}
+
+/** L'evento si può giustificare online: il suo tipo è attivo e non è passato troppo tempo. */
+export function justificationAllows(config, event, today = new Date()) {
+  if (!config || event.isJustified || event.isAwaitingApproval || !config.causals.length) return false;
+  const [enabled, limit] = event.kind === 'absence' ? [config.absences, config.absenceDays]
+    : event.kind === 'earlyExit' ? [config.exits, config.exitDays]
+      : [config.lates, config.lateDays];
+  if (!enabled) return false;
+  if (limit == null || limit >= 99) return true;
+  const days = Math.round((startOfDay(today) - startOfDay(event.date)) / 86_400_000);
+  return days <= limit;
+}
 
 // MARK: - Bacheca
 

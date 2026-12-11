@@ -32,7 +32,41 @@ export const Reminders = {
     }
   },
 
-  reschedule(events, hour, enabled, completed) {
+  /**
+   * Titolo e testo di un promemoria per i compiti e le verifiche di un giorno. Senza dettagli
+   * (`hidingDetails`, 4.1) solo quanti sono, senza materie né testi.
+   */
+  content(items, hidingDetails) {
+    const tests = items.filter((e) => e.kind === 'test');
+    const homework = items.filter((e) => e.kind === 'homework');
+    if (hidingDetails) {
+      const parts = [];
+      if (tests.length) parts.push(tests.length === 1 ? '1 verifica' : `${tests.length} verifiche`);
+      if (homework.length) parts.push(homework.length === 1 ? '1 compito' : `${homework.length} compiti`);
+      return { title: `Domani: ${parts.join(' e ')}`, body: 'Apri BCW per i dettagli' };
+    }
+    let title;
+    if (tests.length) {
+      title = tests.length === 1 ? `Domani: verifica di ${tests[0].title.toLocaleLowerCase('it-IT')}` : `Domani: ${tests.length} verifiche`;
+    } else {
+      title = homework.length === 1 ? 'Compiti per domani' : `${homework.length} compiti per domani`;
+    }
+    return { title, body: items.map((e) => `${e.title}: ${e.notes}`).join('\n') };
+  },
+
+  /**
+   * Promemoria d'esempio per le anteprime (Impostazioni › Notifiche › Promemoria e introduzione):
+   * una verifica e un compito; `short` tiene solo la prima riga del testo.
+   */
+  sample(hidingDetails, { short = false } = {}) {
+    const text = this.content([
+      { kind: 'test', title: 'Fisica', notes: 'capitolo 5, la dinamica' },
+      { kind: 'homework', title: 'Matematica', notes: 'esercizi a pagina 112' },
+    ], hidingDetails);
+    return short ? { ...text, body: text.body.split('\n')[0] } : text;
+  },
+
+  reschedule(events, hour, enabled, completed, hidingDetails = false) {
     if (!enabled) {
       save(PLAN_KEY, []);
       return;
@@ -49,23 +83,17 @@ export const Reminders = {
       const fire = addDays(items[0].day, -1);
       fire.setHours(hour, 0, 0, 0);
       if (fire <= now) continue;
-      const tests = items.filter((e) => e.kind === 'test');
-      const homework = items.filter((e) => e.kind === 'homework');
-      let title;
-      if (tests.length) {
-        title = tests.length === 1 ? `Domani: verifica di ${tests[0].title.toLowerCase()}` : `Domani: ${tests.length} verifiche`;
-      } else {
-        title = homework.length === 1 ? 'Compiti per domani' : `${homework.length} compiti per domani`;
-      }
-      plan.push({
-        id: `bcw.agenda.${key}`,
-        fireAt: fire.getTime(),
-        title,
-        body: items.map((e) => `${e.title}: ${e.notes}`).join('\n'),
-      });
+      plan.push({ id: `bcw.agenda.${key}`, fireAt: fire.getTime(), ...this.content(items, hidingDetails) });
     }
     save(PLAN_KEY, plan);
     this.check();
+  },
+
+  /** Promemoria in programma (menu di debug). */
+  scheduledCount() {
+    const now = Date.now();
+    const delivered = new Set(load(DELIVERED_KEY, []));
+    return load(PLAN_KEY, []).filter((item) => item.fireAt > now && !delivered.has(item.id)).length;
   },
 
   /** Invia i promemoria arrivati all'orario (entro qualche ora, per non disturbare a notte fonda). */

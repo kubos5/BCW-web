@@ -10,8 +10,9 @@ import { icon } from '../icons.js';
 import { data } from '../dom.js';
 import { calendarBar } from '../calendar-bar.js';
 import { subjectDetail } from './grades.js';
-import { NoteCategory, AgendaKind, AbsenceKind } from '../models.js';
+import { NoteCategory, AgendaKind, AbsenceKind, justificationAllows } from '../models.js';
 import { ArchiveModel } from '../store.js';
+import { justificationActions, justificationSheet } from './justification.js';
 import {
   addDays, addMonths, byName, contains, daysBetween, esc, fmt, groupBy, GradeFormat, isToday, isWeekend, schoolYear,
   startOfDay, startOfMonth, startOfWeek, dayKey, StableID, plural,
@@ -55,12 +56,27 @@ export const notes = {
 
 // MARK: - Assenze e ritardi
 
+/**
+ * Giustificazioni online della scuola (4.1, solo account genitore): la configurazione arriva una volta
+ * per sessione (e con Aggiorna); `null` se non sono attive o non sono arrivate.
+ */
+function justificationConfig(ctx) {
+  const model = ctx.model;
+  if (!model.isParentAccount) return null;
+  const s = ctx.state('justification', { config: null });
+  ctx.task('justification-config', async () => { s.config = await model.justificationConfig(); });
+  return s.config;
+}
+
 export const absences = {
   title: 'Assenze e ritardi',
 
   render(ctx) {
     const model = ctx.model;
     const s = ctx.state('absences', { kind: null, onlyPending: false });
+    const config = justificationConfig(ctx);
+    // L'evento si può giustificare da qui (account genitore, tipo attivo, entro i giorni della scuola).
+    const canJustify = (e) => justificationAllows(config, e);
     const list = model.absences.filter((a) => (s.kind == null || a.kind === s.kind || (s.kind === 'late' && a.kind === 'shortLate')) &&
       (!s.onlyPending || !a.isJustified));
     const count = (kind) => model.absences.filter((a) => a.kind === kind).length;
@@ -69,7 +85,9 @@ export const absences = {
       ${statTile('Ritardi', String(count('late') + count('shortLate')), AbsenceKind.late.icon, 'var(--fair)', 'sunny', { corners: 'c', vertical: true })}
       ${statTile('Uscite', String(count('earlyExit')), AbsenceKind.earlyExit.icon, 'var(--neutral)', 'cookie6Sided', { corners: 'r', vertical: true })}</div>`;
     const pending = model.unjustifiedAbsences.length;
-    const warning = pending ? `<div class="warning-box">${icon('alertCircleFill')}${pending === 1 ? 'Hai un evento da giustificare' : `Hai ${pending} eventi da giustificare`}</div>` : '';
+    const hint = model.unjustifiedAbsences.some(canJustify)
+      ? `<small>${pending === 1 ? 'Puoi giustificarlo da qui, con «Giustifica».' : 'Puoi giustificarli da qui, con «Giustifica».'}</small>` : '';
+    const warning = pending ? `<div class="warning-box">${icon('alertCircleFill')}<div class="warning-text"><span>${pending === 1 ? 'Hai un evento da giustificare' : `Hai ${pending} eventi da giustificare`}</span>${hint}</div></div>` : '';
     const chips = chipRow(filterChip('Da giustificare', { iconName: 'alertCircle', selected: s.onlyPending, action: 'absences-pending' }) +
       filterChip('Tutti', { selected: s.kind == null, action: 'absences-kind', params: { value: '' } }) +
       ['absence', 'late', 'earlyExit'].map((k) => filterChip(AbsenceKind[k].plural, { iconName: AbsenceKind[k].icon, selected: s.kind === k, action: 'absences-kind', params: { value: k } })).join(''));
@@ -79,13 +97,25 @@ export const absences = {
     } else {
       const months = [...groupBy(list, (a) => startOfMonth(a.date).getTime()).entries()].sort(([a], [b]) => b - a);
       content = `<div class="list-columns">${months.map(([time, events]) => listGroup([...events].sort((a, b) => b.date - a.date).map((e) =>
-        segCell(`<div class="absence-day"><div class="date-box"><span class="numeral">${e.date.getDate()}</span><small>${esc(fmt.weekdayShort(e.date))}</small></div>${absenceRow(e, { showsReason: true })}</div>`)),
+        segCell(`<div class="absence-day"><div class="date-box"><span class="numeral">${e.date.getDate()}</span><small>${esc(fmt.weekdayShort(e.date))}</small></div>${absenceRow(e, { showsReason: true })}</div>${canJustify(e)
+          ? `<div class="absence-justify">${button(e.isRejected ? 'Giustifica di nuovo' : 'Giustifica', { action: 'absence-justify', params: { id: e.id }, iconName: 'signature', cls: 'xs' })}</div>` : ''}`, { attrs: ` data-key="ab-${e.id}"` })),
       { header: fmt.monthYear(new Date(time)), attrs: ` data-key="am-${time}"` })).join('')}</div>`;
     }
-    return { title: 'Assenze e ritardi', body: `<div class="stack gap-18">${counters}${warning}${chips}${content}</div>`, refresh: () => model.loadAbsences() };
+    const refresh = async () => {
+      await model.loadAbsences();
+      if (model.isParentAccount) ctx.state('justification', { config: null }).config = await model.justificationConfig();
+    };
+    return { title: 'Assenze e ritardi', body: `<div class="stack gap-18">${counters}${warning}${chips}${content}</div>`, refresh };
   },
 
   actions: {
+    ...justificationActions,
+    'absence-justify': (ctx, el) => {
+      const config = ctx.state('justification', { config: null }).config;
+      const event = ctx.model.absences.find((a) => String(a.id) === el.dataset.id);
+      if (!config || !event || !justificationAllows(config, event)) return;
+      ctx.openSheet(justificationSheet(ctx, event, config));
+    },
     'absences-pending': (ctx) => { const s = ctx.state('absences', {}); s.onlyPending = !s.onlyPending; },
     'absences-kind': (ctx, el) => {
       const s = ctx.state('absences', {});

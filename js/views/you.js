@@ -7,6 +7,7 @@ import { icon } from '../icons.js';
 import { logo } from '../logo.js';
 import { esc, fmt, GradeFormat, nameCased } from '../util.js';
 import { sections, sectionGroups, sectionSubtitle, sectionBadge } from './sections-meta.js';
+import { isPlusSupporter, plusEmblem, plusRing, plusRingPad } from '../plus.js';
 
 export const you = {
   title: 'Tu',
@@ -65,8 +66,14 @@ export function profileHero(ctx) {
     ? [card.schoolDescription, card.schoolCity ? nameCased(card.schoolCity) : null].filter(Boolean).join(' · ') : '';
   const turns = ctx.state('you', { turns: 0 }).turns;
   const many = model.accounts.length > 1;
+  // Con BCW+ (4.1, come nell'app): il bordo che gira con il biscotto e, con l'emblema, il cerchio con
+  // "BCW+" e "SBLOCCATO" attorno, fermo (Impostazioni › Generale › BCW+ › Immagine profilo).
+  const style = isPlusSupporter() ? ctx.prefs.plusAvatarStyle : 'plain';
+  const emblem = style === 'emblem' ? plusEmblem(112) : null;
+  const wrap = emblem ? `emblem" style="width:${emblem.diameter}px;height:${emblem.diameter}px`
+    : style === 'outline' ? `ring" style="--ring-pad:${plusRingPad(112)}px` : '';
   return `<div class="profile-hero">
-    <button class="profile-avatar" data-action="profile-spin" aria-hidden="true" tabindex="-1" style="--turn:${turns * 60}deg">${avatar(model.initials, { size: 112, shapeName: 'cookie12Sided' })}</button>
+    <div class="profile-avatar-wrap ${wrap}">${emblem ? emblem.svg : ''}<button class="profile-avatar" data-action="profile-spin" aria-hidden="true" tabindex="-1" style="--turn:${turns * 60}deg">${avatar(model.initials, { size: 112, shapeName: 'cookie12Sided' })}${style === 'plain' ? '' : plusRing('cookie12Sided', 112)}</button></div>
     <div class="profile-text"><h2>${esc(model.displayName)}</h2>${school ? `<p>${esc(school)}</p>` : ''}</div>
     <div class="profile-actions">
       <button class="btn tonal" data-action="navigate" data-to="account">${icon('manageAccounts')}<span>Gestisci account</span></button>

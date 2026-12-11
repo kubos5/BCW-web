@@ -32,6 +32,20 @@ function writeJSON(key, value) {
 
 // MARK: - Server
 
+/** Il server ufficiale di BCW (il Worker `bcw-api` su Cloudflare, lo stesso dell'app). */
+export const OFFICIAL_BCW_SERVER = 'https://bcw-api.romeo-ca1211.workers.dev';
+
+/** L'indirizzo è quello ufficiale: stesso host (maiuscole e "/" finale non contano), HTTPS, nessun percorso. */
+export function isOfficialBCWServer(address) {
+  try {
+    const url = new URL(normalizeProxyURL(address));
+    return url.protocol === 'https:' && url.hostname.toLowerCase() === new URL(OFFICIAL_BCW_SERVER).hostname
+      && (url.port === '' || url.port === '443') && url.pathname.replace(/\/+/g, '') === '' && !url.search;
+  } catch {
+    return false;
+  }
+}
+
 export const BCWServer = {
   /** Server predefinito, da `config.json` (`api`). */
   defaultBase: '',
@@ -55,13 +69,21 @@ export const BCWServer = {
   set(url) {
     try {
       const value = normalizeProxyURL(url);
-      if (value) localStorage.setItem(API_KEY, value);
+      // L'indirizzo ufficiale scritto a mano vale come quello predefinito (4.1, come nell'app), se
+      // il predefinito è quello ufficiale (una copia di BCW può averne un altro in `config.json`).
+      if (value && !(isOfficialBCWServer(value) && isOfficialBCWServer(this.defaultBase))) localStorage.setItem(API_KEY, value);
       else localStorage.removeItem(API_KEY);
     } catch { /* ignorato */ }
   },
   get host() {
     try { return new URL(this.base).host; } catch { return this.base; }
   },
+  /** Si usa il server ufficiale (anche se l'indirizzo è stato scritto a mano). */
+  get isOfficial() { return this.isConfigured && isOfficialBCWServer(this.base); },
+  /** Il server da mostrare (4.1, come nell'app): "Server ufficiale di BCW" o l'host. */
+  get displayName() { return this.isOfficial ? 'Server ufficiale di BCW' : this.host; },
+  /** Il server dentro una frase: "il server ufficiale di BCW" o "il server BCW (host)". */
+  get inSentence() { return this.isOfficial ? 'il server ufficiale di BCW' : `il server BCW (${this.host})`; },
 };
 
 // MARK: - Richieste
@@ -100,11 +122,13 @@ export async function cloudRequest(method, path, { token, body, raw, type, heade
   } catch {
     throw new CloudError('offline', navigator.onLine === false
       ? 'Nessuna connessione a Internet.'
-      : `Impossibile contattare il server BCW (${BCWServer.host}).`);
+      : `Impossibile contattare ${BCWServer.inSentence}.`);
   }
   // Il server di BCW segna ogni risposta: senza il segno all'indirizzo risponde altro.
   if (!response.headers.get('X-BCW-API')) {
-    throw new CloudError('not_configured', `All'indirizzo ${BCWServer.host} non risponde il server BCW. Controlla l'indirizzo in Impostazioni › Account › Server BCW.`);
+    throw new CloudError('not_configured', BCWServer.isOfficial
+      ? 'Il server ufficiale di BCW non risponde come previsto. Riprova più tardi.'
+      : `All'indirizzo ${BCWServer.host} non risponde il server BCW. Controlla l'indirizzo in Impostazioni › Account › Server BCW.`);
   }
   if (response.ok) {
     if (binary) return response.blob();
@@ -150,7 +174,7 @@ export function accountFromServer(remote) {
 export const SYNCED_PREFERENCES = [
   'averageMode', 'weightedAverage', 'targetAverage', 'dashboardMode', 'hideCompletedHomework', 'showUpcomingDays',
   'completedHomework', 'collapsedSections', 'timetableMode', 'timetableShowsTests', 'timetableShowsNowCard',
-  'titleAbbreviation', 'showsTimetableTab',
+  'titleAbbreviation', 'showsTimetableTab', 'plusAvatarStyle',
   'appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText',
 ];
 
@@ -193,6 +217,9 @@ const validators = {
   timetableShowsNowCard: isBool,
   showsTimetableTab: isBool,
   titleAbbreviation: oneOf('automatic', 'always', 'never'),
+  // L'immagine profilo in Tu con BCW+ (4.1): sul web conta solo con BCW+ simulata dal menu di debug,
+  // ma la scelta fatta nell'app resta e si sincronizza.
+  plusAvatarStyle: oneOf('emblem', 'outline', 'plain'),
   appearance: oneOf('system', 'light', 'dark'),
   accentColor: (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v),
   colorStyle: oneOf('tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'rainbow', 'fruitSalad'),

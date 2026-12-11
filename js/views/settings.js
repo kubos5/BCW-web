@@ -15,11 +15,17 @@ import { makeICS, downloadFile } from '../calendar-export.js';
 import { accountColorID, accountInitials } from '../store.js';
 import { subjectColor } from '../components.js';
 import { readBackup, Alignment } from '../timetable.js';
+import { readClassTimetable } from '../class-timetable.js';
 import { requestAlignment } from './timetable.js';
+import { classTimetableSheet } from './timetable-sheets.js';
 import { esc, fmt, GradeFormat, sentenceCased, nameCased, startOfDay } from '../util.js';
 import { proxySheet } from './login.js';
 import { BCWServer, SyncCategory } from '../cloud.js';
-import { PLUS_PRICE, plusBanner } from '../plus.js';
+import { SupportTopic, supportURL, loginErrorBox } from '../support.js';
+import { reminderPreview } from '../notification-previews.js';
+import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
+import { DebugOverrides } from '../debug.js';
+import { debugPane, debugActions } from './debug-menu.js';
 
 import { VERSION, Updates } from '../updates.js';
 
@@ -39,7 +45,7 @@ function toggleRow(label, checked, action, { iconName, subtitle, disabled = fals
 }
 
 /** `mono`: valori tecnici (versione, codici) in carattere monospazio (4.0, come nell'app). */
-const valueRow = (label, value, { mono = false } = {}) => row(label, `<span class="form-value${mono ? ' mono' : ''}">${esc(value)}</span>`, { cls: 'value-row' });
+const valueRow = (label, value, { mono = false, iconName } = {}) => row(label, `<span class="form-value${mono ? ' mono' : ''}">${esc(value)}</span>`, { cls: 'value-row', iconName });
 
 function buttonRow(label, action, iconName, { destructive = false, disabled = false, params = {} } = {}) {
   return listItem({ title: label, action, params, cls: `form-button ${destructive ? 'danger' : ''}`, disabled, leading: `<span class="form-icon">${icon(iconName)}</span>` });
@@ -150,7 +156,8 @@ function serverSection() {
 function aboutSection(ctx) {
   const loading = ctx.state('release-notes', { loading: false }).loading;
   return section([
-    valueRow('Versione', VERSION, { mono: true }),
+    // 7 tocchi di fila mostrano il menu di debug (4.1, come nell'app).
+    `<div class="list-item form-row value-row" data-action="version-tap"><span class="li-text"><strong>Versione</strong></span><span class="form-value mono">${esc(VERSION)}</span></div>`,
     // Le note della release su GitHub (4.0, come nell'app), nello stesso foglio che si apre dopo un
     // aggiornamento.
     listItem({
@@ -172,12 +179,19 @@ function aboutSection(ctx) {
  */
 function plusSection(ctx) {
   const p = ctx.prefs;
+  const supporter = isPlusSupporter();
   return section([
     toggleRow('Mostra il banner nelle Impostazioni', p.showsPlusBanner, 'pref-plus-banner', { iconName: 'globe' }),
     toggleRow("Mostra l'avviso nell'Orario", p.showsTimetablePlusNotice, 'pref-plus-notice', { iconName: 'workspacePremium' }),
+    // L'avatar in cima a Tu con BCW+ (4.1, come nell'app): sul web solo con BCW+ simulata.
+    supporter ? row('Immagine profilo', select(Object.entries(PlusAvatarStyle), p.plusAvatarStyle, 'pref-plus-avatar', { label: 'Immagine profilo' }), { iconName: 'person', subtitle: 'In Tu' }) : '',
+    // Il menu di debug, di serie nascosto (4.1): la voce va in fondo alle Impostazioni.
+    toggleRow('Mostra il menu di debug', DebugOverrides.menuVisible, 'debug-menu-visible', { iconName: 'tune', subtitle: 'In fondo alle Impostazioni' }),
   ], {
     header: 'BCW+',
-    footer: `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco l'orario richiederà BCW+, un pagamento unico di ${PLUS_PRICE}, come nell'app per iPhone e iPad.`,
+    footer: supporter
+      ? "BCW+ simulata dal menu di debug: Tu mostra l'immagine profilo di chi ha BCW+ nell'app."
+      : `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco l'orario richiederà BCW+, un pagamento unico di ${PLUS_PRICE}, come nell'app per iPhone e iPad.`,
   });
 }
 
@@ -263,7 +277,15 @@ function timetablePane(ctx) {
   ], {
     header: "Backup dell'orario",
     footer: `${synced ? "L'orario si sincronizza con il tuo account BCW." : "L'orario è salvato solo in questo browser."} Il backup contiene eventi, colori, note e file; importarlo sostituisce l'orario attuale.`,
-  }) + `<input type="file" id="tt-import-input" accept=".json,application/json" hidden data-change="tt-import-file">` + timetableSyncSection(ctx);
+  }) + `<input type="file" id="tt-import-input" accept=".json,application/json" hidden data-change="tt-import-file">` + section([
+    buttonRow('Importa da Class Timetable…', 'ct-import-pick', 'download', { disabled: !hasOwner }),
+  ], {
+    // Da un'altra app (4.1, richiesta dell'utente all'app): gli orari esportati da Class Timetable.
+    // Il selettore accetta qualsiasi file (i `.timetable` non hanno un tipo noto): il contenuto si
+    // controlla leggendolo.
+    header: "Da un'altra app",
+    footer: "Gli orari esportati da Class Timetable (file .timetable), con i loro colori se vuoi. Prima di importarlo vedi un'anteprima.",
+  }) + `<input type="file" id="ct-import-input" hidden data-change="ct-import-file">` + timetableSyncSection(ctx);
 }
 
 function timetableSyncSection(ctx) {
@@ -319,24 +341,61 @@ function syncStatus(sync) {
   }
 }
 
+/**
+ * Impostazioni › Notifiche (4.1, come nell'app): in alto le novità, poi i dettagli da nascondere e in
+ * fondo la sottopagina dei promemoria (prima i promemoria stavano in cima, sulla pagina).
+ */
 function notificationsPane(ctx) {
+  const p = ctx.prefs;
+  const supported = Reminders.supported;
+  const news = section([
+    ...Object.values(NewsKind).map((kind) => toggleRow(kind.title, p.newsEnabled(kind.id), 'pref-news', { iconName: kind.icon, disabled: !supported, params: { kind: kind.id } })),
+    listItem({
+      title: 'Le notifiche arrivano in ritardo?', href: supportURL(SupportTopic.lateNotifications), cls: 'form-button',
+      leading: `<span class="form-icon">${icon('help')}</span>`,
+    }),
+  ], {
+    header: 'Novità',
+    footer: supported
+      ? 'Una notifica per ogni novità trovata aggiornando i dati mentre BCW è aperta (anche in secondo piano o installata come app).'
+      : 'Questo browser non supporta le notifiche.',
+  });
+  const privacy = section([
+    toggleRow('Nascondi i dettagli', p.notificationsHideDetails, 'pref-hide-details', { iconName: 'visibilityOff', subtitle: 'Niente voti, testi o docenti nelle notifiche' }),
+  ], {
+    header: 'Privacy',
+    footer: 'Le notifiche dicono solo cosa c\'è di nuovo, per esempio «Nuovo voto di matematica»: il resto lo vedi aprendo BCW. Utile per la privacy, o per non rovinarti la sorpresa.',
+  });
+  const reminders = section([listItem({
+    title: 'Promemoria', subtitle: p.get('homeworkReminders') ? `La sera prima, alle ${p.get('reminderHour')}:00` : 'Spenti',
+    action: 'settings-sub', params: { pane: 'reminders' }, cls: 'form-row',
+    leading: `<span class="form-icon">${icon('bell')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }),
+  })]);
+  return news + privacy + reminders;
+}
+
+/**
+ * Impostazioni › Notifiche › Promemoria (4.1, come nell'app): in alto l'anteprima della notifica,
+ * sotto l'interruttore, l'orario (sempre al suo posto, spento finché i promemoria sono spenti) e
+ * l'esportazione dell'agenda.
+ */
+function remindersPane(ctx) {
   const p = ctx.prefs;
   const enabled = p.get('homeworkReminders');
   const hours = [];
   for (let h = 14; h <= 22; h++) hours.push([h, `${h}:00`]);
-  return section([
-    toggleRow('Promemoria compiti e verifiche', enabled, 'pref-reminders', { iconName: 'bell', disabled: !Reminders.supported }),
-    enabled ? row('Orario', select(hours, p.get('reminderHour'), 'pref-reminder-hour', { label: 'Orario' }), { iconName: 'clock' }) : '',
-    buttonRow("Esporta l'agenda nel Calendario", 'export-agenda', 'calendarPlus'),
-  ], {
-    header: 'Promemoria',
-    footer: Reminders.supported
-      ? 'Ricevi una notifica la sera prima di ogni compito o verifica, mentre BCW è aperta (anche in secondo piano o installata come app). I compiti segnati come fatti vengono saltati. Per avvisi sempre affidabili esporta l\'agenda nel Calendario: ogni compito e verifica avrà un avviso all\'orario scelto.'
-      : 'Questo browser non supporta le notifiche. Puoi esportare l\'agenda nel Calendario: ogni compito e verifica avrà un avviso la sera prima.',
-  }) + section(Object.values(NewsKind).map((kind) => toggleRow(kind.title, p.newsEnabled(kind.id), 'pref-news', { iconName: kind.icon, disabled: !Reminders.supported }).replace('data-change="pref-news"', `data-change="pref-news" data-kind="${kind.id}"`)), {
-    header: 'Novità',
-    footer: 'Una notifica per ogni novità trovata aggiornando i dati mentre BCW è aperta (anche in secondo piano o installata come app).',
-  });
+  return reminderPreview({ hour: p.get('reminderHour'), enabled, hidingDetails: p.notificationsHideDetails })
+    + section([
+      toggleRow('Promemoria compiti e verifiche', enabled, 'pref-reminders', { iconName: 'bell', disabled: !Reminders.supported }),
+    ], {
+      footer: Reminders.supported
+        ? 'Ricevi una notifica la sera prima di ogni compito o verifica, mentre BCW è aperta (anche in secondo piano o installata come app). I compiti segnati come fatti vengono saltati.'
+        : 'Questo browser non supporta le notifiche: esporta l\'agenda nel Calendario per avere un avviso la sera prima di ogni compito o verifica.',
+    })
+    + section([
+      row('Orario', select(hours, p.get('reminderHour'), 'pref-reminder-hour', { label: 'Orario', disabled: !enabled }), { iconName: 'clock', cls: enabled ? '' : 'dimmed' }),
+      buttonRow("Esporta l'agenda nel Calendario", 'export-agenda', 'calendarPlus'),
+    ], { footer: 'Per avvisi sempre affidabili, anche con BCW chiusa: ogni compito e verifica avrà un avviso all\'orario scelto.' });
 }
 
 /** Righe degli account salvati: tocco = passa a quell'account; il cestino lo rimuove. */
@@ -358,7 +417,10 @@ export function accountsSection(ctx, { showsHeader = true } = {}) {
   if (!model.isDemo) rows.push(buttonRow('Prova la demo', 'start-demo', 'sparkles'));
   const tap = ctx.wide ? 'Fai clic su un account per passare ad esso.' : 'Tocca un account per passare ad esso.';
   let footer;
-  if (cloud) {
+  if (model.isDemo && model.accounts.length) {
+    // Nella demo si esce toccando un account (4.1, come nell'app).
+    footer = `Stai usando la demo: ${ctx.wide ? 'fai clic su' : 'tocca'} un account per uscire e tornare ai tuoi dati.`;
+  } else if (cloud) {
     footer = `Gli account Classeviva abbinati all'account BCW ${model.cloudUser?.username ?? ''}: li ritrovi accedendo con l'account BCW su qualsiasi dispositivo.${model.accounts.length > 1 ? ` ${tap}` : ''}`;
   } else {
     footer = model.accounts.length > 1
@@ -370,12 +432,13 @@ export function accountsSection(ctx, { showsHeader = true } = {}) {
 
 /**
  * Account BCW: chi ha effettuato l'accesso, la sincronizzazione e le azioni sull'account;
- * con gli account del browser, l'invito ad accedere o a crearne uno.
+ * con gli account del browser, l'invito ad accedere o a crearne uno. `showsSignOut` falso nel
+ * foglio "Rivedi impostazioni" dell'introduzione, che ha già "Esci da BCW" nella pagina sotto.
  */
-export function cloudSection(ctx) {
+export function cloudSection(ctx, { showsSignOut = true } = {}) {
   const model = ctx.model;
   const serverRow = listItem({
-    title: 'Server BCW', subtitle: BCWServer.isConfigured ? BCWServer.host : 'Non impostato', action: 'cloud-server-sheet',
+    title: 'Server BCW', subtitle: BCWServer.isConfigured ? BCWServer.displayName : 'Non impostato', action: 'cloud-server-sheet',
     leading: `<span class="form-icon">${icon('server')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }), cls: 'form-button',
   });
   if (!model.isCloud) {
@@ -401,7 +464,7 @@ export function cloudSection(ctx) {
     buttonRow('Sincronizza ora', 'cloud-sync-now', 'refresh', { disabled: sync.status === 'syncing' }),
     buttonRow('Cambia password…', 'cloud-password', 'key'),
     serverRow,
-    buttonRow('Esci da BCW', 'cloud-sign-out', 'logout', { destructive: true }),
+    showsSignOut ? buttonRow('Esci da BCW', 'cloud-sign-out', 'logout', { destructive: true }) : '',
     buttonRow("Elimina l'account BCW…", 'cloud-delete', 'trash', { destructive: true }),
   ], {
     header: 'Account BCW',
@@ -474,6 +537,20 @@ const panes = {
   timetable: { title: 'Orario', icon: 'timetable', tint: 'var(--subject-3)', render: timetablePane },
   notifications: { title: 'Notifiche', icon: 'bellActive', tint: 'var(--fair)', render: notificationsPane },
   accounts: { title: 'Account', icon: 'users', tint: 'var(--subject-5)', render: accountsPane },
+  // 4.1: di serie nascosto (`DebugOverrides.menuVisible`), in fondo all'elenco.
+  debug: { title: 'Debug', icon: 'tune', tint: 'var(--error)', render: (ctx) => debugPane(ctx, { section, row, toggleRow, valueRow, buttonRow }) },
+};
+
+/** Le sottopagine che si vedono: il menu di debug solo se è stato mostrato. */
+const paneVisible = (key) => key !== 'debug' || DebugOverrides.menuVisible;
+
+/**
+ * Sottopagine di una sottopagina (4.1: Notifiche › Promemoria). Sui telefoni sono pagine aperte con
+ * `settings/<nome>`; sugli schermi larghi stanno nel dettaglio, con la loro sottopagina scelta
+ * nell'elenco e la freccia per tornarci.
+ */
+const subpanes = {
+  reminders: { title: 'Promemoria', parent: 'notifications', render: remindersPane },
 };
 
 export const settings = {
@@ -483,23 +560,30 @@ export const settings = {
     const param = ctx.route.param;
     if (ctx.wide) {
       const s = ctx.state('settings', { pane: 'general' });
-      if (param && panes[param] && s.routedPane !== param) {
-        s.pane = param;
+      if (param && ((panes[param] && paneVisible(param)) || subpanes[param]) && s.routedPane !== param) {
+        s.pane = subpanes[param]?.parent ?? param;
+        s.sub = subpanes[param] ? param : null;
         s.routedPane = param;
       }
+      // Il menu di debug nascosto mentre è aperto: si torna a Generale.
+      if (!paneVisible(s.pane)) s.pane = 'general';
       const pane = panes[s.pane] ?? panes.general;
+      const sub = subpanes[s.sub]?.parent === s.pane ? subpanes[s.sub] : null;
       // Elenco e dettaglio affiancati (layout elenco-dettaglio di Material 3).
       // In cima all'elenco il banner di BCW+ (come nell'app, sopra le sottopagine).
-      const list = plusBanner(ctx) + listGroup(Object.entries(panes).map(([key, p]) => listItem({
+      const paneItem = ([key, p]) => listItem({
         title: p.title, action: 'settings-pane', params: { value: key }, cls: key === s.pane ? 'selected' : '', leading: iconBadge(p.icon, p.tint, 40),
-      })));
-      return {
-        title: 'Impostazioni',
-        split: { sideWidth: 320, side: list, main: `<div class="form readable" data-key="pane-${s.pane}">${pane.render(ctx)}</div>` },
-      };
+      });
+      const list = plusBanner(ctx) + listGroup(Object.entries(panes).filter(([key]) => key !== 'debug').map(paneItem))
+        + (paneVisible('debug') ? listGroup([paneItem(['debug', panes.debug])]) : '');
+      const main = sub
+        ? `<div class="form readable" data-key="sub-${s.sub}"><div class="settings-sub-head"><button class="icon-btn" data-action="settings-sub-back" aria-label="${esc(pane.title)}" title="${esc(pane.title)}">${icon('arrowBack')}</button><h2>${esc(sub.title)}</h2></div>${sub.render(ctx)}</div>`
+        : `<div class="form readable" data-key="pane-${s.pane}">${pane.render(ctx)}</div>`;
+      return { title: 'Impostazioni', split: { sideWidth: 320, side: list, main } };
     }
-    if (param && panes[param]) {
-      return { title: panes[param].title, body: `<div class="form">${panes[param].render(ctx)}</div>`, bottomInset: true };
+    const page = (paneVisible(param) ? panes[param] : null) ?? subpanes[param];
+    if (page) {
+      return { title: page.title, body: `<div class="form">${page.render(ctx)}</div>`, bottomInset: true };
     }
     // Su schermi stretti: elenco delle sottopagine.
     const nav = (key) => {
@@ -509,14 +593,37 @@ export const settings = {
     };
     return {
       title: 'Impostazioni',
-      body: `<div class="form">${plusBanner(ctx)}${section([nav('general'), nav('appearance')])}${section(['grades', 'dashboard', 'timetable', 'notifications'].map(nav))}${section([nav('accounts')])}</div>`,
+      body: `<div class="form">${plusBanner(ctx)}${section([nav('general'), nav('appearance')])}${section(['grades', 'dashboard', 'timetable', 'notifications'].map(nav))}${section([nav('accounts')])}${paneVisible('debug') ? section([nav('debug')]) : ''}</div>`,
       bottomInset: true,
     };
   },
 
   actions: {
-    'settings-pane': (ctx, el) => { ctx.state('settings', {}).pane = el.dataset.value; },
+    ...debugActions,
+    'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },
+    'settings-pane': (ctx, el) => {
+      const s = ctx.state('settings', {});
+      s.pane = el.dataset.value;
+      s.sub = null;
+    },
     'settings-open': (ctx, el) => ctx.navigate(`settings/${el.dataset.pane}`),
+    'settings-sub': (ctx, el) => {
+      if (!ctx.wide) {
+        ctx.navigate(`settings/${el.dataset.pane}`);
+        return;
+      }
+      ctx.state('settings', {}).sub = el.dataset.pane;
+      ctx.afterRender(() => {
+        const scroller = document.querySelector('.page.active .split-main');
+        if (scroller) ctx.scrollQuietly(scroller, 0);
+      });
+    },
+    'settings-sub-back': (ctx) => { ctx.state('settings', {}).sub = null; },
+    'pref-hide-details': (ctx, el) => {
+      ctx.prefs.set('notificationsHideDetails', el.checked);
+      // I promemoria già in programma vanno riscritti.
+      ctx.model.rescheduleReminders();
+    },
     'pref-average-mode': (ctx, el) => ctx.prefs.set('averageMode', el.value),
     'pref-weighted': (ctx, el) => ctx.prefs.set('weightedAverage', el.checked),
     'pref-dashboard-mode': (ctx, el) => ctx.prefs.set('dashboardMode', el.value),
@@ -776,6 +883,21 @@ export const settings = {
       }
     },
     'tt-import': () => document.getElementById('tt-import-input')?.click(),
+    // Orario di Class Timetable (4.1): letto il file, il foglio con l'anteprima.
+    'ct-import-pick': () => document.getElementById('ct-import-input')?.click(),
+    'ct-import-file': async (ctx, el) => {
+      const file = el.files?.[0];
+      el.value = '';
+      if (!file) return;
+      let timetable;
+      try {
+        timetable = await readClassTimetable(await file.arrayBuffer());
+      } catch (error) {
+        ctx.confirm({ title: 'Importazione non riuscita', message: error.message, confirmLabel: 'OK', cancelLabel: null });
+        return;
+      }
+      ctx.openSheet(classTimetableSheet(ctx, timetable, file.name.replace(/\.[^.]*$/, '') || file.name));
+    },
     'tt-import-file': async (ctx, el) => {
       const file = el.files?.[0];
       el.value = '';
@@ -854,7 +976,7 @@ function cloudPasswordSheet() {
           ${field('current', 'Password attuale', 'current-password')}
           ${field('next', 'Nuova password (almeno 8 caratteri)', 'new-password')}
           ${field('confirm', 'Ripeti la nuova password', 'new-password')}
-          ${s.error ? `<p class="login-error">${icon('alertTriangleFill')}<span>${esc(s.error)}</span></p>` : ''}
+          ${s.error ? loginErrorBox(s.error) : ''}
         </div>`,
       };
     },
@@ -872,7 +994,7 @@ function cloudDeleteSheet() {
         body: `<div class="stack gap-14 sheet-pad">
           <p class="body-text">Verranno eliminati l'account BCW ${esc(ctx.model.cloudUser?.username ?? '')}, gli abbinamenti con gli account Classeviva, le impostazioni sincronizzate e gli orari salvati sul server, con i loro file. Da questo browser spariranno gli account abbinati.</p>
           <input class="text-input" type="password" autocomplete="current-password" placeholder="Password dell'account BCW" value="${esc(s.password)}" data-input="cloud-delete-input">
-          ${s.error ? `<p class="login-error">${icon('alertTriangleFill')}<span>${esc(s.error)}</span></p>` : ''}
+          ${s.error ? loginErrorBox(s.error) : ''}
           <button class="btn danger m wide" data-action="cloud-delete-confirm"${s.loading ? ' disabled' : ''}>${s.loading ? spinner() : "<span>Elimina l'account BCW</span>"}</button>
         </div>`,
       };
@@ -918,9 +1040,13 @@ export function accountSwitcherSheet() {
     id: 'account-switcher',
     closesOnSessionChange: true,
     // Con l'account BCW anche l'uscita (3.3, come nell'app), con la conferma di Impostazioni › Account.
+    // Nella demo senza account salvati anche l'uscita dalla demo (4.1, come nell'app): con un account
+    // salvato si esce toccandolo.
     render: (ctx) => ({
       title: 'Account', size: 'medium',
-      body: `<div class="form sheet-form">${accountsSection(ctx, { showsHeader: false })}${ctx.model.isCloud ? section([
+      body: `<div class="form sheet-form">${accountsSection(ctx, { showsHeader: false })}${ctx.model.isDemo && !ctx.model.accounts.length ? section([
+        buttonRow('Esci dalla demo', 'sign-out', 'logout', { destructive: true }),
+      ], { footer: ctx.model.demoExitMessage }) : ''}${ctx.model.isCloud ? section([
         buttonRow('Esci da BCW', 'cloud-sign-out', 'logout', { destructive: true }),
       ], { footer: `Hai effettuato l'accesso con l'account BCW ${ctx.model.cloudUser?.username ?? ''}.` }) : ''}</div>`,
     }),

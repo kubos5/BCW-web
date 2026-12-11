@@ -6,6 +6,7 @@
 // date ISO 8601 senza millisecondi. Il JSON sta in `localStorage`, i file allegati in IndexedDB.
 
 import { BlobStore } from './api.js';
+import { DebugOverrides } from './debug.js';
 import { addDays, dayKey, fmt, schoolYear, startOfDay, startOfWeek, StableID } from './util.js';
 
 // MARK: - Basi
@@ -41,6 +42,11 @@ export const TimeOfDay = {
   snapped: (m, step) => roundHalfAway(m / step) * step,
   /** Minuti dalla mezzanotte di una data. */
   of: (date) => date.getHours() * 60 + date.getMinutes(),
+  /**
+   * Minuto attuale del giorno, per l'evento in corso, la card "Adesso", la linea dell'ora e il giorno
+   * predefinito: con l'ora simulata del menu di debug (4.1) è quella.
+   */
+  nowMinutes: (date = new Date()) => DebugOverrides.nowMinute ?? date.getHours() * 60 + date.getMinutes(),
   /** "08:30" → 510. */
   parse(text) {
     const m = /^(\d{1,2}):(\d{2})$/.exec(text ?? '');
@@ -377,9 +383,21 @@ function decodeOccurrence(v, strict) {
   };
 }
 
+/**
+ * Le regole di serie delle verifiche nascoste: nessuna, tranne le verifiche senza lezione in orario
+ * (4.1, come nell'app: di solito sono segnate nel giorno sbagliato).
+ */
 export function emptyRules() {
-  return { teachers: [], subjects: [], weekdays: [], periods: [], keywords: [], unmatched: false };
+  return { teachers: [], subjects: [], weekdays: [], periods: [], keywords: [], unmatched: true };
 }
+
+/** Nessuna regola, neanche quella delle verifiche senza lezione ("Elimina tutte le regole"). */
+export function noRules() {
+  return { ...emptyRules(), unmatched: false };
+}
+
+/** Le regole sono tutte spente, come quelle di serie della 4.0 (che salvava sempre `unmatched: false`). */
+const rulesAreNone = (r) => rulesCount(r) === 0;
 
 function decodeRules(v) {
   const rules = emptyRules();
@@ -389,7 +407,8 @@ function decodeRules(v) {
   rules.subjects = strings(v.subjects);
   rules.weekdays = Array.isArray(v.weekdays) ? v.weekdays.filter((x) => Number.isInteger(x) && x >= 1 && x <= 7) : [];
   rules.keywords = strings(v.keywords);
-  rules.unmatched = v.unmatched === true;
+  // Un orario senza il campo (prima della 3.2) prende il valore di serie.
+  rules.unmatched = typeof v.unmatched === 'boolean' ? v.unmatched : true;
   if (Array.isArray(v.periods)) {
     rules.periods = v.periods.map((p) => {
       const start = parseISO(p?.start);
@@ -729,17 +748,27 @@ export function generateEntries(lessons, settings, today = new Date()) {
       }
     }
   }
-  for (const weekday of [...new Set(entries.map((e) => e.weekday))].sort((a, b) => a - b)) {
-    const dayEntries = entries.filter((e) => e.weekday === weekday);
-    for (const rule of settings.breaks) {
-      if (!(rule.duration > 0)) continue;
-      const end = Math.min(1440, rule.start + rule.duration);
-      if (!dayEntries.some((e) => e.start < end && rule.start < e.end)) continue;
-      entries.push(makeEntry({ weekday, start: rule.start, end, kind: 'breakTime', title: 'Intervallo' }));
-    }
-  }
+  entries.push(...timetableBreaks(settings.breaks, entries));
   entries.sort((a, b) => (a.weekday - b.weekday) || (a.start - b.start) || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
   return { entries, analyzedDays: byDay.size };
+}
+
+/**
+ * Gli intervalli fissi come eventi, solo nei giorni in cui c'è lezione a quell'ora (generazione e
+ * importazione da Class Timetable, 4.1).
+ */
+export function timetableBreaks(rules, lessons) {
+  const result = [];
+  for (const weekday of [...new Set(lessons.map((e) => e.weekday))].sort((a, b) => a - b)) {
+    const dayLessons = lessons.filter((e) => e.weekday === weekday && !isBreak(e));
+    for (const rule of rules) {
+      if (!(rule.duration > 0)) continue;
+      const end = Math.min(1440, rule.start + rule.duration);
+      if (!dayLessons.some((e) => e.start < end && rule.start < e.end)) continue;
+      result.push(makeEntry({ weekday, start: rule.start, end, kind: 'breakTime', title: 'Intervallo' }));
+    }
+  }
+  return result;
 }
 
 // MARK: - Backup
@@ -795,6 +824,26 @@ export function readBackup(text) {
 
 const safeName = (owner) => (String(owner ?? '').replace(/[^A-Za-z0-9_-]/g, '_') || 'default');
 const storageKey = (owner) => `bcw.timetable.${safeName(owner)}`;
+const TEST_RULE_DEFAULTS_KEY = 'bcw.testRuleDefaults41';
+
+/**
+ * Aggiornando alla 4.1 (una volta per account, come `markTestRuleDefaults41` dell'app): `true` la
+ * prima volta per quell'account. Chi non aveva mai toccato le regole delle verifiche nascoste (tutte
+ * spente, come di serie nella 4.0) riceve quelle nuove; un account senza orario viene segnato subito,
+ * così "Elimina tutte le regole" fatto dopo non torna indietro.
+ */
+function markTestRuleDefaults41(owner) {
+  try {
+    const done = new Set(JSON.parse(localStorage.getItem(TEST_RULE_DEFAULTS_KEY) || '[]'));
+    const name = safeName(owner);
+    if (done.has(name)) return false;
+    done.add(name);
+    localStorage.setItem(TEST_RULE_DEFAULTS_KEY, JSON.stringify([...done].sort()));
+    return true;
+  } catch {
+    return false;
+  }
+}
 const fileSpace = (owner) => `ttfile-${safeName(owner)}`;
 
 const fileTypes = {
@@ -826,13 +875,23 @@ export class TimetableStore {
     this.draft = null;
     this.saveError = null;
     let timetable = emptyTimetable();
+    let stored = false;
     if (this.owner != null) {
       try {
         const text = localStorage.getItem(storageKey(this.owner));
-        if (text) timetable = decodeTimetable(JSON.parse(text));
+        if (text) {
+          timetable = decodeTimetable(JSON.parse(text));
+          stored = true;
+        }
       } catch { /* orario vuoto */ }
     }
     this.timetable = timetable;
+    // 4.1: le verifiche senza lezione nascoste di serie anche per chi aggiorna (senza orario salvato
+    // le regole nuove valgono già).
+    if (this.owner != null && markTestRuleDefaults41(this.owner) && stored && rulesAreNone(timetable.testRules)) {
+      timetable.testRules = emptyRules();
+      this.save();
+    }
     this.reindex();
     this.removeUnreferencedFiles();
     this.onChange?.();
@@ -1279,6 +1338,30 @@ export class TimetableStore {
     this.onChange?.();
   }
 
+  /**
+   * Importa gli eventi di un altro orario (Class Timetable, 4.1): sostituisce gli eventi o aggiunge
+   * solo quelli che non si sovrappongono, come la bozza. Con orari fuori dalle mezz'ore passa da sé
+   * all'allineamento libero, che li tiene esatti. Colori, palette e regole delle verifiche restano.
+   */
+  importEntries(entries, replacing) {
+    const current = this.timetable.entries;
+    const added = replacing ? entries : entries.filter((n) => !current.some((o) => o.weekday === n.weekday &&
+      isBreak(o) === isBreak(n) && o.start < n.end && n.start < o.end));
+    const needsFree = this.alignment === 'automatic' && added.some((e) => !isAutoAligned(e));
+    this.mutate((t) => {
+      if (needsFree) t.alignment = 'free';
+      if (replacing) {
+        t.entries = added;
+        t.occurrences = {};
+      } else {
+        t.entries.push(...added);
+      }
+    });
+    this.draft = null;
+    this.removeUnreferencedFiles();
+    this.onChange?.();
+  }
+
   // MARK: Backup
 
   async makeBackup(appVersion) {
@@ -1325,7 +1408,7 @@ export class TimetableStore {
 export function defaultTimetableDay(store, now = new Date()) {
   const today = startOfDay(now);
   const events = (day) => store.entries(Weekday.of(day), false).filter((e) => !isBreak(e));
-  const minute = TimeOfDay.of(now);
+  const minute = TimeOfDay.nowMinutes(now);
   if (events(today).some((e) => e.end > minute)) return today;
   for (let i = 1; i <= 7; i++) {
     const day = addDays(today, i);

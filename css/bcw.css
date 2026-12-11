@@ -434,6 +434,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .icon-btn.filled { background: var(--primary); color: var(--on-primary); }
 .icon-btn.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
 .icon-btn.outlined { box-shadow: inset 0 0 0 1px var(--outline-variant); }
+/* Icona nel colore primario (es. "Leggi tutto" della Bacheca, 4.1 come BCW per Android). */
+.icon-btn.primary { color: var(--primary); }
 .icon-btn.selected { background: var(--secondary-container); color: var(--on-secondary-container); border-radius: var(--r-m); }
 /* Dopo le varianti (come nell'app: l'icona si spegne, lo sfondo resta), es. i pulsanti del contatore al limite. */
 .icon-btn:disabled { color: color-mix(in srgb, var(--on-surface) 38%, transparent); }
@@ -912,7 +914,9 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .status-line .icon { width: 20px; height: 20px; }
 
 .warning-box { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-l); background: var(--poor-container); color: var(--on-poor-container); font-weight: 600; font-size: 14px; }
-.warning-box .icon { width: 22px; height: 22px; }
+.warning-box .icon { width: 22px; height: 22px; flex: none; }
+.warning-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.warning-text small { font-size: 13px; font-weight: 400; }
 
 /* Avanzamento lineare ondulato: parte piena ondulata, spazio, traccia e punto finale. */
 .wavy-progress { position: relative; height: 12px; display: flex; align-items: center; }
@@ -920,8 +924,10 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
   height: 12px;
   width: calc(var(--p) * 100%);
   background: var(--primary);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12' viewBox='0 0 40 12'%3E%3Cpath d='M0 6 Q10 0.5 20 6 T40 6' fill='none' stroke='black' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") left center / 40px 12px repeat-x;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12' viewBox='0 0 40 12'%3E%3Cpath d='M0 6 Q10 0.5 20 6 T40 6' fill='none' stroke='black' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") left center / 40px 12px repeat-x;
+  /* L'onda: dalla 4.1 `fitWavyProgress` (js/components.js) la appiattisce sulle barre corte. */
+  --wave-mask-full: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12' viewBox='0 0 40 12'%3E%3Cpath d='M0 6 Q10 0.5 20 6 T40 6' fill='none' stroke='black' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  -webkit-mask: var(--wave-mask, var(--wave-mask-full)) left center / 40px 12px repeat-x;
+  mask: var(--wave-mask, var(--wave-mask-full)) left center / 40px 12px repeat-x;
   border-radius: 6px;
   animation: wave-flow 1.6s linear infinite;
 }
@@ -962,7 +968,10 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .page.mobile .page-scroll, .page.mobile .page-fixed { animation: page-in var(--spring-dur) var(--spring); }
 @keyframes page-in { from { opacity: 0; transform: translateY(14px); } }
 /* Parte ferma sopra l'area che scorre (la settimana di Dashboard e Orario). */
-.page-fixed { flex: none; position: relative; z-index: 4; background: var(--surface); }
+.page-fixed { flex: none; position: relative; z-index: 4; background: var(--surface); transition: background-color var(--effects-dur) var(--effects); }
+/* 4.1: barra e parte ferma sono una superficie sola, che a pagina scorsa prende il colore del
+   contenitore (i giorni fuori dal mese restano senza forma, con i numeri attenuati). */
+.page-fixed.scrolled, .search-app-bar.scrolled { background: var(--surface-container); }
 .page-fixed .tt-extras { padding: 0 var(--gutter) 12px; }
 /* La settimana alla stessa altezza nelle due schede: la barra di ricerca è 4 px più alta del titolo. */
 .app-bar + .page-fixed .calendar-bar { padding-top: 4px; }
@@ -994,7 +1003,7 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .bar-text { margin: 0 4px; }
 
 /* Barra di ricerca in alto (come Gmail e Google Foto): pillola sospesa di 56 px. */
-.search-app-bar { flex: none; padding: calc(4px + var(--safe-top)) 16px 8px; background: var(--surface); position: relative; z-index: 5; }
+.search-app-bar { flex: none; padding: calc(4px + var(--safe-top)) 16px 8px; background: var(--surface); position: relative; z-index: 5; transition: background-color var(--effects-dur) var(--effects); }
 .sab-pill {
   display: flex;
   align-items: center;
@@ -1528,6 +1537,7 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .menu-item.checked .menu-lead, .menu-item.destructive .menu-lead { color: inherit; }
 .menu-lead .icon { width: 20px; height: 20px; }
 .menu-trail { font-size: 13px; color: var(--on-surface-variant); }
+.menu-trail .icon { display: block; width: 20px; height: 20px; }
 
 .snackbar {
   position: fixed;
@@ -1723,8 +1733,22 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .login-field { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; border-radius: var(--r-l); background: var(--surface-container-highest); color: var(--on-surface-variant); transition: box-shadow var(--effects-dur) var(--effects), border-radius var(--spring-dur) var(--spring); }
 .login-field:focus-within { box-shadow: inset 0 0 0 2px var(--primary); border-radius: var(--r-m); }
 .login-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 16px; color: var(--on-surface); height: 100%; }
-.login-error { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r-l); background: var(--poor-container); color: var(--on-poor-container); font-size: 14px; }
-.login-error .icon { width: 20px; height: 20px; }
+/* Riquadro di un errore (`loginErrorBox` in js/support.js): sotto il testo, se c'è, "Hai bisogno di
+   aiuto?" nello stesso colore, che apre la domanda del sito di supporto (4.1, come nell'app). */
+.login-error { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; padding: 12px 16px; border-radius: var(--r-l); background: var(--poor-container); color: var(--on-poor-container); font-size: 14px; }
+.login-error > p { display: flex; align-items: center; gap: 10px; margin: 0; }
+.login-error .icon { width: 20px; height: 20px; flex: none; }
+.login-error.with-help { padding-bottom: 4px; }
+.login-error .help-link { margin-left: -10px; color: inherit; }
+/* "Hai bisogno di aiuto?": pulsante di testo con il velo alla pressione. */
+.help-link {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: var(--r-full);
+  color: var(--primary); font-size: 14px; font-weight: 600; text-decoration: none;
+  transition: background-color var(--effects-fast-dur) var(--effects);
+}
+.help-link .icon { width: 18px; height: 18px; }
+.help-link:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.help-link:active { background: color-mix(in srgb, currentColor 12%, transparent); }
 .login-footer { display: flex; flex-direction: column; gap: 8px; text-align: center; font-size: 12px; line-height: 16px; color: var(--on-surface-variant); }
 .login-mode .segmented > button { height: 48px; font-size: 15px; }
 .login-intro { margin: 0; text-align: center; font-size: 15px; line-height: 22px; color: var(--on-surface-variant); }
@@ -1865,17 +1889,18 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
    `sharedAxisX(distance: 64)` dell'app, la pagina nuova entra da 64 px e quella vecchia esce di 64. */
 .axis-exit.in-place { z-index: 1; pointer-events: none; }
 .ob-axis, .ob-aside-axis { --axis-distance: 64px; }
+.ob-feature-axis { --axis-distance: 56px; }
 /* Introduzione: asse condiviso X di Material 3 con i suoi tempi: la pagina che esce svanisce nei
    primi 90 ms mentre scivola via, quella nuova compare subito dopo scivolando al suo posto con la
    molla. Prima le due pagine si vedevano insieme (due "Continua" e due titoli sfalsati). */
-:is(.ob-axis, .ob-aside-axis) > .axis-in { animation: axis-in-move var(--spring-dur) var(--spring), axis-in-fade 210ms linear 90ms backwards; }
-:is(.ob-axis, .ob-aside-axis) > .axis-exit { animation: axis-out-move 300ms cubic-bezier(.3, 0, .8, .15) forwards, axis-out-fade 90ms linear forwards; }
+:is(.ob-axis, .ob-aside-axis, .ob-feature-axis) > .axis-in { animation: axis-in-move var(--spring-dur) var(--spring), axis-in-fade 210ms linear 90ms backwards; }
+:is(.ob-axis, .ob-aside-axis, .ob-feature-axis) > .axis-exit { animation: axis-out-move 300ms cubic-bezier(.3, 0, .8, .15) forwards, axis-out-fade 90ms linear forwards; }
 @keyframes axis-in-move { from { transform: translateX(calc(var(--dir) * var(--axis-distance, 48px))); } }
 @keyframes axis-in-fade { from { opacity: 0; } }
 @keyframes axis-out-move { from { transform: translateX(var(--from)); } to { transform: translateX(var(--to)); } }
 @keyframes axis-out-fade { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { :is(.ob-axis, .ob-aside-axis) > .axis-in { animation: fade-in var(--effects-dur) var(--effects); } }
-:root[data-motion="reduced"] :is(.ob-axis, .ob-aside-axis) > .axis-in { animation: fade-in var(--effects-dur) var(--effects); }
+@media (prefers-reduced-motion: reduce) { :is(.ob-axis, .ob-aside-axis, .ob-feature-axis) > .axis-in { animation: fade-in var(--effects-dur) var(--effects); } }
+:root[data-motion="reduced"] :is(.ob-axis, .ob-aside-axis, .ob-feature-axis) > .axis-in { animation: fade-in var(--effects-dur) var(--effects); }
 @keyframes axis-out { from { opacity: 1; transform: translateX(var(--from)); } to { opacity: 0; transform: translateX(var(--to)); } }
 :root[data-motion="reduced"] .axis-in { animation-name: fade-in; }
 :root[data-motion="reduced"] .axis-exit { animation-duration: 100ms; }
@@ -2059,6 +2084,11 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .trend-card .chart { margin-top: 0; }
 .chart-band { fill: var(--poor-container); opacity: .22; }
 .chart-dot { stroke: var(--surface-container-low); stroke-width: 3; }
+/* Punto scelto sull'andamento (toccando o trascinando): segno e linea tratteggiata si spostano con la molla. */
+.chart-marker, .chart-sel-dot { transition: transform var(--spring-fast-dur) var(--spring-fast); }
+.chart-sel-rule { stroke: var(--outline); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 2 4; opacity: 0; transition: opacity var(--effects-fast-dur) var(--effects); }
+.chart-marker.active .chart-sel-rule { opacity: 1; }
+[data-chart] { -webkit-user-select: none; user-select: none; }
 
 .goal { padding: 18px; border-radius: var(--r-xl); background: var(--surface-container-low); font-size: 16px; }
 .goal-head { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border-radius: var(--r-l); }
@@ -2130,8 +2160,14 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 
 /* Profilo centrato, come la pagina dell'account Google. */
 .profile-hero { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 8px; text-align: center; }
-.profile-avatar { border-radius: 50%; }
+.profile-avatar { position: relative; border-radius: 50%; transition: opacity var(--effects-dur) var(--effects); }
+.profile-avatar:active { opacity: .75; }
 .profile-avatar .avatar > .shape { transform: rotate(var(--turn, 0deg)); transition: transform var(--spring-slow-dur) var(--spring); }
+/* Con BCW+ (4.1) il bordo gira con il biscotto (dentro il pulsante); l'emblema sta fuori, fermo e
+   senza tocchi: premendo sbiadiscono solo avatar e bordo. */
+.profile-avatar-wrap { display: grid; place-items: center; }
+.profile-avatar-wrap > * { grid-area: 1 / 1; }
+.profile-avatar-wrap.ring { padding: var(--ring-pad); }
 .profile-text h2 { font-size: 28px; line-height: 36px; font-weight: 500; }
 .profile-text p { font-size: 14px; color: var(--on-surface-variant); margin-top: 4px; }
 .profile-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -2204,6 +2240,9 @@ textarea.reply { width: 100%; }
 .date-box { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; }
 .date-box .numeral { font-size: 22px; line-height: 26px; }
 .date-box small { font-size: 11px; color: var(--on-surface-variant); font-weight: 600; text-transform: uppercase; }
+/* "Giustifica" (4.1, account genitore): sotto la riga, allineato al testo dopo la data. */
+.absence-justify { display: flex; padding-left: 56px; margin-top: 10px; }
+.justify-note { padding: 0 4px; }
 .topic-row { display: grid; grid-template-columns: 56px 1fr; gap: 10px; font-size: 14px; line-height: 20px; }
 .topic-row > :first-child { color: var(--on-surface-variant); }
 .day-navigator { display: flex; align-items: center; gap: 8px; }
@@ -2292,7 +2331,7 @@ textarea.reply { width: 100%; }
    che applicando si raddrizza (dissolvenza tra le due e larghezza con la molla). */
 .tt-entry .tt-bar { position: relative; background: none; transition: width var(--spring-slow-dur) var(--spring), margin var(--spring-slow-dur) var(--spring); }
 .tt-entry .tt-bar::before, .tt-entry .tt-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--tint); transition: opacity var(--effects-dur) var(--effects); }
-.tt-entry .tt-bar::after, .tt-seg-wave { opacity: 0; border-radius: 0;
+.tt-entry .tt-bar::after, .tt-group-line::after, .tt-seg-wave { opacity: 0; border-radius: 0;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M5 0 Q10 4 5 8 T5 16' fill='none' stroke='black' stroke-width='4'/%3E%3C/svg%3E") center top / 10px 16px repeat-y;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M5 0 Q10 4 5 8 T5 16' fill='none' stroke='black' stroke-width='4'/%3E%3C/svg%3E") center top / 10px 16px repeat-y; }
 .tt-entry.join-up .tt-bar { margin-top: -10px; }
@@ -2321,6 +2360,50 @@ textarea.reply { width: 100%; }
    con colonne di altezze diverse, quella più bassa finiva con un solo angolo arrotondato. */
 .tt-columns > .tt-column { border-radius: inherit; }
 .tt-column > .tt-block { border-radius: var(--r-xs); }
+
+/* Ore uguali di seguito (4.1, `EntryGroupCard` dell'app): una card sola. Le ore sono righe uguali
+   della griglia (`1fr`, almeno `--min-band`): il titolo le occupa tutte, così una materia alta
+   allunga tutte le fasce allo stesso modo; le parti delle ore dopo la prima stanno a metà della loro
+   riga, quelle della prima accanto al titolo. Orari e linea della tinta sono posati sopra (gli
+   orari dei passaggi sul confine tra due fasce), le fasce da toccare (`.tt-group-hits`) sopra a
+   tutto. In anteprima la linea è un'onda larga 10 px, che applicando si raddrizza. */
+.tt-block.tt-group {
+  --bar-w: 4px;
+  --fill-mix: 18%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: repeat(var(--hours), minmax(var(--min-band), 1fr));
+  padding: 0 14px 0 calc(70px + var(--bar-w) + 12px);
+  container-type: inline-size;
+  transition: background-color var(--effects-dur) var(--effects), border-radius var(--spring-slow-dur) var(--spring), padding-left var(--spring-slow-dur) var(--spring);
+}
+.tt-block.tt-group.draft { --bar-w: 10px; --fill-mix: 28%; }
+.tt-group-line { position: absolute; left: 70px; top: 12px; bottom: 12px; width: var(--bar-w); transition: width var(--spring-slow-dur) var(--spring); }
+/* Con tinte diverse (`--line`) il gradiente copre tutta la card, così ogni fascia ha la sua. */
+.tt-group-line::before, .tt-group-line::after { content: ""; position: absolute; inset: 0; background: var(--line, var(--tint)) 0 -12px / 100% calc(100% + 24px) no-repeat; transition: opacity var(--effects-dur) var(--effects); }
+.tt-group-line::before { border-radius: 2px; }
+.tt-group.draft .tt-group-line::before { opacity: 0; }
+.tt-group.draft .tt-group-line::after { opacity: 1; }
+.tt-group-times { position: absolute; left: 12px; top: 0; bottom: 0; width: 46px; pointer-events: none; }
+.tt-group-times span { position: absolute; right: 0; white-space: nowrap; }
+.tt-group-times .edge { font-size: 15px; font-weight: 650; }
+.tt-group-times .step { font-size: 12px; line-height: 16px; color: var(--on-surface-variant); translate: 0 -50%; }
+.tt-group-head { grid-column: 1 / -1; grid-row: 1 / -1; align-self: start; min-width: 0; display: flex; align-items: flex-start; padding: 12px 0; }
+.tt-group-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tt-group-text .tt-title { flex: none; }
+.tt-group-info { font-size: 12px; line-height: 16px; color: var(--on-surface-variant); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* Le parti di un'ora occupano al massimo poco meno di metà riga (un'aula lunga si tronca). */
+.tt-group-parts { min-width: 0; max-width: 45cqw; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.tt-group-parts .tt-details, .tt-group-parts .tt-badges { line-height: 16px; max-width: 100%; }
+.tt-group-parts.first { flex: none; margin-left: 8px; min-width: var(--beside, 0px); }
+.tt-group-parts.first:empty { margin-left: 0; }
+.tt-group-parts.later { grid-column: 2; align-self: center; justify-self: end; margin-left: 8px; }
+.tt-group-hits { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: repeat(var(--hours), 1fr); }
+.tt-group-hit { position: relative; display: block; width: 100%; min-height: 0; padding: 0; }
+.tt-group-hit::after { content: ""; position: absolute; inset: 0; background: var(--on-surface); opacity: 0; transition: opacity var(--effects-fast-dur) linear; }
+@media (hover: hover) { .tt-group-hit:hover::after { opacity: .05; } }
+.tt-group-hit:active::after { opacity: .1; }
+.tt-group-hit:focus-visible { outline-offset: -3px; border-radius: inherit; }
 
 .tt-break { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 8px; color: var(--on-surface-variant); border-radius: var(--r-m); }
 .tt-break.draft { opacity: .75; }
@@ -2728,6 +2811,13 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .ob-top { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px; animation: fade-in var(--effects-dur) var(--effects); }
 .ob-top .wavy-progress { flex: 1; margin: 0 4px; }
 .ob-top-spacer { flex: none; height: 8px; }
+/* La parte ferma in alto (barra e forma, 4.1, come nell'app): il passaggio le scorre sotto e,
+   quando ci passa, si colora come la barra delle pagine. Lo sfondo è largo quanto la finestra
+   (anche sopra la zona sicura), il contenuto al massimo 560 px. */
+.ob-header { position: relative; isolation: isolate; flex: none; display: flex; flex-direction: column; }
+.ob-header::before { content: ''; position: absolute; z-index: -1; top: calc(-1 * var(--safe-top)); bottom: 0; left: 50%; width: 100vw; translate: -50% 0;
+  background: var(--surface-container); opacity: 0; transition: opacity var(--effects-dur) var(--effects); pointer-events: none; }
+.onboarding.scrolled .ob-header::before { opacity: 1; }
 .ob-axis { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ob-axis > .axis-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ob-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -2735,7 +2825,9 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .ob-scroll::-webkit-scrollbar { display: none; }
 .ob-content { display: flex; flex-direction: column; gap: 20px; padding: 14px 24px 16px; }
 .ob-heading { display: flex; flex-direction: column; gap: 8px; }
-.ob-heading h1 { font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -.3px; color: var(--on-surface); }
+.ob-heading h1 { font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -.3px; color: var(--on-surface); font-variation-settings: "ROND" var(--rond); }
+/* Sui telefoni titolo e spiegazione centrati, sotto la forma (4.1). */
+.onboarding:not(.wide) .ob-heading { text-align: center; }
 .ob-heading p { font-size: 15px; line-height: 21px; color: var(--on-surface-variant); }
 .ob-actions { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 24px 12px; }
 .ob-row { display: flex; gap: 8px; }
@@ -2783,20 +2875,26 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 
 /* Colori: ogni campione è una forma di M3 Expressive con il primario sopra, il secondario e il
    terziario sotto (come i campioni di Android). */
-.ob-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 14px 6px; }
-.ob-swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; cursor: pointer; transition: scale var(--spring-fast-dur) var(--spring-fast); -webkit-tap-highlight-color: transparent; }
+.ob-swatches { display: flex; flex-direction: column; gap: 16px; }
+/* Righe di al massimo quattro campioni (sei sugli schermi larghi), ognuna con lo stesso spazio
+   prima, tra e dopo: l'ultima, più corta, resta centrata (4.1, come nell'app e Android). */
+.ob-swatch-row { display: flex; flex-wrap: wrap; justify-content: space-evenly; row-gap: 16px; }
+.ob-swatch { width: 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; cursor: pointer; transition: scale var(--spring-fast-dur) var(--spring-fast); -webkit-tap-highlight-color: transparent; }
 .ob-swatch:active { scale: .9; }
-.ob-swatch-art { width: 62px; height: 62px; display: grid; place-items: center; }
+.ob-swatch-art { width: 74px; height: 74px; display: grid; place-items: center; }
 .ob-swatch-art > * { grid-area: 1 / 1; }
-.ob-swatch-fill { width: 54px; height: 54px; transition: width var(--spring-dur) var(--spring), height var(--spring-dur) var(--spring);
+/* Il colore di prima (rivedendo l'introduzione): il contorno della forma gonfiata di 5 px
+   (`shapeOutline`), non la forma ingrandita. `--side` (lato della forma) viene da `swatchSide`. */
+.ob-swatch-ring { fill: none; stroke: var(--outline); stroke-width: 2px; stroke-linejoin: round; overflow: visible; }
+.ob-swatch-ring path { transition: d var(--spring-dur) var(--spring); }
+.ob-swatch-fill { width: var(--side); height: var(--side); transition: width var(--spring-dur) var(--spring), height var(--spring-dur) var(--spring);
   background: linear-gradient(var(--c1) 0 50%, transparent 50%), linear-gradient(90deg, var(--c2) 0 50%, var(--c3) 50%);
   -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
 .ob-swatch-fill.rainbow { background: conic-gradient(var(--subject-0), var(--subject-3), var(--subject-6), var(--subject-1), var(--subject-9), var(--subject-5), var(--subject-2), var(--subject-4), var(--subject-0)); }
-.ob-swatch.selected .ob-swatch-fill { width: 60px; height: 60px; }
 .ob-swatch-check { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-container-lowest); color: var(--on-surface); animation: fab-in var(--spring-dur) var(--spring); }
 .ob-swatch-check .icon { width: 20px; height: 20px; }
 .ob-swatch-name { font-size: 12px; font-weight: 500; color: var(--on-surface-variant); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.ob-swatch.selected .ob-swatch-name { font-weight: 700; color: var(--on-surface); }
+.ob-swatch:is(.selected, .previous) .ob-swatch-name { font-weight: 700; color: var(--on-surface); }
 .ob-swatch input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .ob-mode { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; }
 .ob-mode .icon { width: 22px; height: 22px; }
@@ -2848,20 +2946,142 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 /* Accesso, account e orario. */
 .ob-form { gap: 10px; }
 .ob-note { font-size: 12px; line-height: 16px; color: var(--on-surface-variant); }
-.ob-server { justify-content: flex-start; font-size: 12px; }
+.ob-server { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--on-surface-variant); }
+.ob-server .icon { flex: none; width: 16px; height: 16px; }
+.ob-server-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-server .link-button { flex: none; font-size: 12px; }
 .ob-error { margin: 0; }
 .ob-summary { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--r-xl); background: var(--surface-container-low); }
 .ob-summary strong { display: block; font-size: 18px; font-weight: 600; }
 .ob-summary small { display: block; font-size: 14px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ob-summary-art { width: 52px; height: 52px; color: var(--on-secondary-container); --shape-fill: var(--secondary-container); }
-/* La settimana dell'anteprima: una colonna per giorno, le lezioni come pillole con l'onda di luce. */
-.ob-glance { display: flex; gap: 4px; padding: 10px; border-radius: var(--r-xl); background: var(--surface-container-low); }
-.ob-glance-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.ob-glance-day > small { font-size: 12px; font-weight: 650; color: var(--on-surface-variant); text-align: center; }
-.ob-glance-col { position: relative; }
-.ob-glance-block { position: absolute; display: grid; place-items: center; overflow: hidden; padding: 0 3px; border-radius: var(--r-m); background: color-mix(in srgb, var(--tint) 34%, var(--surface));
+/* Il consiglio sotto la scelta della Dashboard (4.1): una pillola tonale piccola. */
+.ob-badges > span { min-width: 0; display: flex; justify-content: center; }
+.ob-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 12px 4px 10px; border-radius: 14px; background: var(--tertiary-container); color: var(--on-tertiary-container);
+  font-size: 13px; line-height: 18px; font-weight: 600; text-align: center; animation: fab-in var(--spring-dur) var(--spring); }
+.ob-badge .icon { flex: none; width: 16px; height: 16px; }
+/* "Sei già dentro" (4.1): l'account in grande o più account in card, con due forme negli angoli
+   tagliate dai bordi; scegliendo da quale uscire le card scorrono a sinistra e compare "Esci". */
+.ob-account-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 20px; border-radius: var(--r-xl); text-align: center; }
+.ob-account-hero-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; }
+.ob-account-hero-text strong { font-size: 22px; line-height: 28px; font-weight: 550; color: var(--on-surface); font-variation-settings: "ROND" var(--rond); overflow-wrap: anywhere; }
+.ob-account-hero-text small { font-size: 14px; line-height: 20px; color: var(--on-surface-variant); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ob-account-art { width: 96px; height: 96px; color: var(--on-secondary-container); --shape-fill: var(--secondary-container); }
+.ob-account-art .icon { width: 44px; height: 44px; }
+.ob-deco { --s: 64px; position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--surface-container-low); pointer-events: none; }
+.ob-deco.large { --s: 130px; }
+.ob-deco i { position: absolute; display: block; }
+.ob-deco .a { top: calc(var(--s) * -.32); right: calc(var(--s) * -.3); width: var(--s); height: var(--s); rotate: 18deg; color: color-mix(in srgb, var(--primary-container) 55%, transparent); }
+.ob-deco .b { bottom: calc(var(--s) * -.4); left: calc(50% + var(--s) * .5); width: calc(var(--s) * .8); height: calc(var(--s) * .8); rotate: -24deg; color: color-mix(in srgb, var(--tertiary-container) 50%, transparent); }
+.ob-deco.large .b { left: calc(var(--s) * -.28); }
+.ob-accounts { display: flex; flex-direction: column; gap: 8px; }
+.ob-account-row { display: flex; align-items: center; }
+.ob-account-card { position: relative; isolation: isolate; overflow: hidden; flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 0 16px; border-radius: var(--r-xl);
+  transition: margin-left var(--spring-dur) var(--spring); }
+.ob-accounts.exiting .ob-account-card { margin-left: -46px; }
+.ob-account-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ob-account-text :is(strong, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-account-text strong { font-size: 17px; line-height: 22px; font-weight: 600; color: var(--on-surface); }
+.ob-account-text small { font-size: 13px; line-height: 18px; color: var(--on-surface-variant); }
+.ob-account-check { flex: none; display: grid; color: var(--primary); }
+.ob-exit-one { flex: none; width: 0; min-width: 0; margin-left: 0; padding: 0; justify-content: center; overflow: hidden; opacity: 0; white-space: nowrap;
+  transition: width var(--spring-dur) var(--spring), margin-left var(--spring-dur) var(--spring), opacity var(--effects-dur) var(--effects); }
+.ob-accounts.exiting .ob-exit-one { width: 84px; margin-left: 10px; opacity: 1; }
+/* L'orbita dell'account BCW (4.1): tre funzioni sull'orbita interna e tre su quella esterna,
+   ondulata, che girano piano in versi opposti con le icone dritte; partono dal centro. */
+.ob-hero.orbiting { height: calc(var(--orbit) + 8px); }
+.ob-hero.orbiting :is(.ob-main, .ob-hero-center) { pointer-events: none; }
+.ob-orbit { position: relative; width: var(--d); height: var(--d); }
+/* Le due orbite si sovrappongono (quella esterna copre tutta l'interna): i tocchi passano alle icone. */
+.ob-ring { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; animation: ob-spin 54s linear infinite; }
+.ob-ring.outer { animation-duration: 80s; animation-direction: reverse; }
+.ob-ring-line { fill: none; stroke: var(--outline-variant); stroke-width: 1.5; stroke-linejoin: round; overflow: visible; animation: ob-ring-in var(--spring-slow-dur) var(--spring) backwards; }
+.ob-chip-pos { position: absolute; left: 50%; top: 50%; width: var(--chip); height: var(--chip); margin: calc(var(--chip) / -2) 0 0 calc(var(--chip) / -2); translate: var(--x) var(--y);
+  animation: ob-chip-in var(--spring-slow-dur) var(--spring) calc(80ms + var(--i) * 50ms) backwards; }
+.ob-chip-spin { display: block; width: 100%; height: 100%; animation: ob-spin 54s linear infinite reverse; }
+.ob-ring.outer .ob-chip-spin { animation-duration: 80s; animation-direction: normal; }
+.ob-chip { --fill: var(--secondary-container); position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--on-secondary-container);
+  cursor: pointer; pointer-events: auto; transition: scale var(--spring-dur) var(--spring), color var(--effects-dur) var(--effects); -webkit-tap-highlight-color: transparent; }
+.ob-ring.outer .ob-chip { --fill: var(--tertiary-container); color: var(--on-tertiary-container); }
+.ob-ring .ob-chip.selected { --fill: var(--primary); color: var(--on-primary); scale: 1.18; }
+/* Una cella grande quanto l'icona: il contorno, più grande, sporge in modo uguale da ogni lato. */
+.ob-chip { grid-template: 100% / 100%; }
+.ob-chip > * { grid-area: 1 / 1; }
+.ob-chip-shape { position: relative; width: 100%; height: 100%; }
+.ob-chip-shape .shape { color: var(--fill); transition: color var(--effects-dur) var(--effects); }
+.ob-chip > .icon { position: relative; width: calc(var(--chip) * .46); height: calc(var(--chip) * .46); }
+/* Il contorno della funzione scelta a 4 px dalla forma (`shapeOutline`), largo 2 px. */
+.ob-chip-ring { fill: none; stroke: color-mix(in srgb, var(--primary) 40%, transparent); stroke-width: 2px; stroke-linejoin: round; overflow: visible; pointer-events: none;
+  opacity: 0; scale: .8; transition: opacity var(--effects-dur) var(--effects), scale var(--spring-dur) var(--spring); }
+.ob-chip.selected .ob-chip-ring { opacity: 1; scale: 1; }
+.ob-orbit-center { position: absolute; left: 50%; top: 50%; z-index: 1; width: calc(var(--d) * .34); height: calc(var(--d) * .34); translate: -50% -50%; padding: 0; border: 0; border-radius: 50%; background: none; -webkit-tap-highlight-color: transparent; }
+.ob-orbit-center.resumable { cursor: pointer; }
+@keyframes ob-spin { to { rotate: 360deg; } }
+@keyframes ob-ring-in { from { scale: .4; opacity: 0; } }
+@keyframes ob-chip-in { from { translate: 0 0; scale: .3; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ob-ring, .ob-chip-spin { animation: none; } }
+:root[data-motion="reduced"] :is(.ob-ring, .ob-chip-spin) { animation: none; }
+/* La spiegazione della funzione scelta (telefoni): alta quanto la più lunga, scorre di lato; sotto,
+   i puntini con la pillola che si riempie mentre le funzioni si alternano da sole. */
+.ob-feature { display: flex; flex-direction: column; gap: 12px; }
+.ob-feature-card { position: relative; overflow: hidden; padding: 16px; border-radius: var(--r-xl); background: var(--surface-container-low); cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.ob-feature-stack { display: grid; }
+.ob-feature-stack > * { grid-area: 1 / 1; min-width: 0; }
+.ob-feature-row { display: flex; align-items: flex-start; gap: 14px; }
+.ob-feature-row.ghost { visibility: hidden; }
+.ob-feature-art { width: 44px; height: 44px; color: var(--on-primary-container); --shape-fill: var(--primary-container); transition: color var(--effects-dur) var(--effects); }
+.ob-feature-art > .shape { transition: color var(--effects-dur) var(--effects); }
+.ob-feature-art > .icon { width: 22px; height: 22px; }
+.ob-feature-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 2px; text-align: left; }
+.ob-feature-text strong { font-size: 16px; line-height: 22px; font-weight: 600; color: var(--on-surface); }
+.ob-feature-text small { font-size: 14px; line-height: 20px; color: var(--on-surface-variant); }
+.ob-feature-foot { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.ob-feature-foot > span:first-child { flex: 1; min-width: 0; font-size: 12px; line-height: 16px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-dots { flex: none; display: flex; gap: 6px; }
+.ob-dot { position: relative; width: 6px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; transition: width var(--spring-dur) var(--spring); -webkit-tap-highlight-color: transparent; }
+.ob-dot::before, .ob-dot i { content: ''; position: absolute; left: 0; top: 9px; height: 6px; border-radius: 3px; }
+.ob-dot::before { right: 0; background: var(--outline-variant); }
+.ob-dot.selected { width: 24px; }
+.ob-dot i { width: 100%; background: var(--primary); }
+.ob-dots.cycling .ob-dot i { animation: ob-dot-fill 4.5s linear both; }
+@keyframes ob-dot-fill { from { width: 6px; } }
+/* Sugli schermi larghi tutte le funzioni in una lista segmentata: la scelta è evidenziata e,
+   mentre si alternano da sole, attorno alla sua forma si disegna il contorno del tempo che resta. */
+.ob-feature-list { display: flex; flex-direction: column; gap: 12px; }
+.ob-feature-items { display: flex; flex-direction: column; gap: 2px; }
+.ob-feature-item { display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 14px 16px 16px; border: 0; border-radius: var(--r-xs); background: var(--surface-container-low); cursor: pointer;
+  transition: background-color var(--effects-dur) var(--effects); }
+.ob-feature-item:first-child { border-top-left-radius: var(--r-li); border-top-right-radius: var(--r-li); }
+.ob-feature-item:last-child { border-bottom-left-radius: var(--r-li); border-bottom-right-radius: var(--r-li); }
+.ob-feature-item .ob-feature-art { color: var(--on-surface-variant); --shape-fill: var(--surface-container-highest); }
+.ob-feature-item.selected { background: var(--secondary-container); }
+.ob-feature-item.selected .ob-feature-art { color: var(--on-primary); --shape-fill: var(--primary); }
+.ob-feature-item.selected .ob-feature-text strong { color: var(--on-secondary-container); }
+.ob-feature-item.selected .ob-feature-text small { color: color-mix(in srgb, var(--on-secondary-container) 80%, transparent); }
+.ob-feature-contour { position: absolute; left: -4px; top: -4px; z-index: 1; width: 52px; height: 52px; fill: none; stroke: var(--primary); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+  stroke-dasharray: 1; overflow: visible; animation: fade-in var(--effects-dur) var(--effects); }
+.ob-feature-contour.cycling { animation: ob-contour 4.5s linear both; }
+@keyframes ob-contour { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.ob-feature-hint { padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--on-surface-variant); }
+/* La settimana dell'anteprima (introduzione e Class Timetable): una colonna per giorno, le lezioni
+   come pillole con l'onda di luce, gli intervalli sopra come pillole nel loro colore staccate dalle
+   lezioni da un filo dello sfondo (4.1). */
+.week-glance { display: flex; gap: 4px; padding: 10px; border-radius: var(--r-xl); background: var(--surface-container-low); }
+.week-glance-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.week-glance-day > small { font-size: 12px; font-weight: 650; color: var(--on-surface-variant); text-align: center; }
+.week-glance-col { position: relative; }
+.week-glance-block { position: absolute; display: grid; place-items: center; overflow: hidden; padding: 0 3px; border-radius: var(--r-m); background: color-mix(in srgb, var(--tint) 34%, var(--surface));
   animation: ob-in var(--spring-slow-dur) var(--spring) calc(50ms + var(--i, 0) * 55ms) backwards; }
-.ob-glance-name { position: relative; z-index: 2; font-size: 10.5px; line-height: 13px; font-weight: 650; color: var(--on-surface); text-align: center; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.week-glance-name { position: relative; z-index: 2; font-size: 10.5px; line-height: 13px; font-weight: 650; color: var(--on-surface); text-align: center; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.week-glance-break { position: absolute; left: 0; width: calc(100% - 2px); z-index: 3; border-radius: var(--r-full); outline: 1.5px solid var(--surface-container-low); outline-offset: -0.75px;
+  animation: ob-in var(--spring-slow-dur) var(--spring) calc(50ms + var(--i, 0) * 55ms) backwards; }
+/* Importazione da Class Timetable (4.1): in cima la forma con l'icona, il nome del file e il riassunto. */
+.ct-header { display: flex; align-items: center; gap: 14px; padding: 0 4px; }
+.ct-header-art { flex: none; width: 52px; height: 52px; color: var(--on-secondary-container); --shape-fill: var(--secondary-container); }
+.ct-header-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ct-header-text strong { font-size: 18px; font-weight: 600; color: var(--on-surface); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ct-header-text small { font-size: 14px; color: var(--on-surface-variant); }
+.ct-import > .list-footer { padding: 0 16px; margin: 0; }
 @media (min-width: 600px) {
   .ob-content { padding-left: 32px; padding-right: 32px; }
   .ob-actions { padding-left: 32px; padding-right: 32px; padding-bottom: 24px; }
@@ -2899,10 +3119,10 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .onboarding.wide .ob-big, .onboarding.wide .ob-big.done { font-size: 52px; line-height: 60px; letter-spacing: -.8px; font-variation-settings: "ROND" var(--rond); }
 .onboarding.wide .ob-center p { max-width: 480px; font-size: 18px; line-height: 28px; }
 .onboarding.wide .ob-center-page .ob-actions { flex-direction: row; justify-content: flex-start; padding: 0; }
-.onboarding.wide .ob-swatches { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 20px 8px; }
-.onboarding.wide .ob-swatch-art { width: 76px; height: 76px; }
-.onboarding.wide .ob-swatch-fill { width: 66px; height: 66px; }
-.onboarding.wide .ob-swatch.selected .ob-swatch-fill { width: 74px; height: 74px; }
+.onboarding.wide .ob-swatches, .onboarding.wide .ob-swatch-row { gap: 20px; }
+.onboarding.wide .ob-swatch-row { column-gap: 0; }
+.onboarding.wide .ob-swatch { width: 88px; }
+.onboarding.wide .ob-swatch-art { width: 86px; height: 86px; }
 .onboarding.wide .ob-swatch-name { font-size: 13px; }
 .onboarding.wide .ob-choices { gap: 16px; }
 .onboarding.wide .ob-choice { padding: 12px; }
@@ -2978,3 +3198,69 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .rn-empty { color: var(--on-surface-variant); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .release-art, .release-notes { animation: none; } }
 :root[data-motion="reduced"] :is(.release-art, .release-notes) { animation: none; }
+
+/* MARK: - Anteprime delle notifiche (4.1, `js/notification-previews.js`)
+   Una notifica finta con l'icona di BCW su una sfumatura nei colori del tema, come una schermata di
+   blocco. Quelle di un tipo spento restano sbiadite e in grigio; il testo nuovo compare in dissolvenza. */
+.notif-backdrop {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--r-xl);
+  background: linear-gradient(135deg, var(--primary-container), color-mix(in srgb, var(--tertiary-container) 70%, var(--surface-container-high)));
+}
+.notif-mock {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 24px;
+  background: color-mix(in srgb, var(--surface-container-lowest) 80%, transparent);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  box-shadow: 0 3px 10px rgb(var(--shadow-color) / .12);
+  transition: opacity var(--effects-dur) var(--effects), filter var(--effects-dur) var(--effects), transform var(--spring-dur) var(--spring);
+}
+.notif-mock.off { opacity: .4; filter: grayscale(1); transform: scale(.97); }
+.notif-icon { flex: none; width: 38px; height: 38px; }
+.notif-text { flex: 1; min-width: 0; color: var(--on-surface); }
+.notif-head { display: flex; align-items: baseline; gap: 6px; }
+.notif-head strong { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notif-time { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.notif-text p {
+  margin: 1px 0 0; font-size: 15px; line-height: 20px; white-space: pre-line;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.notif-text [data-key] { animation: fade-in var(--effects-dur) var(--effects); }
+
+/* Impostazioni: una riga spenta finché l'interruttore sopra è spento (Orario dei promemoria). */
+.form-row.dimmed { opacity: .5; }
+.list-item.form-row { transition: border-radius var(--spring-fast-dur) var(--spring-fast), background-color var(--effects-dur) var(--effects), opacity var(--effects-dur) var(--effects); }
+/* Sottopagina di una sottopagina sugli schermi larghi (Notifiche › Promemoria): freccia e titolo. */
+.settings-sub-head { display: flex; align-items: center; gap: 8px; margin: -8px 0 -8px -8px; }
+.settings-sub-head h2 { font-size: 22px; line-height: 28px; font-weight: 500; font-variation-settings: "ROND" var(--rond); }
+
+/* MARK: - BCW+ sull'avatar (4.1) */
+
+/* Il bordo: il contorno della forma gonfiata (SVG da `plusRing`), largo `size + 2 × --ring-pad`. */
+.plus-ring {
+  position: absolute;
+  left: calc(var(--ring-pad) * -1);
+  top: calc(var(--ring-pad) * -1);
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--primary);
+  stroke-linejoin: round;
+  transform: rotate(var(--turn, 0deg));
+  transition: transform var(--spring-slow-dur) var(--spring);
+  animation: plus-in .35s var(--effects) backwards;
+}
+.plus-emblem { display: block; overflow: visible; pointer-events: none; user-select: none; animation: plus-in .35s var(--effects) backwards; }
+.plus-emblem path { fill: none; stroke: var(--primary); stroke-linecap: round; }
+.plus-emblem text {
+  fill: var(--on-surface);
+  font-family: var(--font);
+  font-weight: 850;
+  font-variation-settings: "ROND" 100;
+  letter-spacing: 0;
+  text-anchor: middle;
+}
+@keyframes plus-in { from { opacity: 0; } }
+/* L'avatar in alto a destra degli schermi larghi: il bordo segue il biscotto anche al passaggio. */
+.plus-ring-host { position: relative; display: grid; place-items: center; }
+.account-avatar .plus-ring { transition: transform var(--spring-dur) var(--spring), scale var(--spring-dur) var(--spring); }
+@media (hover: hover) { .account-avatar:hover .plus-ring { transform: rotate(30deg); } }
+.account-avatar:active .plus-ring { scale: .92; }

@@ -104,10 +104,23 @@ export function gradeBadge(grade, size = 48) {
     ${shape(counts ? 'cookie9Sided' : 'circle')}<span style="font-size:${fontSize}px">${esc(text)}</span></span>`;
 }
 
+/**
+ * Quanto è ondulata una barra d'avanzamento (0…1) secondo la lunghezza della parte piena (4.1, come
+ * `WaveRamp` nell'app): piatta fino a una lunghezza d'onda, poi l'onda cresce senza scatti fino
+ * all'ampiezza piena a 1,5 lunghezze d'onda. Per gli anelli conta la lunghezza dell'arco.
+ */
+export function waveRamp(length, wavelength) {
+  if (wavelength <= 0) return 1;
+  const t = Math.min(1, Math.max(0, (length - wavelength) / (wavelength * 0.5)));
+  return t * t * (3 - 2 * t);
+}
+
 /** Arco ondulato (come gli indicatori di avanzamento di M3 Expressive). */
 function wavyArc(cx, cy, r, from, to, amplitude, wavelength) {
   const length = (to - from) * r;
   if (length <= 0) return '';
+  // Un arco corto resta liscio e l'onda cresce con lui (4.1).
+  amplitude *= waveRamp(length, wavelength);
   const steps = Math.max(8, Math.ceil(length / 2));
   let d = '';
   for (let i = 0; i <= steps; i++) {
@@ -173,6 +186,45 @@ export function wavyProgress(value, max, { label = '', decorative = false } = {}
   const role = decorative ? 'aria-hidden="true"' : `role="progressbar" aria-valuenow="${value}" aria-valuemax="${max}" aria-label="${esc(label)}"`;
   return `<div class="wavy-progress" ${role} style="--p:${p}">
     ${p > 0 ? '<span class="wp-active"></span>' : ''}${p < 1 ? '<span class="wp-track"></span>' : ''}</div>`;
+}
+
+const waveMasks = new Map();
+
+/** Maschera di un'onda della barra (40 × 12, tratto di 4) con l'ampiezza ridotta di `scale`. */
+function waveMask(scale) {
+  const key = scale.toFixed(2);
+  let mask = waveMasks.get(key);
+  if (!mask) {
+    const control = (6 - 5.5 * scale).toFixed(2);
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='12' viewBox='0 0 40 12'><path d='M0 6 Q10 ${control} 20 6 T40 6' fill='none' stroke='black' stroke-width='4' stroke-linecap='round'/></svg>`;
+    mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    waveMasks.set(key, mask);
+  }
+  return mask;
+}
+
+function fitWave(bar) {
+  const active = bar.querySelector('.wp-active');
+  if (!active) return;
+  const p = parseFloat(bar.style.getPropertyValue('--p')) || 0;
+  // Gradini di un ventesimo: abbastanza per non vedere scatti, poche maschere diverse.
+  const scale = Math.round(waveRamp(p * bar.clientWidth, 40) * 20) / 20;
+  const mask = waveMask(scale);
+  if (active.style.getPropertyValue('--wave-mask') !== mask) active.style.setProperty('--wave-mask', mask);
+}
+
+const waveObserver = typeof ResizeObserver === 'function'
+  ? new ResizeObserver((entries) => { for (const entry of entries) fitWave(entry.target); }) : null;
+
+/**
+ * Dopo ogni disegno (il morph toglie lo stile aggiunto qui) e quando cambiano misura: l'onda delle
+ * barre d'avanzamento secondo la lunghezza della parte piena (4.1, `waveRamp`).
+ */
+export function fitWavyProgress(root) {
+  for (const bar of root.querySelectorAll('.wavy-progress')) {
+    waveObserver?.observe(bar);
+    fitWave(bar);
+  }
 }
 
 /** Linea ondulata orizzontale (separatori degli intervalli dell'orario). */
@@ -301,9 +353,12 @@ function absenceTint(absence) {
 export function absenceRow(absence, { showsReason = false } = {}) {
   const kind = AbsenceKind[absence.kind];
   const tone = absenceTint(absence);
+  // Giustificata online (4.1, account genitore): manca l'approvazione della scuola, o l'ha respinta.
   const status = absence.isJustified
     ? `<span class="justified" title="Giustificata">${icon('checkSealFill')}</span>`
-    : pill('Da giustificare', { short: 'Da giust.', color: 'var(--poor)' });
+    : absence.isAwaitingApproval ? pill('In approvazione', { short: 'In appr.', color: 'var(--fair)' })
+      : absence.isRejected ? pill('Respinta', { short: 'Resp.', color: 'var(--poor)' })
+        : pill('Da giustificare', { short: 'Da giust.', color: 'var(--poor)' });
   return `<div class="absence-row">
     <span class="absence-letter shaped numeral" style="--shape-fill:var(--${tone}-container);color:var(--on-${tone}-container)">${shape('cookie6Sided')}<span>${kind.letter}</span></span>
     <div class="grow"><div class="row-title">${kind.title}</div><div class="row-sub">${esc(absence.detail)}</div>
@@ -433,10 +488,10 @@ export function stepper(value, { action, min, max, step, format = (v) => v }) {
  * Scelta da un elenco: un pulsante che apre un menu. L'azione riceve un elemento con
  * `value` (come un `<select>`).
  */
-export function select(options, selected, action, { label = '', params = {} } = {}) {
+export function select(options, selected, action, { label = '', params = {}, disabled = false } = {}) {
   const current = options.find(([value]) => String(value) === String(selected));
   const payload = esc(JSON.stringify(options.map(([value, text]) => [String(value), text])));
-  return `<button class="select-btn" data-action="open-select" data-target="${action}" data-selected="${esc(selected)}" data-options="${payload}"${data(params)} aria-label="${esc(label)}" aria-haspopup="menu">
+  return `<button class="select-btn" data-action="open-select" data-target="${action}" data-selected="${esc(selected)}" data-options="${payload}"${data(params)} aria-label="${esc(label)}" aria-haspopup="menu"${disabled ? ' disabled' : ''}>
     <span>${esc(current?.[1] ?? '')}</span>${icon('chevronUpDown', { cls: 'small' })}</button>`;
 }
 

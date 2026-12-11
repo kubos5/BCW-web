@@ -123,8 +123,10 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   (`page.fabMenu`, voci con un'azione) e barra degli strumenti flottante (`floatingToolbar`, vivace nella modifica
   dell'orario, che nasconde la barra di navigazione).
 - Barra superiore colorata (`.app-bar.scrolled`) solo quando l'utente scorre il contenuto: gli scorrimenti fatti
-  dall'app passano da `ctx.scrollQuietly(el, top)`, le aree con `data-bar-ignore` non contano (anche le pagine con una
-  parte ferma in alto e la ricerca) e dopo ogni disegno il colore si toglie se il contenuto non è più scorso.
+  dall'app passano da `ctx.scrollQuietly(el, top)`, le aree con `data-bar-ignore` non contano (la ricerca, la griglia
+  dell'Orario) e dopo ogni disegno il colore si toglie se il contenuto non è più scorso. Dalla 4.1 (come nell'app) la
+  parte ferma in alto (`.page-fixed.scrolled`, la settimana o il mese) e la barra di ricerca della Dashboard
+  (`.search-app-bar.scrolled`) prendono lo stesso colore insieme alla barra: una superficie sola.
 - Orario: logica in `js/timetable.js` (stesso JSON dell'app iOS: minuti dalla mezzanotte, giorni 1 = lunedì, UUID
   maiuscoli, date senza millisecondi, backup `com.bcw.timetable-backup`), viste in `views/timetable.js` e fogli in
   `views/timetable-sheets.js`. Un documento per account in `localStorage` (`bcw.timetable.<account>`), file in IndexedDB
@@ -144,7 +146,13 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   Card "Adesso" (`nowCard`): le ore uguali di seguito sono una lezione sola (`timetableLayout(…, { splitAtBreaks: true })`,
   blocchi), con una barra fino alla fine dell'ultima; toccandola si apre l'ora in corso. Si nasconde da Impostazioni ›
   Orario › Oggi (`timetableShowsNowCard`, sincronizzata come impostazione).
-  Nella Lista le ore di un gruppo non hanno più la linea tratteggiata: la barretta arriva al bordo verso le ore accanto
+  Ore uguali di seguito nella Lista (4.1, `EntryGroupCard` dell'app): una card sola (`groupCard`), con gli orari in
+  una colonna a sinistra (inizio e fine in evidenza, i passaggi piccoli sul confine tra due fasce), la linea della
+  tinta per tutta l'altezza, materia e dettagli comuni a destra e ciò che riguarda una sola ora (in corso, verifica,
+  nota, file, docente o aula diversi) a metà della sua fascia; fasce uguali di almeno 52 px (`--min-band`), il titolo
+  largo quanto lo lasciano le parti accanto (`fitGroupTitles`). Un tocco apre l'ora toccata, il menu contestuale la
+  sceglie in un sottomenu (`submenu` delle voci dei menu in `app.js`, con la voce per tornare indietro). Tra eventi
+  contemporanei (versione stretta, `blockCard` compatto) la barretta arriva al bordo verso le ore accanto
   (`join-up`/`join-down`, margini negativi) e forma una barra a segmenti con 4 px di stacco.
   Anteprima della bozza (3.3, al posto del bordo tratteggiato): pillole più piene nella tinta (`.tt-run.draft`,
   `.tt-block.draft`, `.tt-seg.draft`), che compaiono a scaglioni (`draft-in`, `--draft-delay`), con un'onda al posto della
@@ -191,9 +199,10 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
 - Introduzione (3.3, `js/onboarding.js`, come nell'app): alla prima apertura (`isFirstRun`: niente
   `bcw.onboardingCompleted`, account, account BCW né demo; chi aggiorna non la vede) e da Impostazioni › Generale ›
   Rivedi l'introduzione. Sta in `app.onboarding` (non nello stato delle viste, che si azzera cambiando sessione) e copre
-  tutto: sotto non si disegna altro, fogli e dialoghi le stanno sopra. Passaggi: accoglienza, colori, tema e contrasto,
-  forme e movimento, vista della Dashboard, funzioni, Classeviva, account BCW, orario dalle lezioni (con la scheda Orario
-  e un account; bozza tenuta nella pagina, `weekGlance`), fine con i coriandoli di forme. Bianco e nero: `data-mono` su
+  tutto: sotto non si disegna altro, fogli e dialoghi le stanno sopra. Passaggi (4.1, vedi sotto): accoglienza, colori,
+  tema e contrasto ("Com'è la tua app?"), vista della Dashboard, funzioni, notifiche, Classeviva, account BCW, orario
+  dalle lezioni (con la scheda Orario e un account; bozza tenuta nella pagina, `weekGlance`), fine con i coriandoli di
+  forme. Bianco e nero: `data-mono` su
   `<html>` (blocchi `:root[data-mono]` in fondo al CSS, che battono anche il tema generato), messo già da
   `js/theme-boot.js` con la stessa regola; tocca solo i ruoli di M3. Cerchio dei colori: `revealTheme(punto, changes)` in
   `app.js` (`ctx.revealTheme`) con le View Transitions (la pagina nuova in un `circle()` che cresce, 1,15 s, curva
@@ -270,7 +279,93 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     comparendo dopo, così le due pagine non si vedono insieme. Lo spazio in cima dell'accoglienza e della fine ha la
     sua chiave (`ob-top-spacer`): senza, il morph lo riusava come contenitore delle pagine e la pagina compariva di
     colpo. Le altre pagine ad asse condiviso (giorni, schede dei Voti) usano ancora il livello sopra.
+- 4.1 (in pari con l'app iOS e BCW per Android 4.1; restano fuori le funzioni solo dell'iPhone o di Android: Liquid
+  Glass, attività in diretta e notifiche della lezione in corso, widget, acquisto di BCW+, iPad e iPhone in orizzontale,
+  Wear OS, aggiornamento in background, animazioni lente del menu di debug, "Apri con BCW"). Versione in `js/updates.js`,
+  cache `bcw-v21` in `sw.js` (con i moduli nuovi nella `SHELL`).
+  - Notifiche (Impostazioni › Notifiche, come nell'app): in alto le Novità (con "Le notifiche arrivano in ritardo?"), poi
+    Privacy con "Nascondi i dettagli" (`notificationsHideDetails`, solo in questo browser: niente voti, testi, titoli o
+    docenti, anche nei promemoria) e in fondo la sottopagina Promemoria (`settings-sub`, `remindersPane`: anteprima,
+    interruttore, orario sempre al suo posto e spento con i promemoria spenti, esportazione dell'agenda). Anteprime
+    delle notifiche finte in `js/notification-previews.js` (`newsPreview`, `reminderPreview`,
+    `notificationsOverviewPreview`). `News.process(model, kinds)` parte per ogni tipo appena i suoi dati arrivano
+    (`refreshAll`), senza aspettare una fonte lenta come i compiti del modulo Compiti.
+  - Aiuto (`js/support.js`, `SupportTopic` dell'app): ogni valore è l'`id` di una domanda di
+    https://bcw.kubos5.com/support (`supportURL(topic)` con `#id`, in una nuova scheda). Sotto gli errori di accesso
+    (Classeviva e account BCW, anche nell'introduzione) `loginErrorBox(message, help)` con "Hai bisogno di aiuto?";
+    `supportForClassevivaLogin(error)` e `supportForCloud(error)` scelgono la domanda.
+  - Server BCW: "Server ufficiale di BCW" al posto dell'host (`BCWServer.isOfficial`, `displayName`, `inSentence`);
+    l'indirizzo ufficiale scritto a mano vale come il predefinito (non si salva) e nel campo non si mostra.
+  - Demo: nel popup degli account "Esci dalla demo" se non ci sono account salvati; con account salvati si esce
+    toccandone uno (lo dice la nota sotto gli account).
+  - Onde: le barre e gli anelli ondulati sono lisci finché la parte piena è corta e l'onda cresce con lei
+    (`waveRamp`, come `WaveRamp` dell'app; `fitWavyProgress` dopo il disegno). L'andamento dei Voti si legge anche
+    toccando o trascinando (con il mouse passandoci sopra). "Leggi tutto" della Bacheca è solo l'icona delle due
+    spunte nel primario (`.primary`).
+  - Contorni delle forme (segnalato dall'utente): mai la forma ingrandita (si allontana nelle rientranze e si
+    avvicina sulle punte), ma il bordo della forma gonfiata a distanza fissa, come `MaterialShapeOutline` dell'app:
+    `shapeOutline(nome, lato, distanza)` in `js/shapes.js` (tracciato centrato in 0,0, cercato lungo 240 raggi dal
+    centro, dall'alto in senso orario; in cache) e `outlineSVG(nome, lato, distanza, riquadro, { cls, pathAttrs })`,
+    da disegnare con `stroke` in px. Lo usano il bordo del colore di prima nell'introduzione (5 px, `swatchSide` dà
+    il lato e `--side`; scegliendolo il contorno segue la forma con `transition: d`), le funzioni scelte dell'orbita
+    (4 px), il contorno dell'elenco delle funzioni (4 px, `pathLength="1"`) e il bordo di BCW+ (`plusRing`). Un SVG
+    più grande della sua cella non deve allargarla: `.ob-chip` ha `grid-template: 100% / 100%`. Le due orbite si
+    sovrappongono: `.ob-ring` senza tocchi (`pointer-events: none`), le icone con.
+  - BCW+ in Tu: con BCW+ (sul web solo simulata dal menu di debug, `isPlusSupporter()`) l'avatar di Tu ha il bordo
+    (SVG in linea con margine intero, `plusRingPad`: la maschera di prima a densità 1 finiva spostata di mezzo pixel)
+    che gira con il biscotto e l'emblema fermo con "BCW+" e "SBLOCCATO" (`plusEmblem` in `js/plus.js`); "Immagine
+    profilo" in Generale › BCW+ (`plusAvatarStyle`: Emblema, Contorno, Semplice; sincronizzata come impostazione).
+  - Menu di debug (Impostazioni › Debug, `js/debug.js` + `views/debug-menu.js`, come nell'app e in Android): di serie
+    nascosto, si mostra da Generale › BCW+ › "Mostra il menu di debug" o con 7 tocchi su "Versione"
+    (`bcw.debug.menuVisible`). `DebugOverrides`: BCW+ simulata (`bcw.debug.plus`), ora simulata per l'orario
+    (`nowMinute`, usata da `TimeOfDay.nowMinutes()`), rete lenta o assente per le richieste a Classeviva (anche nella
+    demo), demo come account genitore (`bcw.debug.demoParent`); ora e rete valgono finché la pagina resta aperta.
+    Apre l'introduzione da un passaggio (`presentOnboarding(ctx, { from })`), le note di rilascio, l'errore in cima;
+    notifiche di prova e diagnostica da copiare. Cambia solo come BCW si mostra: niente arriva a Classeviva o a BCW-api.
+  - Verifiche nascoste: di serie (`emptyRules()`) sono nascoste le verifiche senza lezione in orario (`unmatched: true`,
+    di solito segnate nel giorno sbagliato); "Elimina tutte le regole" usa `noRules()`. Chi aggiorna con le regole
+    tutte spente (il vecchio valore di serie) riceve quelle nuove una volta per account (`markTestRuleDefaults41`,
+    `bcw.testRuleDefaults41`; un account senza orario viene segnato subito).
+  - Collegamenti (come i collegamenti `bcw://` dell'app): `#/timetable?giorno=AAAA-MM-GG[&evento=<id>]` e
+    `#/dashboard?giorno=…`; `openLink(link)` in `app.js` (`ctx.openLink`) chiude le pagine sopra la scheda e la vista
+    prende il collegamento al disegno con `ctx.takeLink(scheda)` (con la transizione solo se era già in vista).
+    "Mostra in Orario" nel menu della Dashboard (solo con la scheda Orario) e "Mostra in Dashboard" in quello
+    dell'Orario (non nella bozza); con l'Orario nascosto un collegamento all'orario va alla Dashboard.
+  - Giustificazioni online (account genitore, `JustificationSheet` dell'app): configurazione della scuola
+    (`ClassevivaClient.justificationConfig()`, `parseJustificationConfig` in `models.js`, una volta per sessione e
+    con Aggiorna, `null` se non attive), "Giustifica" sotto le assenze, i ritardi e le uscite da giustificare in
+    Assenze e ritardi, foglio in `views/justification.js` (motivo della scuola, motivazione, fino a quando per le
+    assenze, orario e accompagnatore per ritardi e uscite, altre informazioni) e invio con `model.justify(request)`.
+    Dopo l'invio "In approvazione" (`isAwaitingApproval`), poi giustificata o "Respinta" (`isRejected`). Per provarle:
+    menu di debug › demo come genitore (`demo.js`). Non provate con un account vero.
+  - Importazione da Class Timetable (Impostazioni › Orario › Da un'altra app, richiesta all'app): `js/class-timetable.js`
+    legge i file `.timetable` (ZIP con `Events.xml`, o la property list XML o binaria senza ZIP: `parsePropertyList`),
+    `readClassTimetable`, `classTimetableEntries(file, settimana, colori)`; foglio `classTimetableSheet` in
+    `timetable-sheets.js` con l'anteprima della settimana (`weekGlance`), la settimana della rotazione, i colori e gli
+    intervalli da aggiungere (`breaksGroup`, `timetableBreaks`, gli stessi della generazione), poi
+    `store.importEntries(entries, replacing)` sostituisce l'orario o aggiunge dove è libero. Nell'anteprima della
+    settimana gli intervalli sono pillole sopra le lezioni, staccate da un filo dello sfondo.
+  - Introduzione (come l'app 4.1): niente "Forme e movimento" (in Impostazioni › Aspetto); "Salta" chiede conferma
+    ("Saltare l'introduzione?") tranne rivedendola con un accesso già fatto, e il cerchio dei colori parte dal
+    pulsante del dialogo (`dialog-confirm` passa `{ point }` a `onConfirm`). Colori in righe che riempiono la
+    larghezza (`swatchColumns`/`fitSwatches`, al massimo 4 o 6 per riga), il colore di prima (`previousAccent`) con un
+    bordo e "Continua" che lo tiene (`ob-colors-next`); "Consigliato" sotto la vista della Dashboard adatta allo
+    schermo; "Cosa ti serve?" con i gruppi Orario (Verifiche spenta e grigia senza la scheda) e Sicurezza; passaggio
+    "Non perderti le cose importanti" (Novità con il foglio dei tipi e "Nascondi i dettagli", Promemoria con
+    l'orario). "Sei già dentro" con un accesso fatto: Classeviva con l'account in grande o più account in card
+    (`accountRow`; "Esci da Classeviva…"/"Scollega da BCW…" fa scorrere le card a sinistra fino a metà avatar con
+    "Esci" accanto, "Esci da tutti", conferme come nell'app; con l'account BCW si scollega sul server un account alla
+    volta) e account BCW ("Rivedi impostazioni" apre `cloudSection(ctx, { showsSignOut: false })`, "Esci da BCW").
+    Account BCW senza accesso: le sei funzioni girano attorno alla nuvola (`orbitView`, due orbite, una ondulata;
+    `fitOrbit` misura il diametro, `syncOrbitTimer` cambia funzione ogni 4,5 s finché non se ne sceglie una, la
+    nuvola riprende il giro) e una card le spiega (`featureCard`, scorrendo di lato o toccandola; sugli schermi larghi
+    l'elenco `featureList` con il contorno che si riempie); il server sotto il modulo (`.ob-server`). Sui telefoni la
+    parte ferma in alto (`.ob-header`: barra e forma) si colora quando il passaggio le scorre sotto (`ob.scrolled`,
+    dall'ascoltatore di scorrimento di `app.js`) e titolo e spiegazione sono centrati; alla fine niente nome per un
+    account genitore. I `data-flip` scivolano dai centri (una forma che cambia misura al suo posto non si sposta).
 - Per provare usare "Prova la demo" (`js/demo.js`, dati deterministici generati nel browser); nell'Orario "Genera"
   crea la bozza dalle lezioni della demo. Per rivedere la prima apertura: cancellare `bcw.onboardingCompleted` (e gli
   account) dal `localStorage`; nelle prove automatiche impostarlo prima di aprire la pagina, con `bcw.lastRunVersion`
-  uguale a `VERSION` (altrimenti, se GitHub risponde, si aprono le note di rilascio).
+  uguale a `VERSION` (altrimenti, se GitHub risponde, si aprono le note di rilascio). Il menu di debug (7 tocchi su
+  Impostazioni › Generale › Versione) apre l'introduzione da un passaggio e simula BCW+, l'ora, la rete e la demo
+  come genitore.

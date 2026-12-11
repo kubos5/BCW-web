@@ -1,30 +1,35 @@
 // Introduzione (3.3, come nell'app): alla prima apertura e, a richiesta, da Impostazioni ›
 // Generale › Rivedi l'introduzione. Finché non si sceglie un colore BCW è in bianco e nero
 // (`data-mono` su <html>, impostato già da `js/theme-boot.js`); i colori arrivano con un cerchio
-// che si allarga dal campione toccato (`revealTheme` in `app.js`). Passaggi: accoglienza, colori,
-// tema (sugli schermi larghi anche la spaziatura della barra laterale, 4.0.1, dove l'app chiede lo
-// stile dell'interfaccia), forme e movimento, vista della Dashboard, funzioni, accesso a Classeviva, account BCW,
-// orario ricavato dalle lezioni (con la scheda Orario e un account), fine. In cima a ogni
-// passaggio una forma di M3 Expressive che si trasforma nella successiva; sotto, il contenuto che
-// scorre di lato (asse condiviso) e le azioni ferme in fondo. Da 840 px, come la shell dell'app, la
-// barra in alto sullo sfondo e un pannello in due colonne: a sinistra titolo, spiegazione e forma,
-// a destra il contenuto con le azioni in fondo a destra (accoglienza e fine: la forma a sinistra,
-// titolo e pulsanti a destra).
+// che si allarga dal campione toccato (`revealTheme` in `app.js`). Passaggi (4.1): accoglienza,
+// colori, tema (sugli schermi larghi anche la spaziatura della barra laterale, dove l'app chiede lo
+// stile dell'interfaccia), vista della Dashboard, funzioni, notifiche, accesso a Classeviva, account
+// BCW (con le sue funzioni che girano attorno alla nuvola), orario ricavato dalle lezioni (con la
+// scheda Orario e un account), fine. "Forme e movimento" non c'è più (si sceglie in Impostazioni ›
+// Aspetto). In cima a ogni passaggio una forma di M3 Expressive che si trasforma nella successiva,
+// ferma con la barra mentre il passaggio scorre sotto (colorata quando il contenuto le passa
+// sotto); sotto, il contenuto che scorre di lato (asse condiviso) e le azioni ferme in fondo. Da
+// 840 px, come la shell dell'app, la barra in alto sullo sfondo e un pannello in due colonne: a
+// sinistra titolo, spiegazione e forma, a destra il contenuto con le azioni in fondo a destra
+// (accoglienza e fine: la forma a sinistra, titolo e pulsanti a destra).
 
 import { icon } from './icons.js';
-import { shape, shapes } from './shapes.js';
+import { flattenPath, outlineSVG, shape, shapes } from './shapes.js';
 import { logo } from './logo.js';
 import { esc, plural } from './util.js';
-import { avatar, axisPage, button, connectedGroup, listGroup, loadingIndicator, select, toggle, wavyProgress } from './components.js';
-import { AccentPresets, ColorStyle, Contrast, Corners, Motion, RoundedText, DEFAULT_ACCENT, normalizeHex, loadColorLibrary, swatchColors, Theme } from './theme.js';
-import { AppearanceMode } from './prefs.js';
+import { avatar, axisPage, button, connectedGroup, listGroup, listItem, loadingIndicator, select, subjectColor, toggle, wavyProgress } from './components.js';
+import { AccentPresets, Contrast, DEFAULT_ACCENT, normalizeHex, loadColorLibrary, swatchColors, Theme } from './theme.js';
+import { AppearanceMode, NewsKind } from './prefs.js';
 import { Reminders } from './reminders.js';
 import { Lock } from './lock.js';
 import { APIError, Proxy } from './api.js';
 import { BCWServer } from './cloud.js';
-import { Weekday, entryColor, isBreak, timetableLayout } from './timetable.js';
-import { generationFields, makeTimetableDraft } from './views/timetable-sheets.js';
-import { themePreview } from './views/settings.js';
+import { accountColorID, accountInitials } from './store.js';
+import { isBreak } from './timetable.js';
+import { SupportTopic, loginErrorBox, supportForClassevivaLogin, supportForCloud } from './support.js';
+import { newsPreview, notificationsOverviewPreview } from './notification-previews.js';
+import { generationFields, makeTimetableDraft, weekGlance } from './views/timetable-sheets.js';
+import { cloudSection } from './views/settings.js';
 import { offerLinking, proxyWarning } from './views/login.js';
 
 const COMPLETED_KEY = 'bcw.onboardingCompleted';
@@ -66,9 +71,23 @@ export function newOnboarding({ replay = false } = {}) {
     step: 'welcome', dir: 1, replay,
     // Il colore è scelto quando BCW non è più in bianco e nero.
     chosen: false, typing: false,
-    username: '', password: '', error: null, loading: false, choices: [],
-    bcwChoice: 'none', bcwUsername: '', bcwPassword: '', bcwConfirm: '', bcwError: null, bcwLoading: false,
+    username: '', password: '', error: null, errorHelp: null, loading: false, choices: [],
+    bcwChoice: 'none', bcwUsername: '', bcwPassword: '', bcwConfirm: '', bcwError: null, bcwErrorHelp: null, bcwLoading: false,
     draft: null, generating: false, genError: null,
+    // Rivedendo l'introduzione: il colore d'accento di prima, con il bordo nella scelta dei colori
+    // (4.1); "Continua" senza sceglierne un altro lo tiene.
+    previousAccent: null,
+    // Il contenuto del passaggio è passato sotto la parte ferma in alto (scorrendo), che si colora.
+    scrolled: false,
+    // "Sei già dentro" con più account: si sceglie da quale uscire (`exiting`); scollegando
+    // dall'account BCW (`unlinking`) un errore va sotto le card (`error`, come quello dell'accesso).
+    exiting: false, unlinking: false,
+    // Colonne dei campioni dei colori, misurate dopo il disegno (`fitSwatches`).
+    swatchColumns: null,
+    // Le funzioni dell'account BCW attorno alla nuvola (4.1): quella spiegata, il verso dell'ultimo
+    // cambio e se l'ha scelta l'utente (allora non si alternano più da sole). `orbitDiameter` è la
+    // misura dell'orbita, ricavata dallo spazio che lascia il passaggio (`fitOrbit`).
+    orbit: { selected: 0, dir: 1, userPicked: false }, orbitDiameter: null, orbitTimer: null, orbitTimerFor: null,
     // C'è già un orario (in questo browser o nell'account BCW appena aperto): il passaggio dell'orario
     // non serve. Si decide all'apertura e andando avanti dall'account BCW (4.0, come nell'app), così
     // applicando la bozza il passaggio non sparisce. `null` = non ancora guardato.
@@ -82,9 +101,9 @@ const STEPS = {
   welcome: { shape: 'cookie12Sided', icon: null, size: 196 },
   colors: { shape: 'flower', icon: 'palette', size: 104 },
   interface: { shape: 'softBurst', icon: 'sparkles', size: 84 },
-  feel: { shape: 'clover8Leaf', icon: 'corners', size: 84 },
   dashboard: { shape: 'gem', icon: 'dashboard', size: 84 },
   features: { shape: 'puffy', icon: 'tune', size: 84 },
+  notifications: { shape: 'clover8Leaf', icon: 'bellActive', size: 84 },
   classeviva: { shape: 'cookie9Sided', icon: 'graduationCap', size: 84 },
   bcw: { shape: 'sunny', icon: 'cloud', size: 84 },
   timetable: { shape: 'cookie7Sided', icon: 'wand', size: 84 },
@@ -134,6 +153,9 @@ function advance(ctx, delta) {
   ob.dir = delta > 0 ? 1 : -1;
   ob.step = target;
   ob.typing = false;
+  // Il passaggio nuovo parte in cima, con la parte ferma senza colore.
+  ob.scrolled = false;
+  ob.exiting = false;
 }
 
 /** Centro di un elemento, da cui parte il cerchio dei colori. */
@@ -166,10 +188,19 @@ export function renderOnboarding(ctx) {
   // Le due pagine dell'orario (ore e anteprima) scorrono come due passaggi.
   const key = `ob-${parts.key ?? step}`;
   const attrs = 'data-key="onboarding" role="dialog" aria-modal="true" aria-label="Introduzione a BCW"';
+  // L'orbita dell'account BCW, con la sua misura e l'alternanza delle funzioni (dopo il disegno).
+  const orbit = orbitShown(ctx) && ob.orbitDiameter ? ob.orbitDiameter : null;
+  ctx.afterRender(() => {
+    fitOrbit(ctx);
+    fitSwatches(ctx);
+    syncOrbitTimer(ctx);
+  });
   if (!wide) {
     const body = parts.center ? centerPage(parts) : page(parts);
-    return `<div class="onboarding ${typing ? 'typing' : ''}" ${attrs}>
-      <div class="ob-column">${top}${typing ? '' : hero(step)}
+    // Barra e forma restano ferme in alto e il passaggio scorre sotto (4.1, come nell'app): quando
+    // il contenuto ci passa sotto si colorano come la barra delle pagine (`scrolled`).
+    return `<div class="onboarding ${typing ? 'typing' : ''} ${ob.scrolled ? 'scrolled' : ''}" ${attrs}>
+      <div class="ob-column"><div class="ob-header" data-key="ob-header">${top}${typing ? '' : hero(step, { orbit, ctx })}</div>
         ${axisPage('onboarding', ob.dir, key, body, { cls: 'ob-axis', inPlace: true })}</div></div>`;
   }
   // Schermi larghi: titolo e spiegazione scorrono di lato nella colonna a sinistra, sopra la
@@ -179,7 +210,7 @@ export function renderOnboarding(ctx) {
   const main = parts.center ? centerPage(parts) : page(parts, { heading: false });
   return `<div class="onboarding wide" ${attrs}><div class="ob-frame">${top}
       <div class="ob-panel ${parts.center ? 'center' : ''}">
-        <div class="ob-aside">${axisPage('ob-aside', ob.dir, `${key}-aside`, heading, { cls: 'ob-aside-axis', inPlace: true })}${hero(step)}</div>
+        <div class="ob-aside">${axisPage('ob-aside', ob.dir, `${key}-aside`, heading, { cls: 'ob-aside-axis', inPlace: true })}${hero(step, { orbit, ctx })}</div>
         ${axisPage('onboarding', ob.dir, key, main, { cls: 'ob-axis', inPlace: true })}</div></div></div>`;
 }
 
@@ -195,9 +226,9 @@ function renderStep(ctx, step) {
     case 'welcome': return welcomePage();
     case 'colors': return colorsPage(ctx);
     case 'interface': return interfacePage(ctx);
-    case 'feel': return feelPage(ctx);
     case 'dashboard': return dashboardPage(ctx);
     case 'features': return featuresPage(ctx);
+    case 'notifications': return notificationsPage(ctx);
     case 'classeviva': return classevivaPage(ctx);
     case 'bcw': return bcwPage(ctx);
     case 'timetable': return timetablePage(ctx);
@@ -232,16 +263,17 @@ function nextButton({ title = 'Continua', action = 'ob-next', disabled = false, 
 
 const stagger = (index, html) => `<div class="stagger" style="--i:${index}">${html}</div>`;
 
-function formRow(label, control, { iconName, subtitle } = {}) {
-  return `<div class="list-item form-row">${iconName ? `<span class="form-icon">${icon(iconName)}</span>` : ''}<span class="li-text"><strong>${esc(label)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>${control}</div>`;
+function formRow(label, control, { iconName, subtitle, cls = '' } = {}) {
+  return `<div class="list-item form-row ${cls}">${iconName ? `<span class="form-icon">${icon(iconName)}</span>` : ''}<span class="li-text"><strong>${esc(label)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>${control}</div>`;
 }
 
-function toggleRow(label, checked, action, { iconName, subtitle, disabled = false, params = {} } = {}) {
-  return `<label class="list-item form-row toggle-row ${disabled ? 'disabled' : ''}">${iconName ? `<span class="form-icon">${icon(iconName)}</span>` : ''}<span class="li-text"><strong>${esc(label)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>${toggle(checked, action, { label, disabled, params })}</label>`;
+function toggleRow(label, checked, action, { iconName, subtitle, disabled = false, params = {}, cls = '' } = {}) {
+  return `<label class="list-item form-row toggle-row ${disabled ? 'disabled' : ''} ${cls}">${iconName ? `<span class="form-icon">${icon(iconName)}</span>` : ''}<span class="li-text"><strong>${esc(label)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>${toggle(checked, action, { label, disabled, params })}</label>`;
 }
 
-function errorBox(message) {
-  return message ? `<p class="login-error ob-error">${icon('alertTriangleFill')}<span>${esc(message)}</span></p>` : '';
+/** Un errore, con "Hai bisogno di aiuto?" e la domanda giusta del sito di supporto (4.1) se c'è. */
+function errorBox(message, help = null) {
+  return message ? loginErrorBox(message, help).replace('class="login-error', 'class="login-error ob-error') : '';
 }
 
 // MARK: - Forma in cima
@@ -254,7 +286,7 @@ function errorBox(message) {
 const SATELLITES_A = ['pill', 'gem', 'cookie6Sided', 'pentagon', 'sunny', 'clover4Leaf', 'puffyDiamond', 'arch', 'pill', 'flower'];
 const SATELLITES_B = ['cookie9Sided', 'pill', 'sunny', 'gem', 'puffy', 'softBoom', 'pill', 'cookie7Sided', 'clover4Leaf', 'clover8Leaf'];
 
-function hero(step) {
+function hero(step, { orbit = null, ctx = null } = {}) {
   const info = STEPS[step];
   const index = ORDER.indexOf(step);
   const side = index % 2 === 0 ? 1 : -1;
@@ -266,13 +298,16 @@ function hero(step) {
     ? `<span class="ob-hero-center" data-key="ob-center-${info.icon}">${icon(info.icon)}</span>`
     : `<span class="ob-hero-center logo" data-key="ob-center-logo">${logo('ob-logo', { stacked: true })}</span>`;
   // Sugli schermi larghi più grande (`--wide`, limitata dalla finestra nel CSS). La forma con le
-  // altre due scivola con la molla quando cambia posto (`data-flip`).
+  // altre due scivola con la molla quando cambia posto (`data-flip`). Con l'orbita dell'account
+  // BCW la forma al centro è il 30% dell'orbita e le due forme piccole lasciano il posto alle orbite.
   const wide = Math.round(info.size * (big ? 1.35 : 1.95));
-  return `<div class="ob-hero ${step === 'welcome' ? 'welcome' : ''}" style="--base:${info.size}px;--wide:${wide}px" aria-hidden="true" data-key="ob-hero">
+  const size = orbit ? `--orbit:${orbit}px;--size:${Math.round(orbit * 0.3)}px;` : '';
+  // Solo l'orbita si legge con gli screen reader (le sue funzioni sono pulsanti).
+  return `<div class="ob-hero ${step === 'welcome' ? 'welcome' : ''} ${orbit ? 'orbiting' : ''}" style="--base:${info.size}px;--wide:${wide}px;${size}"${orbit ? '' : ' aria-hidden="true"'} data-key="ob-hero">
     <div class="ob-hero-art" data-flip="ob-hero">
-    <span class="ob-sat a" style="--x:${a.x};--y:${a.y};--s:${a.s}">${morphSVG('ob-sat-a', SATELLITES_A[index])}</span>
-    <span class="ob-sat b" style="--x:${b.x};--y:${b.y};--s:${b.s}">${morphSVG('ob-sat-b', SATELLITES_B[index])}</span>
-    <span class="ob-main">${morphSVG('ob-main', info.shape)}</span>${center}
+    ${orbit ? orbitView(ctx, orbit) : `<span class="ob-sat a" style="--x:${a.x};--y:${a.y};--s:${a.s}">${morphSVG('ob-sat-a', SATELLITES_A[index])}</span>
+    <span class="ob-sat b" style="--x:${b.x};--y:${b.y};--s:${b.s}">${morphSVG('ob-sat-b', SATELLITES_B[index])}</span>`}
+    <span class="ob-main" aria-hidden="true">${morphSVG('ob-main', info.shape)}</span>${center.replace('<span class="ob-hero-center', '<span aria-hidden="true" class="ob-hero-center')}
     ${step === 'done' ? shapeBurst() : ''}</div></div>`;
 }
 
@@ -303,44 +338,9 @@ function shapeBurst() {
 const SAMPLES = 180;
 const sampled = new Map();
 
-/**
- * Punti del contorno di una forma (in `shapes.js` solo M, C e Z assoluti): le curve si
- * appiattiscono in tratti brevi e si ricampiona per lunghezza. Fatto a mano: `getPointAtLength`
- * del browser costava circa 0,2 s per forma e fermava il cambio di passaggio.
- */
-function outline(d) {
-  const numbers = (d.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) ?? []).map(Number);
-  const commands = d.match(/[MCZ]/gi) ?? [];
-  const points = [];
-  let n = 0;
-  let current = [0, 0];
-  for (const command of commands) {
-    if (command === 'M' || command === 'm') {
-      current = [numbers[n], numbers[n + 1]];
-      n += 2;
-      points.push(current);
-    } else if (command === 'C' || command === 'c') {
-      // Ogni C di `shapes.js` ha una sola curva: due punti di controllo e la fine.
-      const [x0, y0] = current;
-      const [x1, y1, x2, y2, x3, y3] = numbers.slice(n, n + 6);
-      n += 6;
-      for (let k = 1; k <= 16; k++) {
-        const t = k / 16;
-        const u = 1 - t;
-        points.push([
-          u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
-          u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
-        ]);
-      }
-      current = [x3, y3];
-    }
-  }
-  return points;
-}
-
 function samplePoints(name) {
   if (sampled.has(name)) return sampled.get(name);
-  const poly = outline(shapes[name] ?? shapes.circle);
+  const poly = flattenPath(shapes[name] ?? shapes.circle);
   // Lunghezze progressive lungo il contorno chiuso.
   const lengths = [0];
   for (let i = 1; i <= poly.length; i++) {
@@ -457,22 +457,78 @@ function colorsPage(ctx) {
   const accent = normalizeHex(prefs.get('accentColor')) ?? DEFAULT_ACCENT;
   const dark = isDark(ctx);
   const isCustom = !AccentPresets.some(([hex]) => hex === accent);
-  const swatches = AccentPresets.map(([hex, name], i) => {
+  // Rivedendo l'introduzione il colore di prima ha un bordo attorno alla sua forma (4.1) e
+  // "Continua" senza sceglierne un altro lo tiene.
+  const previous = ob.previousAccent;
+  const previousIsCustom = !!previous && !AccentPresets.some(([hex]) => hex === previous);
+  const check = `<span class="ob-swatch-check">${icon('check')}</span>`;
+  const items = AccentPresets.map(([hex, name], i) => {
     const [c1, c2, c3] = lib ? swatchColors(lib, hex, prefs.get('colorStyle'), dark) : [hex, hex, hex];
     const selected = ob.chosen && hex === accent;
+    const isPrevious = hex === previous;
     const title = name.replace(' (BCW)', '');
-    return stagger(i + 1, `<button class="ob-swatch ${selected ? 'selected' : ''}" data-action="ob-color" data-value="${hex}" aria-label="${esc(title)}" aria-pressed="${selected}">
-      <span class="ob-swatch-art"><span class="ob-swatch-fill" style="--c1:${c1};--c2:${c2};--c3:${c3};--mask:${esc(maskOf(SWATCH_SHAPES[i % SWATCH_SHAPES.length]))}"></span>${selected ? `<span class="ob-swatch-check">${icon('check')}</span>` : ''}</span>
+    const shapeName = SWATCH_SHAPES[i % SWATCH_SHAPES.length];
+    return stagger(i + 1, `<button class="ob-swatch ${selected ? 'selected' : ''} ${isPrevious ? 'previous' : ''}" style="--side:${swatchSide(ctx, selected)}px" data-action="ob-color" data-value="${hex}" aria-label="${esc(title)}${isPrevious ? ', colore attuale' : ''}" aria-pressed="${selected}">
+      <span class="ob-swatch-art">${isPrevious ? swatchRing(ctx, shapeName, selected) : ''}<span class="ob-swatch-fill" style="--c1:${c1};--c2:${c2};--c3:${c3};--mask:${esc(maskOf(shapeName))}"></span>${selected ? check : ''}</span>
       <span class="ob-swatch-name">${esc(title)}</span></button>`);
-  }).join('');
+  });
   // Un colore qualsiasi, come "Altro" nell'app (qui il selettore dei colori del browser).
-  const custom = stagger(AccentPresets.length + 1, `<label class="ob-swatch custom ${ob.chosen && isCustom ? 'selected' : ''}" title="Scegli un colore qualsiasi">
-    <span class="ob-swatch-art"><span class="ob-swatch-fill rainbow" style="--mask:${esc(maskOf('arch'))}"></span>${ob.chosen && isCustom ? `<span class="ob-swatch-check">${icon('check')}</span>` : ''}</span>
-    <span class="ob-swatch-name">Altro</span><input type="color" value="${accent}" data-change="ob-color-pick" aria-label="Scegli un colore qualsiasi"></label>`);
+  const customSelected = ob.chosen && isCustom;
+  items.push(stagger(AccentPresets.length + 1, `<label class="ob-swatch custom ${customSelected ? 'selected' : ''} ${previousIsCustom ? 'previous' : ''}" style="--side:${swatchSide(ctx, customSelected)}px" title="Scegli un colore qualsiasi">
+    <span class="ob-swatch-art">${previousIsCustom ? swatchRing(ctx, 'arch', customSelected) : ''}<span class="ob-swatch-fill rainbow" style="--mask:${esc(maskOf('arch'))}"></span>${customSelected ? check : ''}</span>
+    <span class="ob-swatch-name">Altro</span><input type="color" value="${accent}" data-change="ob-color-pick" aria-label="Scegli un colore qualsiasi${previousIsCustom ? ', colore attuale' : ''}"></label>`));
+  // Quattro per riga (sei sugli schermi larghi), o meno se non ci stanno, ognuna con lo stesso
+  // spazio prima, tra e dopo i campioni: l'ultima, più corta, resta centrata (4.1, come nell'app).
+  const columns = swatchColumns(ctx);
+  const rows = [];
+  for (let i = 0; i < items.length; i += columns) rows.push(`<div class="ob-swatch-row">${items.slice(i, i + columns).join('')}</div>`);
   return stepParts('Scegli i tuoi colori',
-    "Da qui comincia tutto: l'app prende il colore che tocchi. Potrai cambiarlo quando vuoi in Impostazioni › Aspetto.",
-    `<div class="ob-swatches">${swatches}${custom}</div>`,
-    nextButton({ disabled: !ob.chosen }));
+    previous
+      ? "Da qui comincia tutto: l'app prende il colore che tocchi. Quello con il bordo è il colore che hai ora."
+      : "Da qui comincia tutto: l'app prende il colore che tocchi. Potrai cambiarlo quando vuoi in Impostazioni › Aspetto.",
+    `<div class="ob-swatches" style="--columns:${columns}">${rows.join('')}</div>`,
+    nextButton({ action: 'ob-colors-next', disabled: !ob.chosen && !previous }));
+}
+
+/** Lato della forma di un campione (più grande quello scelto) e del suo riquadro, in px. */
+const swatchSide = (ctx, selected) => (ctx.wide ? (selected ? 74 : 66) : (selected ? 60 : 54));
+const swatchBox = (ctx) => (ctx.wide ? 86 : 74);
+
+/**
+ * Il bordo del colore di prima: il contorno della forma a 5 px (`shapeOutline`, come
+ * `MaterialShapeOutline(distance: 5)` dell'app), largo 2 px. Diventando il colore scelto la forma
+ * cresce e il contorno la segue (`transition: d`).
+ */
+const swatchRing = (ctx, name, selected) => outlineSVG(name, swatchSide(ctx, selected), 5, swatchBox(ctx), { cls: 'ob-swatch-ring' });
+
+/** Larghezza di un campione (con il nome) e quanti al massimo per riga. */
+const swatchLayout = (ctx) => (ctx.wide ? { item: 88, perRow: 6 } : { item: 76, perRow: 4 });
+
+/**
+ * Campioni per riga: al massimo quattro (sei sugli schermi larghi), meno se non ci stanno (come
+ * `EvenRows` nell'app). Prima del disegno una stima dalla finestra; dopo, la misura vera.
+ */
+function swatchColumns(ctx) {
+  const ob = ctx.app.onboarding;
+  const { item, perRow } = swatchLayout(ctx);
+  if (ob.swatchColumns) return Math.min(perRow, ob.swatchColumns);
+  const width = window.innerWidth;
+  const room = ctx.wide
+    ? ((Math.min(1240, width) - 48 - 96 - 56) * 7) / 12
+    : Math.min(560, width) - (width >= 600 ? 64 : 48);
+  return Math.max(1, Math.min(perRow, Math.floor(room / item)));
+}
+
+function fitSwatches(ctx) {
+  const ob = ctx.app.onboarding;
+  if (ob?.step !== 'colors') return;
+  const el = document.querySelector('.onboarding .ob-axis > .axis-page:not([data-exiting]) .ob-swatches');
+  if (!el?.clientWidth) return;
+  const { item, perRow } = swatchLayout(ctx);
+  const columns = Math.max(1, Math.min(perRow, Math.floor(el.clientWidth / item)));
+  if (columns === swatchColumns(ctx)) return;
+  ob.swatchColumns = columns;
+  ctx.update();
 }
 
 /** Sceglie un colore: BCW esce dal bianco e nero con un cerchio che parte dal campione. */
@@ -508,23 +564,6 @@ function interfacePage(ctx) {
     nextButton());
 }
 
-// MARK: - Forme e movimento
-
-function feelPage(ctx) {
-  const p = ctx.prefs;
-  return stepParts('Forme e movimento',
-    "Quanto arrotondare, come muovere e con che accostamenti di colore. L'anteprima cambia mentre scegli.",
-    stagger(1, listGroup([themePreview()]))
-      + stagger(2, listGroup([
-        formRow('Angoli', select(Object.entries(Corners), p.get('corners'), 'pref-corners', { label: 'Angoli' }), { iconName: 'corners' }),
-        formRow('Animazioni', select(Object.entries(Motion), p.get('motion'), 'pref-motion', { label: 'Animazioni' }), { iconName: 'motion' }),
-        formRow('Stile dei colori', select(Object.entries(ColorStyle).map(([k, v]) => [k, v.title]), p.get('colorStyle'), 'pref-color-style', { label: 'Stile dei colori' }),
-          { iconName: 'colorStyle', subtitle: ColorStyle[p.get('colorStyle')]?.subtitle }),
-        formRow('Caratteri arrotondati', select(Object.entries(RoundedText), p.get('roundedText'), 'pref-rounded-text', { label: 'Caratteri arrotondati' }), { iconName: 'textStyle' }),
-      ])),
-    nextButton());
-}
-
 // MARK: - Dashboard
 
 /** Una scelta tra due, in una card grande con un'anteprima stilizzata. */
@@ -547,10 +586,15 @@ function dashboardPreview(mode) {
 
 function dashboardPage(ctx) {
   const mode = ctx.prefs.dashboardMode;
+  // Il consiglio sotto la scelta adatta allo schermo (4.1, come nell'app): la Lista sui telefoni, il
+  // Calendario (con i prossimi giorni accanto) sugli schermi larghi.
+  const recommended = ctx.wide ? 'calendar' : 'list';
+  const badge = `<span class="ob-badge">${icon('thumbsUp')}<span>${ctx.wide ? 'Consigliato per schermi larghi' : 'Consigliato'}</span></span>`;
   return stepParts('Come vuoi la Dashboard?',
     'È la prima cosa che vedi: i prossimi compiti, le verifiche e gli eventi. Si cambia anche dopo, in Impostazioni › Dashboard.',
-    stagger(1, `<div class="ob-choices">${previewChoice('Lista', 'Vista compatta', mode === 'list', 'ob-dashboard', 'list', dashboardPreview('list'))}
-      ${previewChoice('Calendario', 'Vista estesa', mode === 'calendar', 'ob-dashboard', 'calendar', dashboardPreview('calendar'))}</div>`),
+    stagger(1, `<div class="stack gap-10"><div class="ob-choices">${previewChoice('Lista', 'Vista compatta', mode === 'list', 'ob-dashboard', 'list', dashboardPreview('list'))}
+      ${previewChoice('Calendario', 'Vista estesa', mode === 'calendar', 'ob-dashboard', 'calendar', dashboardPreview('calendar'))}</div>
+      <div class="ob-choices ob-badges">${['list', 'calendar'].map((value) => `<span>${value === recommended ? badge : ''}</span>`).join('')}</div></div>`),
     nextButton());
 }
 
@@ -586,38 +630,101 @@ function railChoices(ctx) {
 
 function featuresPage(ctx) {
   const p = ctx.prefs;
-  const supported = Reminders.supported;
   const lockLabel = Lock.biometryAvailable ? 'Blocca con passkey' : 'Blocca con un codice';
+  // Senza la scheda Orario le verifiche nell'orario sono spente e grigie (4.1, come nell'app).
+  const timetable = p.showsTimetableTab;
   return stepParts('Cosa ti serve?', "Puoi tenere tutto così com'è: ogni scelta si cambia in Impostazioni.",
     stagger(1, listGroup([
-      toggleRow('Scheda Orario', p.showsTimetableTab, 'pref-tt-tab', { iconName: 'timetable', subtitle: 'Il tuo orario settimanale, tra Dashboard e Voti' }),
-      toggleRow("Verifiche nell'orario", p.timetableShowsTests, 'pref-tt-tests', { iconName: 'test', subtitle: 'Segna nella lista le verifiche di Classeviva' }),
+      toggleRow('Scheda Orario', timetable, 'pref-tt-tab', { iconName: 'timetable', subtitle: 'Il tuo orario settimanale, tra Dashboard e Voti' }),
+      toggleRow("Verifiche nell'orario", p.timetableShowsTests, 'pref-tt-tests', { iconName: 'test', subtitle: 'Segna nella lista le verifiche di Classeviva', disabled: !timetable, cls: timetable ? '' : 'dimmed' }),
     ], { header: 'Orario' }))
     + stagger(2, listGroup([
-      toggleRow('Promemoria', p.get('homeworkReminders'), 'pref-reminders', { iconName: 'bell', subtitle: 'La sera prima di compiti e verifiche', disabled: !supported }),
-      toggleRow('Novità', p.get('newsNotifications').length > 0, 'ob-news', { iconName: 'bellActive', subtitle: 'Voti, comunicazioni, note e assenze', disabled: !supported }),
-    ], { header: 'Notifiche', footer: supported ? '' : 'Questo browser non supporta le notifiche.' }))
-    + stagger(3, listGroup([
       toggleRow(lockLabel, p.get('useLock') && !!Lock.method, 'pref-lock', { iconName: 'lock', subtitle: 'Ogni volta che torni su BCW' }),
     ], { header: 'Sicurezza' })),
     nextButton());
 }
 
+// MARK: - Notifiche
+
+/**
+ * "Non perderti le cose importanti" (4.1, prima le notifiche stavano in "Cosa ti serve?"):
+ * l'anteprima delle notifiche, che cambia con le scelte, poi le novità con "Scegli le novità" (i
+ * tipi uno per uno e i dettagli da nascondere, in un foglio) e a parte i promemoria con l'orario.
+ */
+function notificationsPage(ctx) {
+  const p = ctx.prefs;
+  const supported = Reminders.supported;
+  const news = newsCount(p) > 0;
+  const reminders = p.get('homeworkReminders');
+  const hours = [];
+  for (let h = 14; h <= 22; h++) hours.push([h, `${h}:00`]);
+  return stepParts('Non perderti le cose importanti',
+    'Nuovi voti, comunicazioni e compiti ti raggiungono anche mentre fai altro, con BCW aperta in una scheda o installata come app. Si cambia anche dopo, in Impostazioni › Notifiche.',
+    stagger(1, notificationsOverviewPreview({ news, reminders, hidingDetails: p.notificationsHideDetails, reminderHour: p.get('reminderHour') }))
+      + stagger(2, listGroup([
+        toggleRow('Novità', news, 'ob-news', { iconName: 'bellActive', subtitle: 'Voti, comunicazioni, note, assenze e compiti', disabled: !supported }),
+        listItem({
+          title: 'Scegli le novità', subtitle: newsSummary(p), action: 'ob-news-choices', cls: 'form-row', disabled: !supported,
+          leading: `<span class="form-icon">${icon('tune')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }),
+        }),
+      ], { footer: supported ? '' : 'Questo browser non supporta le notifiche.' }))
+      // L'orario direttamente qui (4.1), come in Impostazioni › Notifiche › Promemoria: sempre al
+      // suo posto, spento e grigio finché i promemoria sono spenti.
+      + stagger(3, listGroup([
+        toggleRow('Promemoria', reminders, 'pref-reminders', { iconName: 'bell', subtitle: 'La sera prima di compiti e verifiche', disabled: !supported }),
+        formRow('Orario', select(hours, p.get('reminderHour'), 'pref-reminder-hour', { label: 'Orario', disabled: !reminders }), { iconName: 'clock', cls: reminders ? '' : 'dimmed' }),
+      ])),
+    nextButton());
+}
+
+/** Tipi di novità accesi (solo quelli che esistono). */
+const newsCount = (p) => p.get('newsNotifications').filter((kind) => NewsKind[kind]).length;
+
+/** Quanti tipi di novità sono accesi e se i dettagli sono nascosti. */
+function newsSummary(p) {
+  const count = newsCount(p);
+  const total = Object.keys(NewsKind).length;
+  let kinds;
+  if (count === total) kinds = 'Tutti i tipi';
+  else if (count === 0) kinds = 'Nessun tipo';
+  else kinds = `${count} ${count === 1 ? 'tipo' : 'tipi'} su ${total}`;
+  return p.notificationsHideDetails ? `${kinds}, senza dettagli` : kinds;
+}
+
+/** "Scegli le novità": l'anteprima, i tipi uno per uno e i dettagli da nascondere (4.1). */
+function newsChoicesSheet() {
+  return {
+    id: 'ob-news',
+    render: (ctx) => {
+      const p = ctx.prefs;
+      const supported = Reminders.supported;
+      return {
+        title: 'Novità',
+        body: `<div class="sheet-pad stack gap-24">${newsPreview({ grades: p.newsEnabled('grades'), notices: p.newsEnabled('notices'), hidingDetails: p.notificationsHideDetails })}
+          ${listGroup(Object.values(NewsKind).map((kind) => toggleRow(kind.title, p.newsEnabled(kind.id), 'pref-news', { iconName: kind.icon, disabled: !supported, params: { kind: kind.id } })), {
+    header: 'Novità',
+    footer: supported ? 'Una notifica per ogni novità trovata mentre BCW è aperta, anche in secondo piano o installata come app.' : 'Questo browser non supporta le notifiche.',
+  })}
+          ${listGroup([toggleRow('Nascondi i dettagli', p.notificationsHideDetails, 'pref-hide-details', { iconName: 'visibilityOff', subtitle: 'Niente voti, testi o docenti' })], {
+    header: 'Privacy',
+    footer: "Le notifiche dicono solo cosa c'è di nuovo: utile per la privacy, o per non rovinarti la sorpresa. Vale anche per i promemoria.",
+  })}</div>`,
+      };
+    },
+  };
+}
+
 // MARK: - Classeviva
 
-/** L'accesso a Classeviva, spiegato. Chi ha già un account vede chi è e può aggiungerne un altro. */
+/**
+ * L'accesso a Classeviva, spiegato. Chi ha già un account vede "Sei già dentro" (4.1, come
+ * nell'app): un account in una card grande, più account in card una sotto l'altra, e può
+ * aggiungerne un altro o uscire.
+ */
 function classevivaPage(ctx) {
   const ob = ctx.app.onboarding;
   const model = ctx.model;
-  const signedIn = model.phase === 'signedIn' && !model.isDemo;
-  if (signedIn) {
-    const count = model.accounts.length;
-    return stepParts("Hai già effettuato l'accesso", 'Puoi aggiungere altri account, per esempio quello di un fratello o di una sorella.',
-      stagger(1, `<div class="stack gap-12"><div class="ob-summary">${avatar(model.initials, { size: 56, shapeName: 'cookie9Sided' })}
-        <span class="grow"><strong>${esc(model.displayName)}</strong><small>${count === 1 ? '1 account' : `${count} account`}</small></span></div>
-        ${button(model.isCloud ? 'Abbina un altro account' : 'Aggiungi un altro account', { action: 'add-account', iconName: 'userPlus', style: 'tonal', cls: 's wide' })}</div>`),
-      nextButton());
-  }
+  if (model.phase === 'signedIn' && !model.isDemo) return signedInPage(ctx);
   ctx.task(`proxy-check-${Proxy.base}`, () => Proxy.check());
   const focus = ' data-focus="ob-focus" data-blur="ob-blur"';
   const form = `${proxyWarning()}<form class="login-form ob-form" data-submit="ob-signin" autocomplete="on">
@@ -626,7 +733,7 @@ function classevivaPage(ctx) {
         placeholder="Codice utente o email" value="${esc(ob.username)}" data-input="ob-field" data-field="username" aria-label="Codice utente o email"${focus}></label>
       <label class="login-field" data-key="ob-pass">${icon('key')}<input name="password" type="password" autocomplete="current-password"
         placeholder="Password" value="${esc(ob.password)}" data-input="ob-field" data-field="password" aria-label="Password"${focus}></label>
-    </div>${errorBox(ob.error)}<p class="ob-note">BCW non è affiliata a Gruppo Spaggiari Parma.</p>
+    </div>${errorBox(ob.error, ob.errorHelp)}<p class="ob-note">BCW non è affiliata a Gruppo Spaggiari Parma.</p>
     <button type="submit" hidden></button></form>`;
   const disabled = !ob.username || !ob.password || ob.loading;
   return stepParts('Accedi a Classeviva',
@@ -643,6 +750,7 @@ async function signIn(ctx, ident = null) {
   document.activeElement?.blur?.();
   ob.loading = true;
   ob.error = null;
+  ob.errorHelp = null;
   ctx.update();
   try {
     await ctx.model.signIn(ob.username.trim(), ob.password, ident);
@@ -656,9 +764,138 @@ async function signIn(ctx, ident = null) {
       ctx.openSheet(profileSheet());
     } else {
       ob.error = error.message;
+      ob.errorHelp = supportForClassevivaLogin(error);
     }
   } finally {
     ob.loading = false;
+    ctx.update();
+  }
+}
+
+/**
+ * "Sei già dentro": con più account "Esci da Classeviva…" fa scorrere le card e mostra "Esci"
+ * accanto a ognuna, con "Esci da tutti" e "Annulla"; finché si sceglie, "Continua" è spento. Con
+ * l'account BCW uscire vuol dire scollegare dall'account BCW, quindi si conferma sempre.
+ */
+function signedInPage(ctx) {
+  const ob = ctx.app.onboarding;
+  const model = ctx.model;
+  const cloud = model.isCloud;
+  const accounts = model.accounts;
+  const multiple = accounts.length > 1;
+  // Con un account solo non si sceglie più niente.
+  if (!multiple) ob.exiting = false;
+  let cards;
+  if (multiple) {
+    cards = `<div class="ob-accounts ${ob.exiting ? 'exiting' : ''}">${accounts.map((account, i) => accountRow(ctx, account, i)).join('')}</div>`;
+  } else {
+    const account = accounts[0];
+    cards = accountHero({
+      initials: model.card?.initials || (account ? accountInitials(account) : model.initials),
+      name: model.card || !account ? model.displayName : account.name,
+      detail: model.card?.schoolDescription ?? account?.school,
+    });
+  }
+  const buttons = ob.exiting
+    ? button(cloud ? 'Scollega tutti' : 'Esci da tutti', { action: 'ob-exit-all', style: 'danger', cls: 's wide', disabled: ob.unlinking })
+      + button('Annulla', { action: 'ob-exit-cancel', style: 'outlined', cls: 's wide' })
+    : button(cloud ? 'Abbina un altro account' : 'Aggiungi account', { action: 'add-account', iconName: 'plus', style: 'tonal', cls: 's wide' })
+      + button(cloud ? (multiple ? 'Scollega da BCW…' : 'Scollega da BCW') : (multiple ? 'Esci da Classeviva…' : 'Esci da Classeviva'),
+        { action: 'ob-exit', iconName: cloud ? 'minusCircle' : 'logout', style: 'outlined', cls: 's wide', disabled: ob.unlinking });
+  return stepParts('Sei già dentro', cloud ? "Account Classeviva abbinati all'account BCW" : 'Account Classeviva',
+    stagger(1, `<div class="stack gap-12">${cards}${errorBox(ob.error, ob.errorHelp)}${buttons}</div>`),
+    nextButton({ disabled: ob.exiting || ob.unlinking }));
+}
+
+/** Forme di M3 Expressive negli angoli delle card degli account, tagliate dai bordi. */
+const CARD_DECORATIONS = [['softBurst', 'arch'], ['flower', 'pill'], ['sunny', 'clover4Leaf'], ['puffy', 'gem']];
+
+function cardDecoration(index, large) {
+  const [a, b] = CARD_DECORATIONS[index % CARD_DECORATIONS.length];
+  return `<span class="ob-deco ${large ? 'large' : ''}" aria-hidden="true"><i class="a">${shape(a)}</i><i class="b">${shape(b)}</i></span>`;
+}
+
+/**
+ * Un account in grande ("Sei già dentro"): l'avatar (o l'icona, per l'account BCW) e il nome in
+ * una card con le forme negli angoli.
+ */
+function accountHero({ initials = '', iconName = null, name, detail, shapeName = 'cookie12Sided' }) {
+  const art = iconName
+    ? `<span class="ob-account-art shaped">${shape(shapeName)}${icon(iconName)}</span>`
+    : avatar(initials, { size: 96, shapeName });
+  return `<div class="ob-account-hero">${cardDecoration(0, true)}${art}
+    <span class="ob-account-hero-text"><strong>${esc(name ?? '')}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}</span></div>`;
+}
+
+/**
+ * Un account tra più: la card e, scegliendo da quale uscire, "Esci" accanto (la card scorre a
+ * sinistra come una voce da eliminare). Il pulsante c'è sempre, largo zero finché non serve.
+ */
+function accountRow(ctx, account, index) {
+  const ob = ctx.app.onboarding;
+  const model = ctx.model;
+  const active = account.id === model.activeAccountID;
+  return `<div class="ob-account-row" data-key="ob-account-${esc(account.id)}">
+    <div class="ob-account-card">${cardDecoration(index, false)}
+      ${avatar(accountInitials(account), { size: 44, color: subjectColor(accountColorID(account)), shapeName: 'cookie9Sided' })}
+      <span class="ob-account-text"><strong>${esc(account.name)}</strong><small>${esc(account.school ?? account.credentials?.username ?? '')}</small></span>
+      ${active ? `<span class="ob-account-check" role="img" aria-label="In uso">${icon('check')}</span>` : ''}</div>
+    <button class="btn danger s ob-exit-one" data-action="ob-exit-account" data-id="${esc(account.id)}"${ob.unlinking ? ' disabled' : ''}${ob.exiting ? '' : ' inert'}>
+      <span>${model.isCloud ? 'Scollega' : 'Esci'}</span></button></div>`;
+}
+
+/** Conferma l'uscita da alcuni account (`null` = da tutti). */
+function confirmExit(ctx, accounts) {
+  const model = ctx.model;
+  const cloud = model.isCloud;
+  const bcw = model.cloudUser?.username ?? '';
+  const name = accounts?.[0]?.name ?? '';
+  let title;
+  let message;
+  if (!accounts) {
+    title = cloud ? 'Scollegare tutti gli account?' : 'Vuoi uscire da tutti gli account?';
+    message = cloud
+      ? `Gli account non saranno più disponibili con l'account BCW ${bcw}, su nessun dispositivo, e i loro orari verranno eliminati dal server. Il registro su Classeviva non cambia.`
+      : 'Le credenziali di tutti gli account verranno rimosse da questo browser.';
+  } else {
+    title = cloud ? `Scollegare ${name}?` : `Vuoi uscire da ${name}?`;
+    message = cloud
+      ? `${name} non sarà più disponibile con l'account BCW ${bcw}, su nessun dispositivo, e il suo orario verrà eliminato dal server. Il registro su Classeviva non cambia.`
+      : 'Le credenziali di questo account verranno rimosse da questo browser.';
+  }
+  ctx.confirm({
+    title, message, confirmLabel: cloud ? 'Scollega' : 'Esci', destructive: true,
+    onConfirm: () => performExit(ctx, accounts ?? [...model.accounts], !accounts),
+  });
+}
+
+/** Esce dagli account (o li scollega dall'account BCW, uno alla volta). */
+async function performExit(ctx, accounts, all) {
+  const ob = ctx.app.onboarding;
+  const model = ctx.model;
+  if (!ob) return;
+  ob.error = null;
+  ob.errorHelp = null;
+  // Prima gli altri, poi quello in uso: togliendolo si passa a un altro o si esce.
+  const isActive = (account) => (account.id === model.activeAccountID ? 1 : 0);
+  const ordered = [...accounts].sort((a, b) => isActive(a) - isActive(b));
+  if (!model.isCloud) {
+    navigator.vibrate?.(10);
+    if (all) ob.exiting = false;
+    for (const account of ordered) model.removeAccount(account.id);
+    ctx.update();
+    return;
+  }
+  ob.unlinking = true;
+  ctx.update();
+  try {
+    for (const account of ordered) await model.unlinkAccount(account.id);
+    navigator.vibrate?.(10);
+  } catch (error) {
+    ob.error = error.message;
+    ob.errorHelp = supportForCloud(error);
+  } finally {
+    ob.unlinking = false;
     ctx.update();
   }
 }
@@ -678,25 +915,27 @@ function profileSheet() {
 
 // MARK: - Account BCW
 
-/** L'account BCW, facoltativo: a cosa serve, e crearlo o accedere. */
+/**
+ * L'account BCW, facoltativo: a cosa serve (le funzioni che girano attorno alla nuvola, 4.1), e
+ * crearlo o accedere. Chi è già dentro vede l'account in grande, "Rivedi impostazioni" (account e
+ * voci da sincronizzare, come in Impostazioni › Account) e l'uscita.
+ */
 function bcwPage(ctx) {
   const ob = ctx.app.onboarding;
   const model = ctx.model;
   if (model.isCloud) {
-    return stepParts('Sei nel tuo account BCW', 'Impostazioni, orario e account abbinati ti seguono su ogni dispositivo.',
-      stagger(1, `<div class="ob-summary"><span class="ob-summary-art shaped">${shape('cookie9Sided')}${icon('cloud')}</span>
-        <span class="grow"><strong>${esc(model.cloudUser?.username ?? '')}</strong><small>${esc(BCWServer.isConfigured ? hostOf(BCWServer.base) : '')}</small></span></div>`),
+    return stepParts('Sei già dentro', 'Account BCW',
+      stagger(1, `<div class="stack gap-12">${accountHero({ iconName: 'cloud', name: model.cloudUser?.username ?? '', detail: BCWServer.isConfigured ? BCWServer.displayName : null, shapeName: 'cookie9Sided' })}
+        ${button('Rivedi impostazioni', { action: 'ob-cloud-review', iconName: 'tune', style: 'tonal', cls: 's wide' })}
+        ${button('Esci da BCW', { action: 'cloud-sign-out', iconName: 'logout', style: 'outlined', cls: 's wide' })}</div>`),
       nextButton({ loading: ob.checkingTimetable }));
   }
-  const subtitle = "È facoltativo. Con un nome utente e una password ritrovi tutto su ogni dispositivo, anche nell'app per iPhone e iPad.";
+  const subtitle = 'È facoltativo. Con un nome utente e una password ritrovi tutto su ogni dispositivo.';
   if (ob.bcwChoice === 'none') {
-    const benefit = (iconName, title, sub) => `<div class="list-item form-row"><span class="form-icon">${icon(iconName)}</span><span class="li-text"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span></div>`;
-    return stepParts('Vuoi un account BCW?', subtitle,
-      stagger(1, listGroup([
-        benefit('users', 'Tutti i tuoi account insieme', 'Più account Classeviva, un solo accesso'),
-        benefit('timetable', 'Orario e impostazioni ovunque', "Nell'app per iPhone e iPad e nel browser"),
-        benefit('lock', 'Credenziali cifrate', 'Salvate cifrate sul server di BCW'),
-      ])),
+    // Le funzioni girano attorno alla nuvola in cima: qui la spiegazione di quella scelta; sugli
+    // schermi larghi, dove c'è posto, tutte in elenco.
+    return stepParts('Crea un account BCW', subtitle,
+      stagger(1, ctx.wide ? featureList(ctx) : featureCard(ctx)),
       `${button('Crea un account BCW', { action: 'ob-bcw-choice', params: { value: 'create' }, iconName: 'userPlus', style: 'filled', cls: 'm wide' })}
       <div class="ob-row">${button('Ho già un account', { action: 'ob-bcw-choice', params: { value: 'signIn' }, style: 'tonal', cls: 's wide' })}
         <button class="btn text s wide" data-action="ob-next">No, grazie</button></div>`);
@@ -707,6 +946,10 @@ function bcwPage(ctx) {
     ? `<div class="proxy-warning"><div class="row gap-8">${icon('server')}<strong>Manca il server BCW</strong></div>
       <p>Per usare un account BCW inserisci l'indirizzo del server (BCW-api).</p>
       <div class="row gap-8"><button class="btn filled xs" type="button" data-action="cloud-server-sheet">Imposta il server</button></div></div>` : '';
+  // Il server sotto i campi, con "Modifica" (4.1, come nell'app).
+  const server = BCWServer.isConfigured
+    ? `<p class="ob-server">${icon('cloud')}<span class="ob-server-name">${esc(BCWServer.isOfficial ? BCWServer.displayName : `Server BCW: ${BCWServer.host}`)}</span><span aria-hidden="true">·</span>
+      <button class="link-button" type="button" data-action="cloud-server-sheet">Modifica</button></p>` : '';
   const form = `${missing}<form class="login-form ob-form" data-submit="ob-bcw-submit" autocomplete="on"><div class="login-fields">
       <label class="login-field" data-key="ob-bcw-user">${icon('person')}<input name="bcw-username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
         placeholder="Nome utente BCW" value="${esc(ob.bcwUsername)}" data-input="ob-field" data-field="bcwUsername" aria-label="Nome utente BCW"${focus}></label>
@@ -715,8 +958,7 @@ function bcwPage(ctx) {
       ${create ? `<label class="login-field" data-key="ob-bcw-confirm">${icon('key')}<input name="bcw-confirm" type="password" autocomplete="new-password"
         placeholder="Ripeti la password" value="${esc(ob.bcwConfirm)}" data-input="ob-field" data-field="bcwConfirm" aria-label="Ripeti la password"${focus}></label>` : ''}</div>
     ${create ? '<p class="login-hint">Da 3 a 32 caratteri tra lettere, cifre, punto, trattino e trattino basso. La password deve avere almeno 8 caratteri.</p>' : ''}
-    ${errorBox(ob.bcwError)}
-    <button class="link-button proxy-line ob-server" type="button" data-action="cloud-server-sheet">${icon('cloud')}<span>Usa un altro server BCW</span></button>
+    ${errorBox(ob.bcwError, ob.bcwErrorHelp)}${server}
     <button type="submit" hidden></button></form>`;
   const disabled = !ob.bcwUsername || !ob.bcwPassword || (create && !ob.bcwConfirm) || ob.bcwLoading;
   return stepParts(create ? 'Crea un account BCW' : 'Accedi con un account BCW', subtitle,
@@ -725,8 +967,20 @@ function bcwPage(ctx) {
       + (isTyping(ctx) ? '' : '<button class="btn text s wide" data-action="ob-bcw-choice" data-value="none">Indietro</button>'));
 }
 
-function hostOf(base) {
-  try { return new URL(base).host; } catch { return base; }
+/** "Rivedi impostazioni": l'account BCW e le voci da sincronizzare, in un foglio (4.1). */
+function cloudReviewSheet() {
+  return {
+    id: 'ob-cloud-review',
+    render: (ctx) => {
+      // Uscendo dall'account BCW il foglio non serve più.
+      if (!ctx.model.isCloud) ctx.afterRender(() => { if (ctx.app.sheet?.id === 'ob-cloud-review') ctx.closeSheet(); });
+      return {
+        title: 'Account BCW',
+        // "Esci da BCW" c'è già nella pagina sotto il foglio.
+        body: `<div class="sheet-pad stack gap-24">${ctx.model.isCloud ? cloudSection(ctx, { showsSignOut: false }) : ''}</div>`,
+      };
+    },
+  };
 }
 
 async function bcwSubmit(ctx) {
@@ -738,16 +992,19 @@ async function bcwSubmit(ctx) {
   if (create) {
     if (ob.bcwPassword.length < 8) {
       ob.bcwError = 'La password deve avere almeno 8 caratteri.';
+      ob.bcwErrorHelp = SupportTopic.bcwLocked;
       return;
     }
     if (ob.bcwPassword !== ob.bcwConfirm) {
       ob.bcwError = 'Le due password non coincidono.';
+      ob.bcwErrorHelp = SupportTopic.bcwLocked;
       return;
     }
   }
   document.activeElement?.blur?.();
   ob.bcwLoading = true;
   ob.bcwError = null;
+  ob.bcwErrorHelp = null;
   ctx.update();
   try {
     const candidates = await ctx.model.cloudSignIn(name, ob.bcwPassword, { register: create });
@@ -758,10 +1015,199 @@ async function bcwSubmit(ctx) {
     if (ctx.app.onboarding === ob && ob.step === 'bcw') go(ctx, 1);
   } catch (error) {
     ob.bcwError = error.message;
+    ob.bcwErrorHelp = supportForCloud(error);
   } finally {
     ob.bcwLoading = false;
     ctx.update();
   }
+}
+
+// MARK: - Funzioni dell'account BCW
+
+/**
+ * Le funzioni dell'account BCW che girano attorno alla nuvola (4.1, come `BCWOrbit` nell'app): tre
+ * sull'orbita interna e tre su quella esterna (ondulata), che girano piano in versi opposti con le
+ * icone sempre dritte. Toccandone una (o i puntini, o la voce nell'elenco) la spiegazione cambia e
+ * le funzioni non si alternano più da sole; toccando la nuvola riprendono.
+ */
+const BCW_FEATURES = [
+  { icon: 'users', title: 'Tutti i tuoi account insieme', detail: "Abbina più account Classeviva e passa dall'uno all'altro con un solo accesso.", shape: 'cookie6Sided' },
+  { icon: 'timetable', title: "L'orario ti segue", detail: "Eventi, note, colori e file dell'orario sono uguali ovunque, e al sicuro se cambi telefono.", shape: 'clover4Leaf' },
+  { icon: 'palette', title: 'Impostazioni e aspetto', detail: 'Colori, tema e preferenze si sincronizzano. Scegli tu cosa tenere solo in questo browser.', shape: 'flower' },
+  { icon: 'doneAll', title: 'Compiti fatti', detail: 'Quello che segni come fatto resta fatto anche sugli altri dispositivi.', shape: 'pentagon' },
+  { icon: 'globe', title: 'Su ogni dispositivo', detail: 'Entra con lo stesso account da qualsiasi browser e dalle app di BCW per iPhone, iPad e Android.', shape: 'gem' },
+  { icon: 'lock', title: 'Credenziali cifrate', detail: 'Le password di Classeviva sono salvate cifrate sul server di BCW.', shape: 'cookie9Sided' },
+];
+
+/** Ogni quanto le funzioni si alternano da sole: la pillola dei puntini si riempie in questo tempo. */
+const ORBIT_INTERVAL = 4500;
+
+/** L'orbita si vede nel passaggio dell'account BCW, senza account BCW e senza il modulo aperto. */
+function orbitShown(ctx) {
+  const ob = ctx.app.onboarding;
+  return ob?.step === 'bcw' && !ctx.model.isCloud && ob.bcwChoice === 'none' && !isTyping(ctx);
+}
+
+/** Le funzioni si alternano da sole finché non se ne sceglie una (non con le animazioni ridotte). */
+const orbitCycles = (ctx) => orbitShown(ctx) && !ctx.app.onboarding.orbit.userPicked && !reducedMotion();
+
+/** Toccare e fare clic: i testi dei suggerimenti seguono il puntatore. */
+const touches = () => matchMedia('(pointer: coarse)').matches;
+
+/** Mostra una funzione; `byUser` ferma l'alternanza, `forward` dà il verso della spiegazione. */
+function showFeature(ob, index, { forward = null, byUser = true } = {}) {
+  const count = BCW_FEATURES.length;
+  const target = ((index % count) + count) % count;
+  if (byUser) {
+    navigator.vibrate?.(4);
+    ob.orbit.userPicked = true;
+  }
+  if (target === ob.orbit.selected) return;
+  ob.orbit.dir = (forward ?? target > ob.orbit.selected) ? 1 : -1;
+  ob.orbit.selected = target;
+}
+
+/** Un cerchio con onde lungo il bordo (l'orbita esterna), come le linee ondulate di M3 Expressive. */
+function wavyCircle(radius, waves, amplitude) {
+  const base = radius - amplitude;
+  const steps = Math.max(90, waves * 16);
+  let d = '';
+  for (let step = 0; step <= steps; step++) {
+    const t = (step / steps) * 2 * Math.PI;
+    const r = base + amplitude * Math.sin(t * waves);
+    d += `${step ? 'L' : 'M'}${(r * Math.cos(t)).toFixed(2)} ${(r * Math.sin(t)).toFixed(2)}`;
+  }
+  return `${d}Z`;
+}
+
+/**
+ * Le orbite con le funzioni, attorno alla nuvola (che disegna la forma in cima, così si trasforma
+ * da quella del passaggio prima). Le icone partono dal centro e si sistemano sulle orbite; poi
+ * girano piano. Nel browser le icone che girano si toccano dove sono (nell'app il tocco cercava la
+ * più vicina).
+ */
+function orbitView(ctx, diameter) {
+  const ob = ctx.app.onboarding;
+  const chip = Math.round(diameter * 0.15);
+  const radii = { inner: diameter * 0.285, outer: diameter * 0.5 - chip * 0.58 };
+  const ring = (kind) => {
+    const radius = radii[kind];
+    const box = 2 * radius + 8;
+    const line = kind === 'inner'
+      ? `<circle cx="0" cy="0" r="${radius.toFixed(2)}"/>`
+      : `<path d="${wavyCircle(radius, 18, Math.max(1.5, diameter * 0.008))}"/>`;
+    const chips = BCW_FEATURES.map((feature, i) => ({ feature, i })).filter(({ i }) => (i < 3) === (kind === 'inner')).map(({ feature, i }) => {
+      const angle = ((kind === 'inner' ? i * 120 : 60 + (i - 3) * 120) * Math.PI) / 180;
+      const selected = ob.orbit.selected === i;
+      return `<span class="ob-chip-pos" style="--x:${(radius * Math.sin(angle)).toFixed(2)}px;--y:${(-radius * Math.cos(angle)).toFixed(2)}px;--i:${i}">
+        <span class="ob-chip-spin"><button class="ob-chip ${selected ? 'selected' : ''}" data-action="ob-orbit-pick" data-index="${i}" aria-label="${esc(feature.title)}" aria-pressed="${selected}">
+          ${outlineSVG(feature.shape, chip, 4, chip + 12, { cls: 'ob-chip-ring' })}
+          <span class="ob-chip-shape" aria-hidden="true">${shape(feature.shape)}</span>${icon(feature.icon)}</button></span></span>`;
+    }).join('');
+    return `<span class="ob-ring ${kind}"><svg class="ob-ring-line" viewBox="${(-box / 2).toFixed(2)} ${(-box / 2).toFixed(2)} ${box.toFixed(2)} ${box.toFixed(2)}" style="width:${box.toFixed(2)}px;height:${box.toFixed(2)}px" aria-hidden="true">${line}</svg>${chips}</span>`;
+  };
+  const resumable = ob.orbit.userPicked && !reducedMotion();
+  return `<div class="ob-orbit" style="--d:${diameter}px;--chip:${chip}px" role="group" aria-label="Funzioni dell'account BCW" data-key="ob-orbit">
+    ${ring('inner')}${ring('outer')}
+    <button class="ob-orbit-center ${resumable ? 'resumable' : ''}" data-action="ob-orbit-resume"${resumable ? ' aria-label="Riprendi lo scorrimento automatico"' : ' tabindex="-1" aria-hidden="true"'}></button></div>`;
+}
+
+/** Icona nella sua forma, titolo e spiegazione di una funzione. */
+function featureContent(feature, { contour = null } = {}) {
+  return `<span class="ob-feature-art shaped">${shape(feature.shape)}${icon(feature.icon)}${contour ?? ''}</span>
+    <span class="ob-feature-text"><strong>${esc(feature.title)}</strong><small>${esc(feature.detail)}</small></span>`;
+}
+
+/**
+ * La spiegazione della funzione scelta (telefoni): alta quanto la più lunga, così cambiando
+ * funzione nulla si sposta. Come un carosello: si scorre di lato tra le funzioni, un tocco passa
+ * alla successiva e la spiegazione scorre nel verso del cambio. Sotto, i puntini: la scelta è una
+ * pillola che, mentre le funzioni si alternano da sole, si riempie nel tempo che resta.
+ */
+function featureCard(ctx) {
+  const ob = ctx.app.onboarding;
+  const selected = ob.orbit.selected;
+  const feature = BCW_FEATURES[selected];
+  const ghosts = BCW_FEATURES.map((f) => `<span class="ob-feature-row ghost" aria-hidden="true">${featureContent(f)}</span>`).join('');
+  const dots = BCW_FEATURES.map((f, i) => `<button class="ob-dot ${i === selected ? 'selected' : ''}" data-action="ob-orbit-pick" data-index="${i}" tabindex="-1" aria-hidden="true">${i === selected ? '<i></i>' : ''}</button>`).join('');
+  return `<div class="ob-feature">
+    <div class="ob-feature-card" data-action="ob-orbit-step" data-delta="1" data-swipe="ob-orbit-step" role="button" tabindex="0"
+      aria-label="${esc(`${feature.title}. ${feature.detail}`)}" title="Funzione successiva">
+      <span class="ob-feature-stack">${ghosts}${axisPage('ob-feature', ob.orbit.dir, `ob-feature-${selected}`, `<span class="ob-feature-row">${featureContent(feature)}</span>`, { cls: 'ob-feature-axis', inPlace: true })}</span></div>
+    <div class="ob-feature-foot"><span>${touches() ? 'Tocca le icone per saperne di più' : 'Fai clic sulle icone per saperne di più'}</span>
+      <span class="ob-dots ${orbitCycles(ctx) ? 'cycling' : ''}">${dots}</span></div></div>`;
+}
+
+/**
+ * Sugli schermi larghi, al posto della card: tutte le funzioni in una lista segmentata. Quella
+ * spiegata nell'orbita è evidenziata e, mentre si alternano da sole, attorno alla sua forma si
+ * disegna un contorno nel tempo che resta (con l'alternanza ferma è intero).
+ */
+function featureList(ctx) {
+  const ob = ctx.app.onboarding;
+  const cycling = orbitCycles(ctx);
+  const rows = BCW_FEATURES.map((feature, i) => {
+    const selected = ob.orbit.selected === i;
+    const contour = selected
+      // A 4 px dalla forma di 44 px, dall'alto in senso orario (`MaterialShapeContour` dell'app).
+      ? outlineSVG(feature.shape, 44, 4, 52, { cls: `ob-feature-contour ${cycling ? 'cycling' : ''}`, pathAttrs: 'pathLength="1"' })
+      : '';
+    return `<button class="ob-feature-item ${selected ? 'selected' : ''}" data-action="ob-orbit-pick" data-index="${i}" aria-pressed="${selected}">${featureContent(feature, { contour })}</button>`;
+  }).join('');
+  const hint = reducedMotion() ? '' : `<p class="ob-feature-hint">${touches() ? 'Tocca una funzione per fermarti lì' : 'Fai clic su una funzione per fermarti lì'}</p>`;
+  return `<div class="ob-feature-list"><div class="ob-feature-items">${rows}</div>${hint}</div>`;
+}
+
+/**
+ * La misura dell'orbita, dopo il disegno. Sui telefoni prende lo spazio lasciato da barra, margini
+ * della forma e pagina, che così non scorre (sotto i 180 px scorre); sugli schermi larghi lo spazio
+ * della forma nella colonna a sinistra.
+ */
+function fitOrbit(ctx) {
+  const ob = ctx.app.onboarding;
+  if (!ob || !orbitShown(ctx)) return;
+  const el = document.querySelector('.onboarding');
+  if (!el) return;
+  let diameter;
+  if (ctx.wide) {
+    const hero = el.querySelector('.ob-aside .ob-hero');
+    if (!hero?.clientWidth) return;
+    diameter = Math.max(180, Math.min(hero.clientWidth, hero.clientHeight - 8, 460));
+  } else {
+    const column = el.querySelector('.ob-column');
+    const top = el.querySelector('.ob-top');
+    const page = el.querySelector('.ob-axis > .axis-page:not([data-exiting]) .ob-page');
+    if (!column || !top || !page) return;
+    const style = getComputedStyle(column);
+    const height = column.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const needed = (page.querySelector('.ob-content')?.offsetHeight ?? 0) + (page.querySelector('.ob-actions')?.offsetHeight ?? 0);
+    // Barra, 8 px sopra e sotto la forma, la pagina e un pixel di scarto per gli arrotondamenti.
+    const fit = height - top.offsetHeight - 16 - needed - 1;
+    diameter = Math.max(180, Math.min(window.innerWidth - 40, height * 0.38, 330, fit));
+  }
+  diameter = Math.floor(diameter);
+  if (!(diameter > 0) || diameter === ob.orbitDiameter) return;
+  ob.orbitDiameter = diameter;
+  ctx.update();
+}
+
+/** L'alternanza delle funzioni: l'attesa riparte a ogni cambio, come la pillola dei puntini. */
+function syncOrbitTimer(ctx) {
+  const ob = ctx.app.onboarding;
+  if (!ob) return;
+  const key = orbitCycles(ctx) ? ob.orbit.selected : null;
+  if (ob.orbitTimerFor === key && (key == null || ob.orbitTimer)) return;
+  clearTimeout(ob.orbitTimer);
+  ob.orbitTimer = null;
+  ob.orbitTimerFor = key;
+  if (key == null) return;
+  ob.orbitTimer = setTimeout(() => {
+    ob.orbitTimer = null;
+    ob.orbitTimerFor = null;
+    if (ctx.app.onboarding !== ob || !orbitCycles(ctx)) return;
+    showFeature(ob, ob.orbit.selected + 1, { forward: true, byUser: false });
+    ctx.update();
+  }, ORBIT_INTERVAL);
 }
 
 // MARK: - Orario
@@ -809,41 +1255,10 @@ function previewPage(ctx, draft) {
   const lessons = draft.entries.filter((e) => !isBreak(e)).length;
   return stepParts('Ecco la tua settimana',
     `${plural(lessons, '1 lezione ricavata', '# lezioni ricavate')} da ${plural(draft.analyzedDays, '1 giorno', '# giorni')} di registro. Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.`,
-    stagger(1, weekGlance(ctx, draft)),
+    stagger(1, weekGlance(ctx, draft.entries)),
     `${nextButton({ title: "Applica l'orario", action: 'ob-apply' })}
     <div class="ob-row">${button('Cambia le ore', { action: 'ob-regenerate', style: 'tonal', cls: 's wide' })}
       <button class="btn text s wide" data-action="ob-next">Non ora</button></div>`);
-}
-
-/**
- * La settimana dell'anteprima: una colonna per giorno, con le lezioni come pillole nella loro
- * tinta e l'onda di luce dell'anteprima dell'orario.
- */
-function weekGlance(ctx, draft) {
-  const store = ctx.model.timetable;
-  // Sugli schermi larghi c'è posto per ore più alte.
-  const hourHeight = ctx.wide ? 54 : 40;
-  const days = [1, 2, 3, 4, 5, 6, 7].map((w) => ({ w, entries: draft.entries.filter((e) => e.weekday === w) })).filter((d) => d.entries.length);
-  const starts = draft.entries.map((e) => e.start);
-  const ends = draft.entries.map((e) => e.end);
-  const first = Math.floor((starts.length ? Math.min(...starts) : 480) / 60) * 60;
-  const last = Math.max(first + 60, Math.ceil((ends.length ? Math.max(...ends) : 840) / 60) * 60);
-  const height = ((last - first) / 60) * hourHeight;
-  let order = 0;
-  const columns = days.map(({ w, entries }, column) => {
-    const blocks = timetableLayout(entries).clusters.flatMap((cluster) => cluster.blocks.map((p) => ({ ...p, lanes: cluster.columns })));
-    const items = blocks.map(({ block, column: lane, lanes }) => {
-      const entry = block.entries[0];
-      const top = ((block.start - first) / 60) * hourHeight;
-      const h = Math.max(14, ((block.end - block.start) / 60) * hourHeight - 3);
-      order += 1;
-      const delay = (block.start / 420) % 3.4 - 3.4;
-      return `<span class="ob-glance-block" style="--tint:${entryColor(entry, store)};top:${top}px;height:${h}px;left:calc(${(lane / lanes) * 100}%);width:calc(${100 / lanes}% - 2px);--i:${column + order % 6}">
-        <span class="draft-sheen" style="animation-delay:${delay.toFixed(3)}s"></span><span class="ob-glance-name">${esc(entry.title || 'Senza titolo')}</span></span>`;
-    }).join('');
-    return `<div class="ob-glance-day"><small>${esc(Weekday.shortName(w))}</small><div class="ob-glance-col" style="height:${height}px">${items}</div></div>`;
-  }).join('');
-  return `<div class="ob-glance" role="img" aria-label="Anteprima della settimana">${columns}</div>`;
 }
 
 async function generate(ctx) {
@@ -857,6 +1272,7 @@ async function generate(ctx) {
     navigator.vibrate?.(10);
     ob.dir = 1;
     ob.draft = draft;
+    ob.scrolled = false;
   } catch (error) {
     ob.genError = error.message;
   } finally {
@@ -882,7 +1298,8 @@ function applyDraft(ctx, replacing) {
 function donePage(ctx) {
   const model = ctx.model;
   const signedIn = model.phase === 'signedIn';
-  const firstName = String(model.displayName ?? '').split(' ')[0];
+  // Niente nome con un account genitore: quello sulla tessera è dello studente (4.1).
+  const firstName = model.isParentAccount ? '' : String(model.displayName ?? '').split(' ')[0];
   const title = signedIn && !model.isDemo && firstName ? `Tutto pronto, ${firstName}!` : 'Tutto pronto!';
   const text = signedIn
     ? 'BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale.'
@@ -890,24 +1307,65 @@ function donePage(ctx) {
   return { center: true, done: true, title, text, actions: [nextButton({ title: signedIn ? 'Apri BCW' : "Vai all'accesso", action: 'ob-finish' })] };
 }
 
-/** Fine dell'introduzione (anche saltandola): il cerchio mostra l'accesso o BCW con i colori veri. */
-function finish(ctx, el) {
-  if (!ctx.app.onboarding) return;
+/**
+ * Fine dell'introduzione (anche saltandola): un cerchio da `point` mostra l'accesso o BCW con i
+ * colori veri.
+ */
+function finish(ctx, point) {
+  const ob = ctx.app.onboarding;
+  if (!ob) return;
+  clearTimeout(ob.orbitTimer);
   markCompleted();
   navigator.vibrate?.(10);
   document.activeElement?.blur?.();
-  ctx.revealTheme(centerOf(el), () => {
+  ctx.revealTheme(point, () => {
     setMonochrome(false);
     ctx.app.onboarding = null;
   });
 }
 
-/** La riapre dalle Impostazioni: un cerchio svuota BCW dei colori e sotto c'è l'introduzione. */
-export function presentOnboarding(ctx) {
+/**
+ * "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma (4.1), tranne
+ * quando l'introduzione è rivista con un accesso già fatto: saltarla riporta a BCW com'era, e il
+ * cerchio dei colori parte subito dal pulsante toccato.
+ */
+function skip(ctx, el) {
+  const ob = ctx.app.onboarding;
+  if (!ob) return;
+  document.activeElement?.blur?.();
+  const point = centerOf(el);
+  if (ob.replay && (ctx.model.phase === 'signedIn' || ctx.model.isCloud)) {
+    finish(ctx, point);
+    return;
+  }
+  ctx.confirm({
+    title: "Saltare l'introduzione?",
+    message: ob.replay
+      ? 'Le scelte fatte finora restano.'
+      : 'Le scelte fatte finora restano. Potrai rivederla quando vuoi da Impostazioni › Generale.',
+    confirmLabel: 'Salta',
+    // Il cerchio dei colori parte dal pulsante "Salta" del dialogo.
+    onConfirm: (info) => finish(ctx, info?.point ?? point),
+  });
+}
+
+/**
+ * La riapre dalle Impostazioni: un cerchio svuota BCW dei colori e sotto c'è l'introduzione. `from`:
+ * il passaggio da cui cominciare (menu di debug, 4.1); dopo i colori il colore è già scelto, quindi
+ * niente bianco e nero.
+ */
+export function presentOnboarding(ctx, { from = null } = {}) {
   if (ctx.app.onboarding) return;
+  const start = ORDER.includes(from) ? from : 'welcome';
+  const colorChosen = ORDER.indexOf(start) > ORDER.indexOf('colors');
   ctx.revealTheme(null, () => {
-    setMonochrome(true);
-    ctx.app.onboarding = newOnboarding({ replay: true });
+    setMonochrome(!colorChosen);
+    const ob = newOnboarding({ replay: true });
+    ob.step = start;
+    ob.chosen = colorChosen;
+    // Il colore di prima: nella scelta dei colori ha un bordo, e "Continua" lo tiene (4.1).
+    ob.previousAccent = normalizeHex(ctx.prefs.get('accentColor')) ?? DEFAULT_ACCENT;
+    ctx.app.onboarding = ob;
   });
 }
 
@@ -918,10 +1376,28 @@ const appearancePoint = (el) => centerOf(el);
 export const onboardingActions = {
   'ob-next': (ctx) => go(ctx, 1),
   'ob-back': (ctx) => go(ctx, -1),
-  'ob-skip': (ctx, el) => finish(ctx, el),
-  'ob-finish': (ctx, el) => finish(ctx, el),
-  'ob-replay': (ctx) => presentOnboarding(ctx),
+  'ob-skip': (ctx, el) => skip(ctx, el),
+  'ob-finish': (ctx, el) => finish(ctx, centerOf(el)),
+  'ob-replay': (ctx, el) => presentOnboarding(ctx, { from: el?.dataset?.from }),
   'ob-color': (ctx, el) => chooseColor(ctx, el.dataset.value, centerOf(el)),
+  // Rivedendo l'introduzione senza scegliere un colore torna quello di prima, con il cerchio dal
+  // pulsante, e intanto si va avanti.
+  'ob-colors-next': (ctx, el) => {
+    const ob = ctx.app.onboarding;
+    if (!ob) return;
+    if (ob.chosen || !ob.previousAccent) {
+      go(ctx, 1);
+      return;
+    }
+    const hex = ob.previousAccent;
+    ctx.revealTheme(centerOf(el), async () => {
+      setMonochrome(false);
+      ctx.prefs.set('accentColor', hex);
+      ob.chosen = true;
+      await Theme.applyColors(ctx.prefs);
+      if (ctx.app.onboarding === ob && ob.step === 'colors') go(ctx, 1);
+    });
+  },
   'ob-color-pick': (ctx, el) => {
     const hex = normalizeHex(el.value);
     if (hex) chooseColor(ctx, hex, centerOf(el.closest('.ob-swatch')));
@@ -943,7 +1419,7 @@ export const onboardingActions = {
     ctx.prefs.set('railDensity', el.dataset.value);
   },
   'ob-news': async (ctx, el) => {
-    const kinds = ['grades', 'notices', 'notes', 'absences', 'agenda'];
+    const kinds = Object.keys(NewsKind);
     if (!el.checked) {
       ctx.prefs.set('newsNotifications', []);
       return;
@@ -958,6 +1434,53 @@ export const onboardingActions = {
         confirmLabel: 'OK', cancelLabel: null,
       });
     }
+  },
+  'ob-news-choices': (ctx) => ctx.openSheet(newsChoicesSheet()),
+  'ob-exit': (ctx) => {
+    const ob = ctx.app.onboarding;
+    const model = ctx.model;
+    if (!ob || ob.unlinking) return;
+    navigator.vibrate?.(4);
+    if (model.accounts.length > 1) {
+      ob.exiting = true;
+      ob.error = null;
+      return;
+    }
+    const account = model.accounts.find((a) => a.id === model.activeAccountID) ?? model.accounts[0];
+    if (account) confirmExit(ctx, [account]);
+  },
+  // Senza account BCW "Esci" toglie subito l'account; con l'account BCW si conferma.
+  'ob-exit-account': (ctx, el) => {
+    const account = ctx.model.accounts.find((a) => a.id === el.dataset.id);
+    if (!account || ctx.app.onboarding?.unlinking) return;
+    if (ctx.model.isCloud) confirmExit(ctx, [account]);
+    else performExit(ctx, [account], false);
+  },
+  'ob-exit-all': (ctx) => confirmExit(ctx, null),
+  'ob-exit-cancel': (ctx) => {
+    const ob = ctx.app.onboarding;
+    if (!ob) return;
+    navigator.vibrate?.(4);
+    ob.exiting = false;
+  },
+  'ob-cloud-review': (ctx) => ctx.openSheet(cloudReviewSheet()),
+  'ob-orbit-pick': (ctx, el) => {
+    const ob = ctx.app.onboarding;
+    if (ob) showFeature(ob, Number(el.dataset.index) || 0);
+  },
+  // Tocco sulla card (la successiva) o scorrimento di lato (verso sinistra la successiva).
+  'ob-orbit-step': (ctx, el) => {
+    const ob = ctx.app.onboarding;
+    if (!ob) return;
+    const delta = Number(el.dataset.delta) < 0 ? -1 : 1;
+    showFeature(ob, ob.orbit.selected + delta, { forward: delta > 0 });
+  },
+  // Toccando la nuvola le funzioni riprendono ad alternarsi da sole.
+  'ob-orbit-resume': (ctx) => {
+    const ob = ctx.app.onboarding;
+    if (!ob?.orbit.userPicked || reducedMotion()) return;
+    navigator.vibrate?.(4);
+    ob.orbit.userPicked = false;
   },
   'ob-field': (ctx, el) => {
     const ob = ctx.app.onboarding;
@@ -991,6 +1514,7 @@ export const onboardingActions = {
     if (!ob) return;
     ob.bcwChoice = el.dataset.value;
     ob.bcwError = null;
+    ob.bcwErrorHelp = null;
     if (ob.bcwChoice !== 'none' && !ob.bcwUsername) ob.bcwUsername = ctx.model.lastCloudUsername ?? '';
   },
   'ob-bcw-submit': (ctx) => bcwSubmit(ctx),
@@ -1000,6 +1524,7 @@ export const onboardingActions = {
     if (!ob) return;
     ob.dir = -1;
     ob.draft = null;
+    ob.scrolled = false;
   },
   'ob-apply': (ctx) => {
     if (ctx.model.timetable.isEmpty) {

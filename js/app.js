@@ -16,13 +16,14 @@ import { Reminders } from './reminders.js';
 import { Proxy } from './api.js';
 import { BCWServer } from './cloud.js';
 import { esc } from './util.js';
-import { avatar, collapsible, loadingIndicator, subjectColor } from './components.js';
+import { avatar, collapsible, fitWavyProgress, loadingIndicator, subjectColor } from './components.js';
 import { shape } from './shapes.js';
 import { logo } from './logo.js';
 import { routes, sections, sectionGroups, commonActions, sectionBadge } from './views/index.js';
 import { renderLogin, loginActions } from './views/login.js';
 import { isFirstRun, newOnboarding, renderOnboarding, animateMorphShapes, onboardingActions } from './onboarding.js';
 import { Updates } from './updates.js';
+import { isPlusSupporter, plusRing } from './plus.js';
 
 // MARK: - Stato
 
@@ -49,6 +50,11 @@ const app = {
   searching: false,
   /** Menu del pulsante d'azione flottante aperto. */
   fabOpen: false,
+  /**
+   * Collegamento in attesa della scheda di arrivo (4.1, `openLink`): `{ tab, day, event, animated }`.
+   * Lo prende la vista al disegno (`ctx.takeLink`).
+   */
+  link: null,
   width: window.innerWidth,
   nav: { stacks: {}, current: null },
   scroll: new Map(),
@@ -138,7 +144,8 @@ function leaveHiddenTimetable() {
 }
 
 function parsePath(path) {
-  const parts = path.replace(/^#?\/?/, '').split('/').filter(Boolean);
+  // La parte dopo `?` è di un collegamento (`parseLink`), non del percorso.
+  const parts = path.replace(/^#?\/?/, '').split('?')[0].split('/').filter(Boolean);
   const name = parts[0] && routes[parts[0]] ? parts[0] : 'dashboard';
   return { name, param: parts[1] ?? null, path: [name, parts[1]].filter(Boolean).join('/') };
 }
@@ -354,7 +361,62 @@ function resetNavigation(path) {
   app.nav.stacks = { [key]: path === key ? [key] : [key, path] };
 }
 
+// MARK: - Collegamenti (4.1)
+
+/**
+ * Collegamenti tra le schede e da un indirizzo (4.1, come `model.openedLink` e i collegamenti
+ * `bcw://` dell'app): `#/timetable?giorno=AAAA-MM-GG[&evento=<id>]` e `#/dashboard?giorno=…`.
+ * "Mostra in Orario" della Dashboard e "Mostra in Dashboard" dell'Orario passano da qui.
+ */
+function parseLink(hash) {
+  const [path, query] = String(hash ?? '').replace(/^#?\/?/, '').split('?');
+  if (!query) return null;
+  const { name } = parsePath(path);
+  if (name !== 'timetable' && name !== 'dashboard') return null;
+  const params = new URLSearchParams(query);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('giorno') ?? '');
+  const day = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  const valid = day && day.getMonth() === Number(m[2]) - 1;
+  return normalizeLink({ tab: name, day: valid ? day : null, event: name === 'timetable' ? params.get('evento') : null });
+}
+
+/** Con la scheda Orario nascosta un collegamento all'orario porta allo stesso giorno della Dashboard. */
+function normalizeLink(link) {
+  if (link?.tab === 'timetable' && !model.preferences.showsTimetableTab) return { tab: 'dashboard', day: link.day, event: null };
+  return link;
+}
+
+/**
+ * Apre una scheda su un giorno (e, nell'Orario, sul dettaglio di un evento). Le pagine aperte sopra
+ * la scheda si chiudono; la vista prende il collegamento al disegno (`ctx.takeLink`) e cambia giorno
+ * con la transizione solo se era già in vista, altrimenti compare già sul giorno (come nell'app).
+ */
+export function openLink(raw) {
+  const link = normalizeLink(raw);
+  if (!link) return;
+  const tab = link.tab;
+  const stack = app.nav.stacks[tab];
+  const onScreen = app.nav.current === tab && (stack?.length ?? 1) === 1 && !app.searching;
+  app.link = { ...link, animated: onScreen };
+  if (stack && stack.length > 1) {
+    forgetPages(stack.slice(1));
+    app.nav.stacks[tab] = [tab];
+  }
+  if (app.nav.current !== tab || app.searching) {
+    selectSection(tab);
+    return;
+  }
+  syncHash();
+  app.update();
+}
+
 window.addEventListener('popstate', () => {
+  // Un indirizzo scritto a mano con un collegamento: lo prende la scheda, l'indirizzo resta pulito.
+  const link = parseLink(location.hash);
+  if (link) {
+    app.link = { ...link, animated: false };
+    history.replaceState(null, '', `#/${parsePath(location.hash).path}`);
+  }
   const path = parsePath(location.hash).path;
   const stack = app.nav.stacks[app.nav.current];
   const index = stack?.lastIndexOf(path) ?? -1;
@@ -416,6 +478,14 @@ function makeContext() {
     pageScroller,
     openSearch,
     openDatePicker,
+    openLink,
+    /** Il collegamento in attesa per questa scheda (4.1), che così non vale più per le altre volte. */
+    takeLink(tab) {
+      if (app.link?.tab !== tab) return null;
+      const link = app.link;
+      app.link = null;
+      return link;
+    },
     afterRender: (fn) => app.afterRender.push(fn),
     /** Scorre un'area senza colorare la barra superiore (scorrimenti fatti dall'app). */
     scrollQuietly,
@@ -428,7 +498,9 @@ function makeContext() {
 
 /**
  * Apre un menu a comparsa accanto a un elemento. Le voci: `{ label, icon, checked, disabled,
- * destructive, subtitle, run }`, `{ section: 'Titolo' }` oppure `{ divider: true }`.
+ * destructive, subtitle, run }`, `{ section: 'Titolo' }` oppure `{ divider: true }`. Una voce con
+ * `submenu` (altre voci) apre un sottomenu al posto del menu, con in cima la voce per tornare
+ * indietro (come i sottomenu dell'app sull'iPhone, es. l'ora di un gruppo nell'Orario).
  */
 export function openMenu(anchor, items, { align = 'end' } = {}) {
   const rect = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
@@ -541,6 +613,7 @@ function render() {
   drawCharts(root);
   fitDayTitles();
   fitLoginTitles();
+  fitWavyProgress(root);
   animateMorphShapes(root);
   positionMenu();
   const pending = app.afterRender.splice(0);
@@ -671,8 +744,10 @@ function playFlips(before) {
     if (!old?.width) continue;
     const now = el.getBoundingClientRect();
     if (!now.width) continue;
-    const dx = old.left - now.left;
-    const dy = old.top - now.top;
+    // Dai centri: un elemento che cambia misura al suo posto (la forma che diventa l'orbita
+    // dell'account BCW) non scivola.
+    const dx = old.left + old.width / 2 - (now.left + now.width / 2);
+    const dy = old.top + old.height / 2 - (now.top + now.height / 2);
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
     el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], timing);
   }
@@ -882,9 +957,14 @@ function searchField(search) {
   return `<label class="search-bar page-search">${icon('search')}<input type="search" value="${esc(search.value)}" placeholder="${esc(search.placeholder)}" data-input="${search.input}" autocomplete="off" enterkeyhint="search">${search.value ? `<button class="icon-btn small" data-action="${search.input}" data-clear="1" aria-label="Cancella">${icon('x')}</button>` : ''}</label>`;
 }
 
-/** Avatar dell'account attivo (in un biscotto): apre gli account. */
-function accountAvatar(action, size = 34) {
-  return `<button class="account-avatar" data-action="${action}" aria-label="Account, ${esc(model.displayName)}" title="${esc(model.displayName)}">${avatar(model.initials, { size, shapeName: 'cookie9Sided' })}</button>`;
+/**
+ * Avatar dell'account attivo (in un biscotto): apre gli account. `ring`: con BCW+ il bordo (4.1, come
+ * l'avatar in alto a destra dell'iPad, che ha sempre solo il bordo qualunque sia l'immagine profilo).
+ */
+function accountAvatar(action, size = 34, { ring = false } = {}) {
+  const face = avatar(model.initials, { size, shapeName: 'cookie9Sided' });
+  const content = ring && isPlusSupporter() ? `<span class="plus-ring-host">${face}${plusRing('cookie9Sided', size)}</span>` : face;
+  return `<button class="account-avatar" data-action="${action}" aria-label="Account, ${esc(model.displayName)}" title="${esc(model.displayName)}">${content}</button>`;
 }
 
 /**
@@ -902,7 +982,8 @@ function searchAppBar(page) {
       ${query ? `<button class="icon-btn" data-action="search-input" data-clear="1" aria-label="Cancella" title="Cancella">${icon('x')}</button>` : ''}</div></header>`;
   }
   const actions = (page.actions ?? []).map(barItem).join('');
-  return `<header class="search-app-bar"><div class="sab-pill">
+  // Come la barra superiore prende il colore del contenitore a pagina scorsa (4.1).
+  return `<header class="search-app-bar ${app.scrolled.has(currentPath()) ? 'scrolled' : ''}"><div class="sab-pill">
     <button class="sab-open" data-action="search-open" aria-label="Cerca">${icon('search')}<span>${esc(page.searchBar.prompt ?? 'Cerca nel registro')}</span></button>
     <div class="sab-trail">${actions}${accountAvatar('account-switcher')}</div></div></header>`;
 }
@@ -954,11 +1035,12 @@ function renderMobile(ctx, page) {
     const search = page.search ? searchField(page.search) : '';
     const refreshing = app.refreshing.has(path);
     const body = page.split ? `<div class="stack gap-16">${page.split.side}${page.split.main}</div>` : (page.body ?? '');
-    // Con una parte ferma in alto (la settimana) il contenuto non scorre sotto la barra.
-    const ignore = page.fixed || page.searchBar ? ' data-bar-ignore' : '';
-    content = `${page.fixed ? `<div class="page-fixed" data-key="fixed">${page.fixed}</div>` : ''}
+    // La parte ferma in alto (la settimana o il mese) e la barra sono una superficie sola (4.1, come
+    // nell'app): a pagina scorsa prendono insieme il colore del contenitore.
+    const fixedScrolled = app.scrolled.has(path) ? ' scrolled' : '';
+    content = `${page.fixed ? `<div class="page-fixed${fixedScrolled}" data-key="fixed">${page.fixed}</div>` : ''}
       <div class="page-main">
-        <div class="page-scroll" data-scroll="main" data-refreshable="${page.refresh ? '1' : ''}"${ignore}>
+        <div class="page-scroll" data-scroll="main" data-refreshable="${page.refresh ? '1' : ''}">
           <div class="ptr ${refreshing ? 'active' : ''}">${loadingIndicator({ contained: true })}</div>
           ${search}<div class="page-body ${page.bottomInset ? 'bottom-inset' : ''} ${page.fabMenu || page.fab || page.toolbar ? 'fab-inset' : ''}">${page.body != null || page.split ? body : ''}</div>
         </div>
@@ -1071,7 +1153,7 @@ function renderDesktop(ctx, page) {
         <button class="icon-btn" data-action="toggle-rail" aria-label="${app.railIsCollapsed ? 'Espandi la barra di navigazione' : 'Riduci la barra di navigazione'}" title="${app.railIsCollapsed ? 'Espandi' : 'Riduci'}">${icon('menuOpen', { cls: app.railIsCollapsed ? 'flipped' : '' })}</button>
         <a class="top-home" href="${esc(homeURL())}" data-action="go-home" data-spa aria-label="BCW, vai alla Dashboard" title="Dashboard">${logo('top-logo')}</a></div>
       <div class="top-search" data-key="global-search">${globalSearchField()}</div>
-      <div class="top-actions">${refresh}${settings}${accountAvatar('account-menu', 36)}</div>
+      <div class="top-actions">${refresh}${settings}${accountAvatar('account-menu', 36, { ring: true })}</div>
     </header>
     <div class="shell-body">
       ${renderRail()}
@@ -1152,7 +1234,7 @@ function renderOverlays() {
       return `<button class="menu-item ${item.destructive ? 'destructive' : ''} ${item.checked ? 'checked' : ''}" role="menuitem" data-action="menu-run" data-index="${index}"${item.disabled ? ' disabled' : ''}>
         ${hasLead ? `<span class="menu-lead">${item.checked ? icon('check') : (item.icon ? icon(item.icon) : '')}</span>` : ''}
         <span class="grow"><span>${esc(item.label)}</span>${item.subtitle ? `<small>${esc(item.subtitle)}</small>` : ''}</span>
-        ${item.trailing ? `<span class="menu-trail">${esc(item.trailing)}</span>` : ''}</button>`;
+        ${item.trailing ? `<span class="menu-trail">${esc(item.trailing)}</span>` : ''}${item.submenu ? `<span class="menu-trail">${icon('chevronRight')}</span>` : ''}</button>`;
     }).join('');
     html += `<div class="menu-layer" data-key="menu-${app.menu.id}"><div class="menu-scrim" data-action="menu-close"></div><div class="menu" role="menu">${items}</div></div>`;
   }
@@ -1172,6 +1254,9 @@ function positionMenu() {
   left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
   let top = rect.bottom + 4;
   if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4);
+  // Un sottomenu resta dove stava il menu, se ci sta (`menu-run`).
+  if (app.menu.top != null && app.menu.top + height <= window.innerHeight - 8) top = app.menu.top;
+  app.menu.top = top;
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
   menu.style.transformOrigin = `${align === 'start' ? 'left' : 'right'} ${top < rect.top ? 'bottom' : 'top'}`;
@@ -1273,11 +1358,15 @@ const shellActions = {
     app.update();
     d?.onCancel?.();
   },
-  'dialog-confirm': () => {
+  'dialog-confirm': (ctx, el) => {
     const d = app.dialog;
+    // Il centro del pulsante, preso prima di chiudere il dialogo: il cerchio dei colori può partire
+    // da lì ("Salta" dell'introduzione, 4.1).
+    const rect = el?.getBoundingClientRect?.();
+    const point = rect?.width ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null;
     app.dialog = null;
     app.update();
-    d?.onConfirm?.();
+    d?.onConfirm?.({ point });
   },
   'dialog-choice': (ctx, el) => {
     const action = app.dialog?.actions?.[Number(el.dataset.index)];
@@ -1288,6 +1377,14 @@ const shellActions = {
   'menu-close': () => { app.menu = null; app.update(); },
   'menu-run': (ctx, el) => {
     const item = app.menu?.items[Number(el.dataset.index)];
+    if (item?.submenu || item?.back) {
+      // Sottomenu: le sue voci prendono il posto del menu (stesso riquadro, si riposiziona).
+      const items = item.back ?? [{ label: item.label, icon: 'chevronLeft', back: app.menu.items }, { divider: true }, ...item.submenu];
+      app.menu = { ...app.menu, items };
+      app.update();
+      root.querySelector('.menu .menu-item')?.focus({ preventScroll: true });
+      return;
+    }
     app.menu = null;
     app.update();
     item?.run?.();
@@ -1629,7 +1726,14 @@ root.addEventListener('touchcancel', () => {
 
 root.addEventListener('scroll', (event) => {
   const el = event.target;
-  if (!(el instanceof Element) || !el.matches('[data-scroll]')) return;
+  if (!(el instanceof Element)) return;
+  // Introduzione (4.1): la parte ferma in alto si colora quando il passaggio le scorre sotto. La
+  // pagina che esce (rimessa al suo posto con il suo scorrimento) non conta.
+  if (el.classList.contains('ob-scroll')) {
+    if (app.onboarding && !el.closest('[data-exiting]')) onboardingScrolled(el);
+    return;
+  }
+  if (!el.matches('[data-scroll]')) return;
   const page = el.closest('.page');
   if (!page) return;
   // Uno scorrimento fatto dall'app (es. l'Orario che va alla prima ora) non cambia la barra.
@@ -1639,6 +1743,14 @@ root.addEventListener('scroll', (event) => {
 
 /** Scorrimenti fatti dall'app: non colorano la barra superiore. */
 const quietScrollers = new WeakSet();
+
+/** La parte ferma dell'introduzione (barra e forma) colorata se il passaggio le passa sotto. */
+function onboardingScrolled(el) {
+  const scrolled = el.scrollTop > 0.5;
+  if (app.onboarding.scrolled === scrolled) return;
+  app.onboarding.scrolled = scrolled;
+  root.querySelector('.onboarding')?.classList.toggle('scrolled', scrolled);
+}
 
 function scrollQuietly(el, top) {
   if (Math.abs(el.scrollTop - top) < 1) return;
@@ -1659,7 +1771,7 @@ function updateBarState(page = root.querySelector('.page.active'), { canTint = f
   const scrolled = [...page.querySelectorAll('[data-scroll]:not([data-bar-ignore])')].some((el) => el.scrollTop > threshold);
   if (scrolled === app.scrolled.has(path) || (scrolled && !canTint)) return;
   if (scrolled) app.scrolled.add(path); else app.scrolled.delete(path);
-  page.querySelector('.app-bar')?.classList.toggle('scrolled', scrolled);
+  for (const bar of page.querySelectorAll('.app-bar, .search-app-bar, .page-fixed')) bar.classList.toggle('scrolled', scrolled);
 }
 
 let pull = null;
@@ -1802,6 +1914,9 @@ let hiddenAt = null;
 async function start() {
   await Promise.all([Lock.detect(), Proxy.init(), BCWServer.init()]);
   const initial = location.hash ? parsePath(location.hash).path : null;
+  // Un collegamento nell'indirizzo (4.1): giorno ed evento li prende la scheda al primo disegno.
+  const link = parseLink(location.hash);
+  if (link) app.link = { ...link, animated: false };
   let saved = null;
   try { saved = localStorage.getItem('bcw.section'); } catch { /* ignorato */ }
   // L'app riapre l'ultima sezione visitata (su schermi larghi) o parte dalla Dashboard.

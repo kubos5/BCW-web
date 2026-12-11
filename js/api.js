@@ -6,7 +6,8 @@
 // permette di impostare. Le richieste passano quindi da un piccolo proxy (vedi `server.js`
 // o `proxy/cloudflare-worker.js`), che inoltra soltanto verso i server di Classeviva.
 
-import { HOMEWORK_PATH, isHomeworksResponse, parseHomeworksResponse, parseLoginResponse } from './models.js';
+import { HOMEWORK_PATH, isHomeworksResponse, parseHomeworksResponse, parseJustificationConfig, parseLoginResponse } from './models.js';
+import { DebugOverrides } from './debug.js';
 
 export class APIError extends Error {
   constructor(kind, message, extra = {}) {
@@ -142,6 +143,8 @@ export class HttpTransport {
    * proxy diverso, come BCW-api, può non avere).
    */
   async send(method, path, body, token, { headers: extra = null, quiet = false } = {}) {
+    // Menu di debug: rete lenta o assente (niente parte davvero).
+    await DebugOverrides.simulateNetwork(() => APIError.offline('Nessuna connessione a Internet.'));
     const headers = { Accept: 'application/json', 'Z-Dev-Apikey': 'Tg1NWEwNGIgIC0K', ...extra };
     if (token) headers['Z-Auth-Token'] = token;
     let payload;
@@ -498,6 +501,23 @@ export class ClassevivaClient {
       if (message) throw APIError.server(result.status, message);
     }
     return makeFile(result, suggestedName);
+  }
+
+  // MARK: Giustificazioni online
+
+  /** Configurazione delle giustificazioni online ("libretto web") della scuola (4.1, account genitore). */
+  async justificationConfig() {
+    const result = await this.raw('GET', 'absences/librettowebconf');
+    let json;
+    try { json = JSON.parse(resultText(result)); } catch { throw APIError.decoding(); }
+    const config = parseJustificationConfig(json);
+    if (!config) throw APIError.decoding();
+    return config;
+  }
+
+  /** Invia una giustificazione: POST JSON su `absences/librettoweb`, come il sito di Classeviva. */
+  async justify(request) {
+    await this.raw('POST', 'absences/librettoweb', JSON.stringify(request));
   }
 
   // MARK: Compiti del modulo Compiti

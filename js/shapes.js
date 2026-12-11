@@ -39,3 +39,102 @@ export const shapes = {
 export function shape(name, cls = '') {
   return `<svg class="shape ${cls}" viewBox="0 0 100 100" aria-hidden="true"><path d="${shapes[name] ?? shapes.circle}"/></svg>`;
 }
+
+// MARK: - Contorno a distanza fissa
+
+/**
+ * Punti del contorno di un tracciato di `shapes` (solo M, C e Z assoluti, in 100 × 100): ogni curva
+ * diventa 16 tratti brevi. Fatto a mano: `getPointAtLength` del browser costava circa 0,2 s per forma.
+ */
+export function flattenPath(d) {
+  const numbers = (d.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) ?? []).map(Number);
+  const commands = d.match(/[MCZ]/gi) ?? [];
+  const points = [];
+  let n = 0;
+  let current = [0, 0];
+  for (const command of commands) {
+    if (command === 'M' || command === 'm') {
+      current = [numbers[n], numbers[n + 1]];
+      n += 2;
+      points.push(current);
+    } else if (command === 'C' || command === 'c') {
+      // Ogni C di `shapes.js` ha una sola curva: due punti di controllo e la fine.
+      const [x0, y0] = current;
+      const [x1, y1, x2, y2, x3, y3] = numbers.slice(n, n + 6);
+      n += 6;
+      for (let k = 1; k <= 16; k++) {
+        const t = k / 16;
+        const u = 1 - t;
+        points.push([
+          u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+          u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
+        ]);
+      }
+      current = [x3, y3];
+    }
+  }
+  return points;
+}
+
+const flattened = new Map();
+const outlines = new Map();
+
+/**
+ * Il contorno di una forma a distanza fissa (4.1, come `MaterialShapeOutline` e `MaterialShapeContour`
+ * dell'app): il bordo della forma gonfiata di `distance` px, che ne segue la sagoma anche nelle
+ * rientranze (petali, biscotti). La stessa forma più grande (com'era prima) si allontana dove la forma
+ * rientra e si avvicina sulle punte. La forma è larga `size` px con il centro in (0, 0): il tracciato va
+ * in un SVG con il `viewBox` centrato e si disegna con `stroke` (giunzioni tonde). Il bordo si cerca
+ * lungo `count` raggi dal centro, dall'alto in senso orario (le forme sono stellate rispetto al centro,
+ * e la forma gonfiata pure): su ogni raggio il punto più lontano a non più di `distance` dalla forma,
+ * cioè dai punti del suo contorno o dal contorno stesso. Sempre `count` punti, così due contorni della
+ * stessa forma si interpolano (`transition: d`).
+ */
+export function shapeOutline(name, size, distance, count = 240) {
+  const key = `${name}:${size}:${distance}:${count}`;
+  if (outlines.has(key)) return outlines.get(key);
+  if (!flattened.has(name)) flattened.set(name, flattenPath(shapes[name] ?? shapes.circle));
+  const k = size / 100;
+  const points = flattened.get(name).map(([x, y]) => [(x - 50) * k, (y - 50) * k]);
+  const d2 = distance * distance;
+  let path = '';
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * 2 * Math.PI;
+    const ux = Math.sin(angle);
+    const uy = -Math.cos(angle);
+    let reach = 0;
+    for (let j = 0; j < points.length; j++) {
+      const [ax, ay] = points[j];
+      // Il cerchio di raggio `distance` attorno al punto: dove il raggio ne esce.
+      const along = ux * ax + uy * ay;
+      const disc = d2 - (ax * ax + ay * ay) + along * along;
+      if (disc >= 0) {
+        const r = along + Math.sqrt(disc);
+        if (r > reach) reach = r;
+      }
+      // Il contorno stesso (conta quando `distance` è minore dello spazio tra i punti).
+      const [bx, by] = points[(j + 1) % points.length];
+      const ex = bx - ax;
+      const ey = by - ay;
+      const den = ux * ey - uy * ex;
+      if (Math.abs(den) > 1e-9) {
+        const s = (ax * uy - ay * ux) / den;
+        const t = (ax * ey - ay * ex) / den;
+        if (s >= 0 && s <= 1 && t > reach) reach = t;
+      }
+    }
+    path += `${i ? 'L' : 'M'}${(ux * reach).toFixed(2)} ${(uy * reach).toFixed(2)}`;
+  }
+  path += 'Z';
+  outlines.set(key, path);
+  return path;
+}
+
+/**
+ * Un contorno pronto (`shapeOutline`) in un SVG quadrato di `box` px centrato sulla forma: nel CSS
+ * `stroke` e `stroke-width` (in px); `cls` è la classe dell'SVG, `pathAttrs` altri attributi del tracciato (es. `pathLength`).
+ */
+export function outlineSVG(name, size, distance, box, { cls = '', pathAttrs = '' } = {}) {
+  const half = box / 2;
+  return `<svg class="${cls}" width="${box}" height="${box}" viewBox="${-half} ${-half} ${box} ${box}" aria-hidden="true"><path d="${shapeOutline(name, size, distance)}"${pathAttrs ? ` ${pathAttrs}` : ''}/></svg>`;
+}

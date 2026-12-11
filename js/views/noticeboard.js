@@ -59,8 +59,9 @@ export const noticeboard = {
     const page = {
       title: 'Bacheca',
       subtitle: ctx.wide && unread ? (unread === 1 ? '1 da leggere' : `${unread} da leggere`) : null,
-      // "Leggi tutto" (4.0, come nell'app), dopo una conferma.
-      actions: [{ text: 'Leggi tutto', icon: 'doneAll', action: 'notice-read-all', disabled: unread === 0 || s.readingAll, help: 'Segna come lette tutte le comunicazioni' }],
+      // "Leggi tutto" (4.0, come nell'app), dopo una conferma. Dalla 4.1 solo le due spunte nel
+      // colore primario, come BCW per Android e l'app senza Liquid Glass.
+      actions: [{ label: 'Leggi tutto', icon: 'doneAll', cls: 'primary', action: 'notice-read-all', disabled: unread === 0 || s.readingAll, help: 'Segna come lette tutte le comunicazioni' }],
       // Su schermi larghi il campo sta in cima all'elenco: nella barra c'è la ricerca generale.
       search: ctx.wide ? null : search,
       refresh: () => model.loadNotices(),

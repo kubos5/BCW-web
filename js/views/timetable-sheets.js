@@ -6,14 +6,17 @@ import {
   emptyState, select, segmented, stepper, toggle, pill, listGroup, listItem, button, iconButton, loadingIndicator, collapsible, chevron,
 } from '../components.js';
 import { icon } from '../icons.js';
+import { shape } from '../shapes.js';
 import { data } from '../dom.js';
-import { esc, fmt, isToday, isTomorrow, startOfDay, addDays } from '../util.js';
+import { esc, fmt, isToday, isTomorrow, startOfDay, addDays, plural } from '../util.js';
 import {
   PASTEL_ID, TimeOfDay, Weekday, builtInPalettes, cloneEntry, colorDescription, defaultColor,
   displayTitle, duration, dynamicHex, entryColor, generateEntries, generationRange, hexString, isAutoAligned, isBreak,
   isBuiltInPalette, makeEntry, matchKey, newID, normalized, order, paletteColor, paletteSamples, parseHex, rulesCount,
-  emptyRules, seriesPositions, subjectTint, timeRange, matchTests, fileExtension, LiveActivityChoice, shiftedEntry,
+  noRules, seriesPositions, subjectTint, timeRange, matchTests, fileExtension, LiveActivityChoice, shiftedEntry,
+  timetableBreaks, timetableLayout,
 } from '../timetable.js';
+import { classTimetableEntries } from '../class-timetable.js';
 import { registerTestRow } from './timetable.js';
 
 let sheetCounter = 0;
@@ -29,8 +32,8 @@ function forget(ctx, id) { ctx.app.viewState.delete(`sheet:${id}`); }
 const section = (rows, options) => listGroup(rows, options);
 const field = (label, control) => `<label class="field"><span class="field-label">${esc(label)}</span>${control}</label>`;
 const formRow = (label, control, { iconName } = {}) => `<div class="list-item form-row">${iconName ? `<span class="form-icon">${icon(iconName)}</span>` : ''}<span class="li-text"><strong>${esc(label)}</strong></span>${control}</div>`;
-const toggleRow = (label, checked, action, { iconName, params = {} } = {}) =>
-  `<label class="list-item form-row toggle-row">${iconName ? `<span class="form-icon">${icon(iconName)}</span>` : ''}<span class="li-text"><strong>${esc(label)}</strong></span>${toggle(checked, action, { label }).replace(`data-change="${action}"`, `data-change="${action}"${data(params)}`)}</label>`;
+const toggleRow = (label, checked, action, { iconName, params = {}, subtitle = '' } = {}) =>
+  `<label class="list-item form-row toggle-row${subtitle ? ' multiline' : ''}">${iconName ? `<span class="form-icon">${icon(iconName)}</span>` : ''}<span class="li-text"><strong>${esc(label)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>${toggle(checked, action, { label }).replace(`data-change="${action}"`, `data-change="${action}"${data(params)}`)}</label>`;
 const timeInput = (value, action, params = {}) => `<input class="text-input time" type="time" step="300" value="${TimeOfDay.string(Math.min(value, 1439))}" data-change="${action}"${data(params)}>`;
 
 function swatch(color, { selected = false, action, params = {}, label = '', context = '', size = 36 } = {}) {
@@ -679,20 +682,31 @@ export function generationHoursFooter(store, g) {
  * `settings`) che le azioni `tt-gen-…` cambiano.
  */
 export function generationFields(ctx, id, g, { footer = generationHoursFooter(ctx.model.timetable, g) } = {}) {
-  // Come nell'app: in alto il nome con il pulsante per toglierlo, sotto inizio e durata.
-  const breaks = g.breaks.map((b, i) => `<div class="list-item gen-break">
-    <div class="gen-break-head"><span class="form-icon">${icon('coffee')}</span><span class="li-text"><strong>Intervallo ${i + 1}</strong></span>
-      ${iconButton('minusCircle', { action: 'tt-gen-break-remove', params: { sheet: id, index: i }, label: "Rimuovi l'intervallo", cls: 'small danger' })}</div>
-    <div class="gen-break-controls">${timeInput(b.start, 'tt-gen-break-start', { sheet: id, index: i })}<span class="flex"></span>
-      ${stepper(b.duration, { action: `tt-gen-break-dur" data-sheet="${id}" data-index="${i}`, min: 5, max: 60, step: 5, format: (v) => `${v} min` })}</div></div>`);
-  breaks.push(`<button class="list-item form-button" data-action="tt-gen-break-add" data-sheet="${id}"><span class="form-icon">${icon('coffee')}</span><span class="li-text"><strong>Aggiungi intervallo</strong></span></button>`);
-  if (g.breaks.length) breaks.push(`<button class="list-item form-button danger" data-action="tt-gen-break-clear" data-sheet="${id}"><span class="form-icon">${icon('trash')}</span><span class="li-text"><strong>Rimuovi gli intervalli</strong></span></button>`);
   return `${listGroup([
     formRow("Inizio della prima ora", timeInput(g.firstHourStart, 'tt-gen-first', { sheet: id })),
     formRow("Durata di un'ora", stepper(g.hourLength, { action: `tt-gen-length" data-sheet="${id}`, min: 30, max: 120, step: 5, format: (v) => `${v} min` })),
     formRow('Lezioni da esaminare', select([[2, 'Ultime 2 settimane'], [4, 'Ultime 4 settimane'], [6, 'Ultime 6 settimane'], [10, 'Ultime 10 settimane'], [0, "Tutto l'anno"]], g.weeks, 'tt-gen-weeks', { label: 'Lezioni da esaminare', params: { sheet: id } })),
   ], { header: 'Ore di lezione', footer })}
-    ${listGroup(breaks, { header: 'Intervalli', footer: 'Facoltativi: compaiono sopra le lezioni nei giorni in cui c\'è scuola a quell\'ora, senza cambiarne la durata. Per toglierne uno usa il pulsante rosso accanto.' })}`;
+    ${breaksGroup(id, g.breaks)}`;
+}
+
+/**
+ * Gli intervalli fissi da aggiungere ogni giorno di scuola: nella generazione dalle lezioni e
+ * nell'importazione da Class Timetable (4.1, `TimetableBreaksGroup` nell'app). `id` è la chiave
+ * dello stato (`sheet:<id>`, con `settings.breaks`); il primo intervallo proposto è
+ * `suggestedBreakStart()` dello stato, se c'è, altrimenti dieci minuti prima della fine della terza
+ * ora, i successivi due ore dopo il precedente.
+ */
+export function breaksGroup(id, breaks) {
+  // Come nell'app: in alto il nome con il pulsante per toglierlo, sotto inizio e durata.
+  const rows = breaks.map((b, i) => `<div class="list-item gen-break" data-key="break-${esc(b.id)}">
+    <div class="gen-break-head"><span class="form-icon">${icon('coffee')}</span><span class="li-text"><strong>Intervallo ${i + 1}</strong></span>
+      ${iconButton('minusCircle', { action: 'tt-gen-break-remove', params: { sheet: id, index: i }, label: "Rimuovi l'intervallo", cls: 'small danger' })}</div>
+    <div class="gen-break-controls">${timeInput(b.start, 'tt-gen-break-start', { sheet: id, index: i })}<span class="flex"></span>
+      ${stepper(b.duration, { action: `tt-gen-break-dur" data-sheet="${id}" data-index="${i}`, min: 5, max: 60, step: 5, format: (v) => `${v} min` })}</div></div>`);
+  rows.push(`<button class="list-item form-button" data-action="tt-gen-break-add" data-sheet="${id}"><span class="form-icon">${icon('coffee')}</span><span class="li-text"><strong>Aggiungi intervallo</strong></span></button>`);
+  if (breaks.length) rows.push(`<button class="list-item form-button danger" data-action="tt-gen-break-clear" data-sheet="${id}"><span class="form-icon">${icon('trash')}</span><span class="li-text"><strong>Rimuovi gli intervalli</strong></span></button>`);
+  return listGroup(rows, { header: 'Intervalli', footer: 'Facoltativi: compaiono sopra le lezioni nei giorni in cui c\'è scuola a quell\'ora, senza cambiarne la durata. Per toglierne uno usa il pulsante rosso accanto.' });
 }
 
 function renderGenerator(ctx, id) {
@@ -743,6 +757,143 @@ async function runGenerator(ctx, id) {
   s.generating = false;
   store.setDraft(draft);
   ctx.closeSheet();
+}
+
+// MARK: - Anteprima della settimana
+
+/**
+ * La settimana di una bozza o di un orario da importare: una colonna per giorno, con le lezioni come
+ * pillole nella loro tinta e l'onda di luce dell'anteprima dell'orario (introduzione e Class
+ * Timetable). Come nella vista Lista, un intervallo sul passaggio tra due ore uguali le divide, e gli
+ * intervalli stanno sopra le lezioni, come nella vista Giorno: una pillola nel loro colore, staccata
+ * dalle lezioni da un filo dello sfondo (4.1). `key` rifà la comparsa a scaglioni quando cambia.
+ */
+export function weekGlance(ctx, entries, { key = '' } = {}) {
+  const store = ctx.model.timetable;
+  // Sugli schermi larghi c'è posto per ore più alte.
+  const hourHeight = ctx.wide ? 54 : 40;
+  const days = [1, 2, 3, 4, 5, 6, 7].map((w) => ({ w, entries: entries.filter((e) => e.weekday === w) })).filter((d) => d.entries.length);
+  const starts = entries.map((e) => e.start);
+  const ends = entries.map((e) => e.end);
+  const first = Math.floor((starts.length ? Math.min(...starts) : 480) / 60) * 60;
+  const last = Math.max(first + 60, Math.ceil((ends.length ? Math.max(...ends) : 840) / 60) * 60);
+  const height = ((last - first) / 60) * hourHeight;
+  let order = 0;
+  const columns = days.map(({ w, entries: dayEntries }, column) => {
+    const layout = timetableLayout(dayEntries, { splitAtBreaks: true });
+    const blocks = layout.clusters.flatMap((cluster) => cluster.blocks.map((p) => ({ ...p, lanes: cluster.columns })));
+    const items = blocks.map(({ block, column: lane, lanes }) => {
+      const entry = block.entries[0];
+      const top = ((block.start - first) / 60) * hourHeight;
+      const h = Math.max(14, ((block.end - block.start) / 60) * hourHeight - 3);
+      order += 1;
+      const delay = (block.start / 420) % 3.4 - 3.4;
+      return `<span class="week-glance-block" style="--tint:${entryColor(entry, store)};top:${top}px;height:${h}px;left:calc(${(lane / lanes) * 100}%);width:calc(${100 / lanes}% - 2px);--i:${column + order % 6}">
+        <span class="draft-sheen" style="animation-delay:${delay.toFixed(3)}s"></span><span class="week-glance-name">${esc(entry.title || 'Senza titolo')}</span></span>`;
+    }).join('');
+    const pauses = layout.breaks.map((entry) => {
+      const top = ((entry.start - first) / 60) * hourHeight;
+      const h = Math.max(5, (duration(entry) / 60) * hourHeight - 1);
+      return `<span class="week-glance-break" style="background:${entryColor(entry, store)};top:${top}px;height:${h}px;--i:${column + Math.min(blocks.length, 6)}"></span>`;
+    }).join('');
+    return `<div class="week-glance-day"><small>${esc(Weekday.shortName(w))}</small><div class="week-glance-col" style="height:${height}px">${items}${pauses}</div></div>`;
+  }).join('');
+  return `<div class="week-glance" role="img" aria-label="Anteprima della settimana" data-key="glance-${esc(key)}">${columns}</div>`;
+}
+
+// MARK: - Class Timetable
+
+/**
+ * Importazione di un orario di Class Timetable (4.1, richiesta dell'utente all'app): l'anteprima
+ * della settimana, la settimana della rotazione (se ce n'è più di una), i colori e gli intervalli da
+ * aggiungere (Class Timetable non li ha), poi l'orario si sostituisce o si aggiunge dove è libero.
+ * `file` viene da `readClassTimetable`.
+ */
+export function classTimetableSheet(ctx, file, fileName) {
+  const id = nextID('ct-import');
+  const s = sheetState(ctx, id, () => ({ file, fileName, week: file.currentWeek, includesColors: file.colors.size > 0, settings: { breaks: [] } }));
+  // Il primo intervallo proposto: dieci minuti prima della fine della terza ora, come nella
+  // generazione (con la durata più comune delle lezioni della settimana scelta).
+  s.suggestedBreakStart = () => {
+    const lessons = classTimetableEntries(s.file, s.week, false);
+    const firstStart = lessons.length ? Math.min(...lessons.map((e) => e.start)) : 480;
+    const lengths = new Map();
+    for (const e of lessons) lengths.set(duration(e), (lengths.get(duration(e)) ?? 0) + 1);
+    let length = 60;
+    let best = -1;
+    for (const [value, count] of lengths) {
+      if (count > best || (count === best && value < length)) {
+        length = value;
+        best = count;
+      }
+    }
+    return firstStart + length * 3 - 10;
+  };
+  return { id, render: (c) => renderClassTimetable(c, id), onClose: () => forget(ctx, id), closesOnSessionChange: true };
+}
+
+/** Le lezioni della settimana scelta con gli intervalli, in ordine. */
+function classTimetableImportEntries(s) {
+  const lessons = classTimetableEntries(s.file, s.week, s.includesColors);
+  return { lessons, entries: [...lessons, ...timetableBreaks(s.settings.breaks, lessons)].sort((a, b) => (a.weekday - b.weekday) || (a.start - b.start)) };
+}
+
+function classTimetableSummary(lessons) {
+  const count = plural(lessons.length, '1 lezione', '# lezioni');
+  const weekdays = [...new Set(lessons.map((e) => e.weekday))].sort((a, b) => a - b);
+  if (!weekdays.length) return count;
+  if (weekdays.length === 1) return `${count}, ${Weekday.withArticle(weekdays[0])}`;
+  return `${count}, da ${Weekday.lower(weekdays[0])} a ${Weekday.lower(weekdays.at(-1))}`;
+}
+
+function renderClassTimetable(ctx, id) {
+  const s = sheetState(ctx, id, {});
+  const store = ctx.model.timetable;
+  const { file } = s;
+  const { lessons, entries } = classTimetableImportEntries(s);
+  const hasColors = file.colors.size > 0;
+  const header = `<div class="ct-header"><span class="ct-header-art shaped">${shape('cookie9Sided')}${icon('download')}</span>
+    <span class="ct-header-text"><strong>${esc(s.fileName)}</strong><small>${esc(classTimetableSummary(lessons))}</small></span></div>`;
+  const preview = lessons.length
+    ? weekGlance(ctx, entries, { key: `${s.week}-${s.includesColors}` })
+    : emptyState('Settimana vuota', 'calendar', 'In questa settimana della rotazione non ci sono lezioni.');
+  const options = [];
+  if (file.weeks > 1) {
+    const weeks = Array.from({ length: file.weeks }, (_, i) => [i, i === file.currentWeek ? `Settimana ${i + 1} (in corso)` : `Settimana ${i + 1}`]);
+    options.push(listItem({
+      title: 'Settimana', subtitle: `Class Timetable ha una rotazione di ${file.weeks} settimane`, cls: 'form-row multiline',
+      leading: `<span class="form-icon">${icon('repeat')}</span>`,
+      trailing: select(weeks, s.week, 'ct-week', { label: 'Settimana', params: { sheet: id } }),
+    }));
+  }
+  if (hasColors) {
+    options.push(toggleRow('Usa i colori di Class Timetable', s.includesColors, 'ct-colors', { iconName: 'palette', params: { sheet: id }, subtitle: 'Spento, ogni materia prende il colore di BCW' }));
+  }
+  const footer = file.weeks > 1
+    ? 'BCW ha un orario solo, uguale ogni settimana: scegli quale settimana importare.'
+    : 'Le informazioni aggiunte in Class Timetable diventano le note degli eventi.';
+  const freeNote = store.alignment === 'automatic' && entries.some((e) => !isAutoAligned(e))
+    ? `<p class="list-footer">Alcune lezioni non cominciano all'ora o alla mezz'ora: per tenere gli orari esatti l'orario passerà all'allineamento libero, che si cambia in Modifica orario.</p>`
+    : '';
+  const body = `<div class="sheet-pad stack gap-20 ct-import">
+    ${header}
+    ${preview}
+    ${options.length ? listGroup(options, { footer }) : ''}
+    ${lessons.length ? breaksGroup(id, s.settings.breaks) : ''}
+    ${freeNote}
+  </div>`;
+  const trailing = `<button class="btn filled xs" data-action="ct-import" data-sheet="${id}"${lessons.length ? '' : ' disabled'}>${icon('download')}<span>Importa</span></button>`;
+  return { title: 'Class Timetable', size: 'large', trailing, body };
+}
+
+function applyClassTimetable(ctx, id, replacing) {
+  const s = sheetState(ctx, id, {});
+  const store = ctx.model.timetable;
+  // Gli eventi si calcolano qui, dallo stato del momento (con gli intervalli appena aggiunti).
+  store.importEntries(classTimetableImportEntries(s).entries, replacing);
+  const count = store.timetable.entries.length;
+  ctx.closeSheet();
+  ctx.toast(plural(count, 'Orario importato: 1 evento', 'Orario importato: # eventi'), 'checkCircle');
 }
 
 // MARK: - Verifiche nascoste
@@ -1192,12 +1343,34 @@ export const timetableSheetActions = {
   },
   'tt-gen-break-remove': (ctx, el) => { sheetState(ctx, el.dataset.sheet, {}).settings.breaks.splice(Number(el.dataset.index), 1); },
   'tt-gen-break-add': (ctx, el) => {
-    const g = sheetState(ctx, el.dataset.sheet, {}).settings;
+    const s = sheetState(ctx, el.dataset.sheet, {});
+    const g = s.settings;
     const last = g.breaks.at(-1);
-    g.breaks.push({ id: newID(), start: Math.min(last ? last.start + 120 : g.firstHourStart + g.hourLength * 3 - 10, 23 * 60), duration: 10 });
+    const after = last ? last.start + 120 : (s.suggestedBreakStart?.() ?? g.firstHourStart + g.hourLength * 3 - 10);
+    g.breaks.push({ id: newID(), start: Math.min(Math.max(0, after), 23 * 60), duration: 10 });
   },
   'tt-gen-break-clear': (ctx, el) => { sheetState(ctx, el.dataset.sheet, {}).settings.breaks = []; },
   'tt-gen-run': (ctx, el) => runGenerator(ctx, el.dataset.sheet),
+
+  // Class Timetable
+  'ct-week': (ctx, el) => { sheetState(ctx, el.dataset.sheet, {}).week = Number(el.value); },
+  'ct-colors': (ctx, el) => { const s = sheetState(ctx, el.dataset.sheet, {}); s.includesColors = !s.includesColors; },
+  'ct-import': (ctx, el) => {
+    const id = el.dataset.sheet;
+    if (ctx.model.timetable.isEmpty) {
+      applyClassTimetable(ctx, id, true);
+      return;
+    }
+    ctx.confirm({
+      title: 'Hai già un orario',
+      message: "Sostituendolo, eventi, note, file e verifiche segnate a mano dell'orario attuale verranno eliminati.",
+      actions: [
+        { label: "Sostituisci l'orario attuale", destructive: true, run: () => applyClassTimetable(ctx, id, true) },
+        { label: 'Aggiungi solo dove è libero', run: () => applyClassTimetable(ctx, id, false) },
+        { label: 'Annulla', cancel: true },
+      ],
+    });
+  },
 
   // Verifiche nascoste e regole
   'tt-hidden-past': (ctx, el) => { const s = sheetState(ctx, el.dataset.sheet, {}); s.showsPast = !s.showsPast; },
@@ -1250,7 +1423,7 @@ export const timetableSheetActions = {
   },
   'tt-rule-word-remove': (ctx, el) => updateRules(ctx, (r) => { r.keywords.splice(Number(el.dataset.index), 1); }),
   'tt-rule-unmatched': (ctx, el) => updateRules(ctx, (r) => { r.unmatched = el.checked; }),
-  'tt-rules-clear': (ctx) => ctx.model.timetable.setTestRules(emptyRules()),
+  'tt-rules-clear': (ctx) => ctx.model.timetable.setTestRules(noRules()),
 };
 
 export { pill };
