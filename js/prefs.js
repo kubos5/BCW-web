@@ -2,15 +2,23 @@
 
 const KEY = 'bcw.preferences';
 const IMPORTED_DONE_KEY = 'bcw.classevivaDoneHomework';
+/** Aggiornamenti dei valori di serie già fatti in questo browser (vedi `markDefaultsUpdate`). */
+const DEFAULTS_KEY = 'bcw.preferences.defaultsUpdates';
 
 const defaults = {
-  averageMode: 'allGrades',
+  // Dalla 4.1.2 la media delle medie è il calcolo di serie (come BCW per Android 4.1.2): chi aveva
+  // ancora quello vecchio di serie passa al nuovo una volta sola (`averageModeDefaults412`).
+  averageMode: 'subjectAverages',
   weightedAverage: false,
   targetAverage: 7,
   useLock: false,
   homeworkReminders: false,
   reminderHour: 18,
   dashboardMode: 'list',
+  // Dalla 4.1.2 (come BCW per Android): la vista della Dashboard nel layout desktop (da 840 px, con
+  // la barra in alto) si sceglie a parte; `dashboardMode` resta quella del layout mobile, così le
+  // versioni precedenti continuano a leggerla.
+  dashboardModeDesktop: 'list',
   appearance: 'system',
   accentColor: '#a23e2f',
   colorStyle: 'tonalSpot',
@@ -31,6 +39,10 @@ const defaults = {
   // 4.1: l'immagine profilo in Tu con BCW+ (Emblema, Contorno, Semplice), sincronizzata come
   // nell'app. Sul web si vede solo con BCW+ simulata dal menu di debug.
   plusAvatarStyle: 'emblem',
+  // 4.1.2 (come BCW per Android): assenze consentite scelte a mano in Tu › Calendario, per account
+  // (id dell'account o `demo` → giorni). Senza una scelta vale un quarto dei giorni di lezione. Si
+  // sincronizza (gli account abbinati hanno lo stesso id ovunque).
+  absenceLimits: {},
   newsNotifications: [],
   // 4.1: notifiche senza dettagli (voti, testi, docenti), anche nei promemoria. Solo in questo
   // browser, come le notifiche.
@@ -56,11 +68,26 @@ export const NewsKind = {
   agenda: { id: 'agenda', title: 'Nuovi compiti e verifiche', icon: 'checklist' },
 };
 
+/** `true` la prima volta in questo browser; poi l'aggiornamento resta segnato in `DEFAULTS_KEY`. */
+function markDefaultsUpdate(name) {
+  let done;
+  try { done = JSON.parse(localStorage.getItem(DEFAULTS_KEY) || '[]'); } catch { done = []; }
+  if (!Array.isArray(done)) done = [];
+  if (done.includes(name)) return false;
+  try { localStorage.setItem(DEFAULTS_KEY, JSON.stringify([...done, name])); } catch { /* archiviazione piena */ }
+  return true;
+}
+
 export class Preferences {
   constructor(onChange) {
     this.onChange = onChange;
     let stored = {};
-    try { stored = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* valori predefiniti */ }
+    let saved = false;
+    try {
+      const text = localStorage.getItem(KEY);
+      saved = text != null;
+      stored = JSON.parse(text || '{}');
+    } catch { /* valori predefiniti */ }
     // 3.3, come nell'app: le verifiche nella Lista dell'orario sono accese di serie (prima spente,
     // e salvate così con tutti gli altri valori) e la barra di avanzamento della giornata non c'è
     // più. Un browser che arriva dalla 3.2.1 (senza `timetableShowsNowCard`) passa al nuovo valore.
@@ -68,9 +95,27 @@ export class Preferences {
       if (stored.timetableShowsTests === false) delete stored.timetableShowsTests;
     }
     if (stored && typeof stored === 'object') delete stored.showsDayProgress;
+    else stored = {};
     this.values = { ...defaults, ...stored };
+    let changed = false;
+    // Aggiornando alla 4.1.2 la vista del layout desktop parte da quella scelta finora, così uno
+    // schermo largo resta com'era. Senza impostazioni salvate vale il valore di serie.
+    if (saved && !('dashboardModeDesktop' in stored) && DashboardMode[stored.dashboardMode]) {
+      this.values.dashboardModeDesktop = stored.dashboardMode;
+      changed = true;
+    }
+    // Valori di serie cambiati (come `testRuleDefaults41` dell'orario): una volta sola per browser,
+    // chi aveva ancora il valore di serie vecchio riceve quello nuovo; le scelte fatte dopo restano.
+    // La sincronizzazione lo vede come una modifica fatta qui.
+    if (markDefaultsUpdate('averageModeDefaults412') && saved && stored.averageMode === 'allGrades') {
+      this.values.averageMode = 'subjectAverages';
+      changed = true;
+    }
     this.completed = new Set(this.values.completedHomework);
     this.collapsed = new Set(this.values.collapsedSections);
+    if (changed) {
+      try { localStorage.setItem(KEY, JSON.stringify(this.values)); } catch { /* archiviazione piena */ }
+    }
   }
 
   get(key) { return this.values[key]; }
@@ -103,7 +148,30 @@ export class Preferences {
   get averageMode() { return this.values.averageMode; }
   get weightedAverage() { return this.values.weightedAverage; }
   get targetAverage() { return this.values.targetAverage; }
-  get dashboardMode() { return this.values.dashboardMode; }
+  /** Vista della Dashboard nel layout mobile (`dashboardMode`, quella di sempre). */
+  get dashboardMode() { return this.dashboardModeFor(false); }
+
+  /** La chiave della vista della Dashboard nel layout desktop (da 840 px) o in quello mobile. */
+  dashboardModeKey(desktop) { return desktop ? 'dashboardModeDesktop' : 'dashboardMode'; }
+
+  /** Vista della Dashboard nel layout desktop o mobile (4.1.2): si scelgono a parte. */
+  dashboardModeFor(desktop) {
+    const value = this.values[this.dashboardModeKey(desktop)];
+    return DashboardMode[value] ? value : 'list';
+  }
+
+  /** Le assenze consentite scelte per un account (`null`: quelle di serie, un quarto dei giorni di lezione). */
+  absenceLimit(owner) {
+    const value = this.values.absenceLimits?.[owner];
+    return Number.isInteger(value) && value >= 0 ? value : null;
+  }
+
+  setAbsenceLimit(owner, limit) {
+    const current = this.values.absenceLimits && typeof this.values.absenceLimits === 'object' ? this.values.absenceLimits : {};
+    const next = { ...current };
+    if (limit == null) delete next[owner]; else next[owner] = limit;
+    this.set('absenceLimits', next);
+  }
   get hideCompletedHomework() { return this.values.hideCompletedHomework; }
   get showUpcomingDays() { return this.values.showUpcomingDays; }
 

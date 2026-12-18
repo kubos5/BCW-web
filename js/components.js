@@ -314,9 +314,12 @@ export function connectedGroup(options, selected, action, { height = 56, params 
   }).join('')}</div>`;
 }
 
-/** Schede principali di Material 3: etichette di uguale larghezza con l'indicatore sotto quella scelta. */
-export function primaryTabs(tabs, selected, action) {
-  return `<div class="primary-tabs" role="tablist">${tabs.map(([value, label]) => {
+/**
+ * Schede principali di Material 3: etichette di uguale larghezza con l'indicatore sotto quella scelta.
+ * `scrollable`: schede larghe quanto il nome, che scorrono di lato (i fogli di un file).
+ */
+export function primaryTabs(tabs, selected, action, { scrollable = false } = {}) {
+  return `<div class="primary-tabs${scrollable ? ' scrollable' : ''}" role="tablist">${tabs.map(([value, label]) => {
     const isSelected = String(value) === String(selected);
     return `<button role="tab" class="${isSelected ? 'selected' : ''}" aria-selected="${isSelected}" data-action="${action}" data-value="${esc(value)}"><span>${esc(label)}<i></i></span></button>`;
   }).join('')}</div>`;

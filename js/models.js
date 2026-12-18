@@ -395,6 +395,44 @@ export function parseAbsence(c) {
 
 export const parseAbsencesResponse = (c) => ({ events: arr(c, 'events', parseAbsence) });
 
+/**
+ * Le assenze dell'anno in Tu › Calendario (4.1.2, come `Attendance` di BCW per Android): quante
+ * finora, la parte dei giorni di lezione passati in classe o assenti e quante se ne possono ancora
+ * fare; `null` senza il calendario della scuola.
+ *
+ * Si contano i giorni di assenza intera (ritardi e uscite no: Classeviva non dice quante ore
+ * valgono). Il limite di serie è un quarto dei giorni di lezione dell'anno: per la validità dell'anno
+ * serve la frequenza di almeno tre quarti dell'orario annuale (DPR 122/2009, art. 14). La scuola può
+ * prevederne un numero diverso, che si sceglie per ogni account (`absenceLimits`).
+ */
+export function attendanceSummary(days, absences, today, customLimit = null) {
+  const school = days.filter((d) => d.isSchoolDay);
+  if (!school.length) return null;
+  const absent = new Set(absences.filter((a) => a.kind === 'absence' && a.date <= today).map((a) => dayKey(a.date))).size;
+  const elapsed = school.filter((d) => d.date <= today).length;
+  const custom = Number.isInteger(customLimit) && customLimit >= 0 ? customLimit : null;
+  const limit = custom ?? defaultAbsenceLimit(school.length);
+  const absentShare = elapsed > 0 ? Math.min(1, Math.max(0, absent / elapsed)) : null;
+  return {
+    /** Giorni di assenza fino a oggi compreso. */
+    absences: absent,
+    /** Giorni di lezione fino a oggi compreso. */
+    elapsed,
+    /** Giorni di lezione di tutto l'anno. */
+    schoolDays: school.length,
+    limit,
+    isCustomLimit: custom != null,
+    /** La parte dei giorni di lezione passati da assente (0…1), `null` prima del primo giorno di lezione. */
+    absentShare,
+    presentShare: absentShare == null ? null : 1 - absentShare,
+    /** Assenze che si possono ancora fare (negativo: limite superato di tanto). */
+    remaining: limit - absent,
+  };
+}
+
+/** Il limite di serie delle assenze: un quarto dei giorni di lezione dell'anno. */
+export const defaultAbsenceLimit = (schoolDays) => Math.floor(schoolDays / 4);
+
 // MARK: - Giustificazioni online ("libretto web")
 //
 // Un genitore può giustificare assenze, ritardi e uscite anche online, se la scuola l'ha attivato

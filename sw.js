@@ -1,7 +1,7 @@
 // Service worker: rende BCW installabile e la apre anche offline.
 // I dati del registro sono salvati a parte (IndexedDB) dall'app stessa.
 
-const VERSION = 'bcw-v21';
+const VERSION = 'bcw-v22';
 const SHELL = [
   './',
   'index.html',
@@ -35,6 +35,8 @@ const SHELL = [
   'js/models.js',
   'js/news.js',
   'js/notification-previews.js',
+  'js/office.js',
+  'js/office-legacy.js',
   'js/onboarding.js',
   'js/plus.js',
   'js/updates.js',

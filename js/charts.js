@@ -115,7 +115,8 @@ function render(spec, width) {
  * vicino (come nell'app: la media di quel giorno in grande sopra il grafico, una linea tratteggiata
  * e il punto grande lì); lasciando torna l'ultimo. Cambia solo il segno e l'intestazione, senza
  * ridisegnare il grafico. `spec.select`: `{ value, detail }` (selettori nella card, dal contenitore
- * `.card`), `format(valore)`, `date(data)` e `lastLabel`.
+ * `.card`), `format(valore)`, `date(data)` (un testo, o più dal più lungo al più corto: si usa il
+ * primo che sta su una riga) e `lastLabel`.
  */
 function makeSelectable(el) {
   if (el.chartSelectable) return;
@@ -140,7 +141,7 @@ function makeSelectable(el) {
     const value = card?.querySelector(spec.select.value);
     const detail = card?.querySelector(spec.select.detail);
     if (value) value.textContent = spec.select.format(point.value);
-    if (detail) detail.textContent = index == null ? spec.select.lastLabel : spec.select.date(point.date);
+    if (detail) fitText(detail, index == null ? spec.select.lastLabel : spec.select.date(point.date));
     if (index != null) navigator.vibrate?.(5);
   };
   const nearest = (event) => {
@@ -170,6 +171,19 @@ function makeSelectable(el) {
   el.addEventListener('pointercancel', end);
   el.addEventListener('pointerleave', end);
   el.chartReset = () => { index = -1; apply(null); };
+}
+
+/**
+ * Una riga sola che non va mai a capo (4.1.2, come `FittingText` di BCW per Android): il primo dei
+ * testi che entra nell'elemento, dal più lungo al più corto; se non ne entra nessuno resta l'ultimo,
+ * con i puntini del CSS. Così trascinando il grafico il giorno non scende su una seconda riga.
+ */
+function fitText(el, candidates) {
+  const list = Array.isArray(candidates) ? candidates : [candidates];
+  for (const text of list) {
+    el.textContent = text;
+    if (el.scrollWidth <= el.clientWidth + 0.5) return;
+  }
 }
 
 /** Disegna (o ridisegna, se cambiati) i grafici presenti nella pagina. */

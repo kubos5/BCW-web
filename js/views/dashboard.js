@@ -71,7 +71,8 @@ export const dashboard = {
     consumeLink(ctx);
     const s = dashState(ctx);
     const day = s.selected;
-    const mode = ctx.prefs.dashboardMode;
+    // Layout mobile e desktop (da 840 px) hanno ognuno la sua vista (4.1.2, come BCW per Android).
+    const mode = ctx.prefs.dashboardModeFor(ctx.wide);
     const model = ctx.model;
     const banner = model.lastError ? statusBanner(model.lastError, model.isOffline ? 'wifiOff' : 'alertTriangle') : '';
     const month = mode === 'calendar';
@@ -129,10 +130,10 @@ export const dashboard = {
     },
     'dashboard-menu': (ctx, el) => {
       const prefs = ctx.prefs;
-      const mode = prefs.dashboardMode;
+      const mode = prefs.dashboardModeFor(ctx.wide);
       const items = [{ section: 'Vista' }];
       for (const [key, value] of Object.entries(DashboardMode)) {
-        items.push({ label: value.title, icon: value.icon, checked: mode === key, run: () => prefs.set('dashboardMode', key) });
+        items.push({ label: value.title, icon: value.icon, checked: mode === key, run: () => prefs.set(prefs.dashboardModeKey(ctx.wide), key) });
       }
       items.push({ divider: true });
       items.push({ label: 'Vai a oggi', icon: 'sun', run: () => { select(ctx, new Date()); ctx.update(); } });

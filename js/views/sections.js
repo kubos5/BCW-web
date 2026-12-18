@@ -10,7 +10,7 @@ import { icon } from '../icons.js';
 import { data } from '../dom.js';
 import { calendarBar } from '../calendar-bar.js';
 import { subjectDetail } from './grades.js';
-import { NoteCategory, AgendaKind, AbsenceKind, justificationAllows } from '../models.js';
+import { NoteCategory, AgendaKind, AbsenceKind, justificationAllows, attendanceSummary, defaultAbsenceLimit } from '../models.js';
 import { ArchiveModel } from '../store.js';
 import { justificationActions, justificationSheet } from './justification.js';
 import {
@@ -654,8 +654,17 @@ export const calendar = {
     const total = school.length;
     const range = (h) => (h.start.getTime() === h.end.getTime() ? fmt.longDay(h.start) : `${fmt.shortDay(h.start)} – ${fmt.shortDay(h.end)}`);
 
-    const progress = total ? card(`${eyebrow('Anno scolastico')}<div class="row baseline gap-8"><span class="numeral huge">${done}</span><span class="secondary">di ${total} giorni di lezione</span></div>
+    const year = total ? card(`${eyebrow('Anno scolastico')}<div class="row baseline gap-8"><span class="numeral huge">${done}</span><span class="secondary">di ${total} giorni di lezione</span></div>
       ${wavyProgress(done, Math.max(total, 1), { label: 'Giorni di lezione' })}<p class="caption secondary">${plural(total - done, 'Manca 1 giorno di scuola', 'Mancano # giorni di scuola')}</p>`, { cls: 'stack gap-12' }) : '';
+    // Le assenze (4.1.2, come BCW per Android), collegate subito sotto l'anno scolastico come
+    // "Obiettivo" ed "E se prendessi…". Si mostrano quando le assenze sono arrivate.
+    ctx.task('calendar-absences', async () => {
+      if (!model.absences.length) await model.loadAbsences();
+      ctx.state('calendar', { absencesLoaded: false }).absencesLoaded = true;
+    });
+    const loaded = model.absences.length > 0 || model.lastUpdated != null || ctx.state('calendar', { absencesLoaded: false }).absencesLoaded;
+    const attendance = loaded ? attendanceSummary(days, model.absences, today, ctx.prefs.absenceLimit(model.cacheOwner)) : null;
+    const progress = year && attendance ? `<div class="connected-cards">${year}${attendanceCard(attendance)}</div>` : year;
     const next = holidays.find((h) => h.end >= today);
     const nextCard = next ? card(`${eyebrow('Prossima vacanza', 'var(--accent)')}<div class="next-holiday stack gap-8"><h3 class="title3">${esc(range(next))}</h3>
       <p class="secondary">${daysBetween(today, next.start) <= 0 ? 'Sei in vacanza!' : plural(daysBetween(today, next.start), 'Domani', 'Tra # giorni')}</p></div>`, { cls: 'stack gap-8' }) : '';
@@ -671,5 +680,87 @@ export const calendar = {
     const top = ctx.wide && progress && nextCard ? `<div class="year-summary">${progress}${nextCard}</div>` : progress + nextCard;
     return { title: 'Calendario', body: `<div class="stack gap-18">${top}${sectionHeader('Vacanze e chiusure')}${listCard}</div>` };
   },
+
+  actions: {
+    'absence-limit': (ctx) => {
+      const model = ctx.model;
+      const summary = attendanceSummary(model.calendarDays, model.absences, startOfDay(new Date()), ctx.prefs.absenceLimit(model.cacheOwner));
+      // Ogni apertura riparte dal limite in uso.
+      ctx.app.viewState.delete('absence-limit');
+      if (summary) ctx.openSheet(absenceLimitSheet(model.cacheOwner, summary));
+    },
+    'absence-limit-input': (ctx, el) => {
+      const s = ctx.app.viewState.get('absence-limit');
+      if (s) s.value = el.value.replace(/\D/g, '').slice(0, 3);
+    },
+    'absence-limit-save': (ctx, el) => {
+      const s = ctx.app.viewState.get('absence-limit');
+      if (!s) return;
+      const reset = el.dataset.reset === '1';
+      const value = Number.parseInt(s.value, 10);
+      if (!reset && !(Number.isInteger(value) && value >= 0 && value <= 366)) {
+        s.error = 'Scrivi un numero di giorni da 0 a 366.';
+        ctx.update();
+        return;
+      }
+      ctx.prefs.setAbsenceLimit(s.owner, reset || value === s.defaultLimit ? null : value);
+      ctx.app.viewState.delete('absence-limit');
+      ctx.closeSheet();
+    },
+  },
 };
+
+/**
+ * Le assenze dell'anno (4.1.2, come BCW per Android): i giorni di assenza finora, la parte dei giorni
+ * di lezione in classe e da assente in una barra divisa, e quante assenze restano prima del limite
+ * della scuola (di serie un quarto dei giorni di lezione; si cambia con la matita).
+ */
+function attendanceCard(a) {
+  const percent = (value) => new Intl.NumberFormat('it-IT', { style: 'percent', maximumFractionDigits: 1 }).format(value);
+  let split = '';
+  if (a.presentShare != null && a.absentShare != null) {
+    // Presenze e assenze in una barra divisa, con lo stacco tra le due parti come le barre di M3.
+    const part = (share, cls) => (share > 0 ? `<i class="${cls}" style="flex-grow:${share.toFixed(4)}"></i>` : '');
+    split = `<div class="attendance-bar" role="img" aria-label="Presenze ${percent(a.presentShare)}, assenze ${percent(a.absentShare)}">${part(a.presentShare, 'present')}${part(a.absentShare, 'absent')}</div>
+      <div class="attendance-legend" aria-hidden="true"><span><i class="present"></i>Presenze ${percent(a.presentShare)}</span><span><i class="absent"></i>Assenze ${percent(a.absentShare)}</span></div>`;
+  }
+  const remaining = a.remaining;
+  let status;
+  if (remaining > 0) status = plural(remaining, 'Puoi fare ancora 1 assenza', 'Puoi fare ancora # assenze');
+  else if (remaining === 0) status = 'Hai raggiunto il limite di assenze';
+  else status = plural(-remaining, 'Hai superato il limite di 1 assenza', 'Hai superato il limite di # assenze');
+  const limit = a.isCustomLimit
+    ? plural(a.limit, 'Limite della scuola: 1 giorno', 'Limite della scuola: # giorni')
+    : plural(a.limit, 'Limite: 1 giorno, un quarto dei giorni di lezione', 'Limite: # giorni, un quarto dei giorni di lezione');
+  return card(`${eyebrow('Assenze')}<div class="row baseline gap-8"><span class="numeral huge">${a.absences}</span><span class="secondary">${a.absences === 1 ? 'giorno di assenza finora' : 'giorni di assenza finora'}</span></div>
+    ${split}<hr class="divider">
+    <div class="attendance-limit"><span class="grow"><strong class="${remaining > 0 ? '' : 'over'}">${esc(status)}</strong><small>${esc(limit)}</small></span>
+      <button class="icon-btn" data-action="absence-limit" aria-label="Cambia le assenze consentite" title="Cambia le assenze consentite">${icon('edit')}</button></div>`,
+  { cls: 'stack gap-12 attendance-card' });
+}
+
+/** Le assenze che la scuola consente in un anno, se non sono un quarto dei giorni di lezione. */
+function absenceLimitSheet(owner, summary) {
+  const defaultLimit = defaultAbsenceLimit(summary.schoolDays);
+  return {
+    id: 'absence-limit',
+    render: (ctx) => {
+      const s = ctx.state('absence-limit', () => ({ owner, defaultLimit, value: String(summary.limit), error: null }));
+      s.owner = owner;
+      s.defaultLimit = defaultLimit;
+      return {
+        title: 'Assenze consentite',
+        size: 'medium',
+        trailing: '<button class="btn filled xs" data-action="absence-limit-save">Salva</button>',
+        body: `<div class="stack gap-14 sheet-pad">
+          <p class="body-text">I giorni di assenza che la tua scuola consente in un anno. Di serie sono un quarto dei giorni di lezione (${defaultLimit}): per la validità dell'anno serve la frequenza di almeno tre quarti dell'orario.</p>
+          <label class="stack gap-6"><span class="field-label">Giorni</span>
+            <input class="text-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="${esc(s.value)}" data-input="absence-limit-input" aria-label="Giorni di assenza consentiti" aria-invalid="${s.error ? 'true' : 'false'}"></label>
+          ${s.error ? `<p class="caption" style="color:var(--error)">${esc(s.error)}</p>` : ''}
+          ${summary.isCustomLimit ? `<button class="btn text m" data-action="absence-limit-save" data-reset="1">Usa il valore di serie (${defaultLimit})</button>` : ''}
+        </div>`,
+      };
+    },
+  };
+}
 

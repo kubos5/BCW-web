@@ -180,7 +180,8 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   sono (al massimo 3 s). La demo non è un account: si apre anche con un account collegato e uscendo si torna a quello.
 - `dom.js`: i nodi con `data-key` scomparsi vanno tolti prima di quelli nuovi; spostare un nodo gli toglie il fuoco.
   Niente stato negli attributi aggiunti a mano (il morph li toglie), tranne `data-signature` dei grafici.
-- Aree scorrevoli: niente scorrimento orizzontale; nelle pagine a più aree (colonne, bacheca, barra laterale,
+- Aree scorrevoli: niente scorrimento orizzontale (eccezioni: immagini ingrandite, tabelle e fogli dell'anteprima dei
+  documenti, schede dei fogli); nelle pagine a più aree (colonne, bacheca, barra laterale,
   settimana dell'orario) le barre di scorrimento sono nascoste.
 - Colori solo dalle variabili CSS, mai nero/bianco puri come sfondo (i colori scelti dall'utente nell'orario passano
   da `light-dark()`).
@@ -190,7 +191,8 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   e caratteri sono attributi su `<html>` (`data-corners`, `data-motion`, `data-rounded`): usare `--r-*` per gli angoli,
   `--spring*` per il movimento e `"ROND" var(--rond)` per i titoli.
 - Anteprima dei file in `js/viewer.js` (`openFile(file)`): immagini con zoom relativo alla dimensione adattata
-  (`zoom`, `fit`), schermo intero (`full`), apertura in una nuova scheda e Scarica.
+  (`zoom`, `fit`), schermo intero (`full`), apertura in una nuova scheda e Scarica; documenti d'ufficio (4.1.2, vedi
+  sotto).
 - Voti (3.3): "E se prendessi…" (`gradeSimulator` in `views/grades.js`, come `GradeSimulator` nell'app): voti ipotetici
   (`newHypothetical`, `GradeBook.adding`: datati oggi, nel periodo scelto o nell'ultimo) sulla media della materia e su
   quella generale o del periodo. Nei Voti comprimibile, dopo l'andamento, con la materia di ogni voto tra tutte quelle
@@ -363,6 +365,45 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     parte ferma in alto (`.ob-header`: barra e forma) si colora quando il passaggio le scorre sotto (`ob.scrolled`,
     dall'ascoltatore di scorrimento di `app.js`) e titolo e spiegazione sono centrati; alla fine niente nome per un
     account genitore. I `data-flip` scivolano dai centri (una forma che cambia misura al suo posto non si sposta).
+- 4.1.2 (in pari con BCW per Android 4.1.2, branch `claude/jolly-newton-6wvsxb` di BCW-android; fuori le cose solo di
+  Android: build del Play Store e impostazioni bloccate della 4.1.1, widget, `liveActivityProgress` della notifica della
+  lezione in corso, crash del tema). Versione in `js/updates.js`, cache `bcw-v22` in `sw.js` (con `office.js` e
+  `office-legacy.js` nella `SHELL`). "Layout desktop" sul web = da 840 px (`ctx.wide`, barra in alto).
+  - Media delle medie di serie (`averageMode` = `subjectAverages`, anche `GradeBook` e l'andamento: `runningAverage`
+    senza materia fa la media delle medie delle materie a ogni data). Chi aveva ancora `allGrades` salvato passa al
+    nuovo una volta sola (`markDefaultsUpdate('averageModeDefaults412')` in `prefs.js`, elenco in
+    `bcw.preferences.defaultsUpdates`; una scelta fatta dopo resta). Il cambio si sincronizza come una modifica locale.
+  - Andamento dei Voti: la data del punto scelto su una riga sola, la più lunga che ci sta (`fitText` in `charts.js`,
+    `trendDays` in `views/grades.js`: "giovedì 22 ottobre", "gio 22 ottobre", "gio 22/10", "22/10").
+  - Orbita dell'account BCW nell'introduzione: l'anello con la funzione scelta sta sopra l'altro (`.ob-ring.front`,
+    `.ob-chip-pos.selected`). Il chevron di "Obiettivo" a destra e la demo come genitore c'erano già.
+  - Vista della Dashboard per layout: `dashboardMode` (mobile, la chiave di sempre) e `dashboardModeDesktop`
+    (`prefs.dashboardModeFor(ctx.wide)`, `dashboardModeKey(desktop)`; Impostazioni › Dashboard con "In uso ora";
+    menu della Dashboard e introduzione cambiano quella del layout in vista). Aggiornando, il browser copia la vista
+    salvata nella nuova chiave; dal server `upgradedSettings` (in `cloud.js`) la ricava da `dashboardMode` per i
+    documenti senza (dispositivi non aggiornati). Sincronizzate tutte e due.
+  - Calendario (Tu › Calendario): sotto "Anno scolastico", collegata, la card delle assenze (`attendanceCard` in
+    `views/sections.js`, `attendanceSummary` in `models.js`: giorni di assenza, presenze e assenze in percentuale sui
+    giorni di lezione passati, quante se ne possono ancora fare). Limite di serie un quarto dei giorni di lezione
+    (`defaultAbsenceLimit`), oppure quello della scuola dal foglio "Assenze consentite" (matita, 0–366 giorni, "Usa il
+    valore di serie"): `absenceLimits` (account → giorni, chiave `model.cacheOwner`, quindi `demo` nella demo),
+    sincronizzata come impostazione (validata: interi 0–366). Il confronto delle impostazioni in `CloudSync` usa
+    `stableJSON` (oggetti con le chiavi in ordine diverso sono uguali).
+  - Anteprima dei documenti d'ufficio (`OfficeDocument`/`LegacyOffice`/`OfficeViewer` di Android): `js/office.js`
+    (`officeKind`, `readOffice`: Office Open XML, OpenDocument, RTF, CSV, immagine o PDF d'anteprima di iWork; formato
+    riconosciuto dai primi byte; ZIP con `DecompressionStream`, XML con `DOMParser` senza DTD, limiti `MAX_PART`
+    16 MB, 1000 righe, 52 colonne, 60 immagini; un foglio di Excel si taglia prima della riga 1001 per non passare
+    tutto dal lettore XML, `worksheet`) e `js/office-legacy.js` (doc, xls, ppt: Compound File Binary, Word con
+    stili, elenchi, campi HYPERLINK e tabelle, BIFF8 con testi condivisi e formule calcolate, PowerPoint con la
+    persist directory; importato solo per quei file). Documento: `{ kind: 'text' | 'slides' | 'sheets' | 'picture' |
+    'pdf' }` con blocchi `p`/`table`/`image` (commento in cima a `office.js`). Visore: `viewerState` mette
+    `office: { status, doc, urls }`, `openFile` chiama `loadOffice` dopo l'apertura; immagini come URL dei blob
+    (solo quelle che `createImageBitmap` legge, niente EMF/WMF), liberati da `releaseViewer` (chiusura, Esc, file
+    sostituito). Pagina, diapositive e griglia hanno una chiave con l'id dell'anteprima e `data-morph-skip`: si
+    disegnano una volta (finché il nodo c'è, il disegno mette un segnaposto vuoto). Fogli: schede scorrevoli
+    (`primaryTabs(…, { scrollable: true })`, `viewer-sheet`), lettere e numeri fermi (`position: sticky`). Provati con i
+    file di prova di BCW-android (`app/src/test/resources/office`, stessi risultati dei test di Android) e con quelli
+    scritti nei suoi test; non provati file veri dei docenti.
 - Per provare usare "Prova la demo" (`js/demo.js`, dati deterministici generati nel browser); nell'Orario "Genera"
   crea la bozza dalle lezioni della demo. Per rivedere la prima apertura: cancellare `bcw.onboardingCompleted` (e gli
   account) dal `localStorage`; nelle prove automatiche impostarlo prima di aprire la pagina, con `bcw.lastRunVersion`

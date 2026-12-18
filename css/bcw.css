@@ -1598,6 +1598,59 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
   .viewer-download span { display: none; }
   .viewer-download { width: 40px; min-width: 40px; padding: 0; }
 }
+/* Documenti d'ufficio (4.1.2, js/office.js): in un pannello come i PDF, nei colori del tema. Tabelle
+   e fogli si scorrono anche di lato (come le immagini ingrandite): sono più larghi della finestra. */
+.viewer-body.office { place-items: stretch; }
+.office-panel { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-l); background: var(--surface-container-lowest); }
+.office-panel > .empty-state { margin: auto; }
+.office-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.office-page { max-width: 760px; margin: 0 auto; padding: 12px 20px 32px; display: flex; flex-direction: column; gap: 10px; color: var(--on-surface); user-select: text; -webkit-user-select: text; }
+.office-page.slides { padding: 12px 16px 32px; gap: 12px; }
+.office-note { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-m); background: var(--surface-container-high); color: var(--on-surface-variant); font-size: 13px; line-height: 18px; }
+.office-note .icon { width: 18px; height: 18px; flex: none; }
+.office-note-row { padding: 8px 16px; }
+.office-p { display: flex; padding-left: var(--indent, 0); font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.office-p.compact { font-size: 15px; }
+.office-p.h1, .office-p.h2, .office-p.h3 { font-weight: 600; font-variation-settings: "ROND" var(--rond); margin-top: 6px; line-height: 1.25; }
+.office-p.h1 { font-size: 26px; }
+.office-p.h2 { font-size: 22px; }
+.office-p.h3 { font-size: 19px; }
+.office-p.h4 { font-size: 17px; font-weight: 650; margin-top: 6px; }
+.office-text { flex: 1; min-width: 0; white-space: pre-wrap; tab-size: 4; }
+.office-bullet { flex: none; min-width: 24px; padding-right: 6px; color: var(--on-surface-variant); }
+.office-text sup, .office-text sub { font-size: .75em; line-height: 0; }
+.office-text a { color: var(--primary); text-decoration: underline; }
+.office-gap { height: 4px; }
+.office-gap.compact { height: 2px; }
+.office-image { display: block; max-width: 100%; max-height: 520px; margin: 0 auto; border-radius: var(--r-s); object-fit: contain; }
+.office-table { overflow-x: auto; scrollbar-width: thin; }
+.office-table table { width: max(100%, calc(var(--cols) * 120px)); table-layout: fixed; border-collapse: separate; border-spacing: 0; border: 1px solid var(--outline-variant); border-radius: var(--r-m); overflow: hidden; }
+.office-table td { vertical-align: top; padding: 8px 10px; background: var(--surface-container-low); }
+.office-table tr.head td { background: var(--surface-container-high); }
+.office-table td + td { border-left: 1px solid var(--outline-variant); }
+.office-table tr + tr td { border-top: 1px solid var(--outline-variant); }
+.office-table td > * + * { margin-top: 4px; }
+.office-slide { min-height: 160px; display: flex; flex-direction: column; gap: 8px; --pad: 18px; }
+.office-slide .eyebrow { color: var(--primary); }
+.office-none { font-size: 14px; color: var(--on-surface-variant); }
+.office-picture { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 16px; }
+.office-picture img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+/* Fogli: lettere delle colonne ferme in alto, numeri delle righe fermi a sinistra. */
+.office-grid { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; color: var(--on-surface); user-select: text; -webkit-user-select: text; }
+.office-grid th, .office-grid td { height: 30px; padding: 5px 6px; border-right: 1px solid var(--outline-variant); border-bottom: 1px solid var(--outline-variant); vertical-align: middle; }
+.office-grid td { background: var(--surface-container-lowest); text-align: left; }
+.office-grid td.num { text-align: right; }
+.office-grid td > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.office-grid th { background: var(--surface-container-high); color: var(--on-surface-variant); font-size: 12px; font-weight: 600; text-align: center; }
+.office-grid thead th { position: sticky; top: 0; z-index: 2; }
+.office-grid tbody th { position: sticky; left: 0; z-index: 1; }
+.office-grid thead th.corner { left: 0; z-index: 3; }
+.office-grid tr > :first-child { border-left: 0; }
+.office-truncated { padding: 16px; font-size: 13px; color: var(--on-surface-variant); }
+.primary-tabs.scrollable { flex: none; margin: 0; overflow-x: auto; scrollbar-width: none; padding: 0 12px; }
+.primary-tabs.scrollable::-webkit-scrollbar { display: none; }
+.primary-tabs.scrollable > button { flex: none; max-width: 240px; padding: 0 14px; }
+.primary-tabs.scrollable > button > span { display: block; line-height: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .lock-screen {
   position: fixed;
@@ -2078,9 +2131,11 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .trend-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .trend-label, .card-title { font-size: 14px; font-weight: 600; color: var(--on-surface-variant); }
 .card-title { font-size: 18px; color: var(--on-surface); font-weight: 550; }
+.trend-head > div:first-child { flex: 1 1 auto; min-width: 0; }
 .trend-value { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
-.trend-value strong { font-size: 34px; line-height: 40px; font-weight: 650; }
-.trend-value span { font-size: 13px; color: var(--on-surface-variant); }
+.trend-value strong { flex: none; font-size: 34px; line-height: 40px; font-weight: 650; }
+/* Il giorno scelto sta sempre su una riga (`fitText` in `charts.js` ne sceglie una forma più corta). */
+.trend-value span { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trend-card .chart { margin-top: 0; }
 .chart-band { fill: var(--poor-container); opacity: .22; }
 .chart-dot { stroke: var(--surface-container-low); stroke-width: 3; }
@@ -2276,6 +2331,19 @@ textarea.reply { width: 100%; }
 .holiday-row { gap: 12px; font-size: 15px; min-height: 52px; }
 .holiday-row.past { color: var(--on-surface-variant); }
 .year-summary { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
+/* Assenze del Calendario (4.1.2): presenze e assenze in una barra divisa, con lo stacco delle barre di M3. */
+.attendance-bar { display: flex; gap: 4px; height: 10px; }
+.attendance-bar i { flex: 1 1 0; min-width: 4px; border-radius: 999px; }
+.attendance-bar .present, .attendance-legend .present { background: var(--good); }
+.attendance-bar .absent, .attendance-legend .absent { background: var(--poor); }
+.attendance-legend { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 550; }
+.attendance-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.attendance-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.attendance-limit { display: flex; align-items: center; gap: 8px; margin-right: -8px; }
+.attendance-limit .grow { display: flex; flex-direction: column; gap: 2px; }
+.attendance-limit strong { font-size: 15px; font-weight: 600; }
+.attendance-limit strong.over { color: var(--poor); }
+.attendance-limit small { font-size: 13px; color: var(--on-surface-variant); }
 .year-summary .next-holiday { flex: 1; align-items: center; justify-content: center; text-align: center; }
 .text-sheet { padding: 4px 20px 20px; white-space: pre-line; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
 
@@ -2995,6 +3063,8 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 /* Le due orbite si sovrappongono (quella esterna copre tutta l'interna): i tocchi passano alle icone. */
 .ob-ring { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; animation: ob-spin 54s linear infinite; }
 .ob-ring.outer { animation-duration: 80s; animation-direction: reverse; }
+/* La funzione scelta e la sua orbita stanno davanti alle altre (dove le icone si sovrappongono). */
+.ob-ring.front, .ob-chip-pos.selected { z-index: 1; }
 .ob-ring-line { fill: none; stroke: var(--outline-variant); stroke-width: 1.5; stroke-linejoin: round; overflow: visible; animation: ob-ring-in var(--spring-slow-dur) var(--spring) backwards; }
 .ob-chip-pos { position: absolute; left: 50%; top: 50%; width: var(--chip); height: var(--chip); margin: calc(var(--chip) / -2) 0 0 calc(var(--chip) / -2); translate: var(--x) var(--y);
   animation: ob-chip-in var(--spring-slow-dur) var(--spring) calc(80ms + var(--i) * 50ms) backwards; }

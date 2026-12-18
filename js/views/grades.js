@@ -208,13 +208,16 @@ function trendCard(book, period, subjectId) {
     monthAxis: true,
     label: 'Andamento della media',
     // Toccando o trascinando si legge la media di quel giorno (come nell'app).
-    select: { value: '.trend-value strong', detail: '.trend-value span', format: (v) => GradeFormat.average(v), date: (d) => fmt.longDay(d), lastLabel: 'ultimo voto' },
+    select: { value: '.trend-value strong', detail: '.trend-value span', format: (v) => GradeFormat.average(v), date: trendDays, lastLabel: 'ultimo voto' },
     signature: `${period}|${subjectId}|${points.length}|${last.value}|${book.weighted}|${book.mode}`,
   });
   return `<div class="card trend-card"><div class="trend-head"><div><span class="trend-label">Andamento della media</span>
     <div class="trend-value"><strong class="numeral">${GradeFormat.average(last.value)}</strong><span>ultimo voto</span></div></div>
     ${statusChip(`${delta >= 0 ? '+' : '−'}${GradeFormat.average(Math.abs(delta))}`, delta >= 0 ? 'trendingUp' : 'trendingDown', delta >= 0 ? 'good' : 'poor')}</div>${chart}</div>`;
 }
+
+/** Il giorno scelto sull'andamento, dalla forma più lunga alla più corta (sempre su una riga). */
+const trendDays = (d) => [fmt.longDay(d), `${fmt.weekdayShort(d)} ${fmt.dayMonth(d)}`, `${fmt.weekdayShort(d)} ${fmt.shortDay(d)}`, fmt.shortDay(d)];
 
 // MARK: - Righe
 

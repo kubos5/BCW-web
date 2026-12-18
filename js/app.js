@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { drawCharts } from './charts.js';
 import { Lock } from './lock.js';
 import { Theme } from './theme.js';
-import { viewerState, renderViewer, viewerActions, viewerKey, installViewerGestures } from './viewer.js';
+import { viewerState, renderViewer, viewerActions, viewerKey, installViewerGestures, loadOffice, releaseViewer } from './viewer.js';
 import { datePickerState, renderDatePicker, datePickerActions } from './date-picker.js';
 import { Reminders } from './reminders.js';
 import { Proxy } from './api.js';
@@ -544,10 +544,18 @@ export function openDatePicker(options) {
   app.update();
 }
 
-/** Anteprima di un file scaricato (come Quick Look). */
+/** Anteprima di un file scaricato (come Quick Look); i documenti d'ufficio si leggono dopo l'apertura. */
 export function openFile(file) {
-  app.viewer = viewerState(file);
+  releaseViewer(app.viewer);
+  const viewer = viewerState(file);
+  app.viewer = viewer;
   app.update();
+  if (viewer.office) {
+    loadOffice(viewer).then(() => {
+      if (app.viewer === viewer) app.update();
+      else releaseViewer(viewer);
+    });
+  }
 }
 
 let toastTimer = null;
@@ -1820,7 +1828,7 @@ document.addEventListener('keydown', (event) => {
     if (app.menu) app.menu = null;
     else if (app.datePicker) app.datePicker = null;
     else if (app.dialog) app.dialog = null;
-    else if (app.viewer) app.viewer = null;
+    else if (app.viewer) { releaseViewer(app.viewer); app.viewer = null; }
     else if (app.sheet) closeSheet();
     else if (app.railOpen) app.railOpen = false;
     else if (app.fabOpen) app.fabOpen = false;

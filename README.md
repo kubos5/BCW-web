@@ -93,7 +93,7 @@ BCW è una Progressive Web App: in Safari su iPhone e iPad usa Condividi › Agg
 
 Le stesse dell'app nativa:
 
-- Dashboard con la settimana (vista Lista) o il mese (vista Calendario) come fila di pulsanti, aperta di default sul giorno dopo; il giorno in grande con i chip di stato e, sotto, compiti, verifiche, eventi, presenze e, per i giorni passati, le lezioni, ognuno in una sezione segmentata comprimibile
+- Dashboard con la settimana (vista Lista) o il mese (vista Calendario) come fila di pulsanti, aperta di default sul giorno dopo (la vista si sceglie a parte per il layout dei telefoni e per quello degli schermi larghi, in Impostazioni › Dashboard); il giorno in grande con i chip di stato e, sotto, compiti, verifiche, eventi, presenze e, per i giorni passati, le lezioni, ognuno in una sezione segmentata comprimibile
 - toccando il periodo sopra la settimana si sceglie una data qualsiasi dal selettore della data; frecce e scorrimento di lato sulla settimana cambiano settimana (o mese), scorrendo di lato sul giorno si passa al giorno prima o dopo, con la transizione ad asse condiviso
 - "Nei prossimi giorni" come la vista Programma di Google Calendar: la data in un riquadro (solo toccando quella si va al giorno), il nome del giorno che comprime gli elementi e gli elementi in una lista segmentata, con le stesse azioni del giorno scelto
 - ricerca dalla barra in cima alla Dashboard, con la vista e l'avatar dell'account (che apre gli account): toccandola diventa il campo e i risultati prendono il posto della pagina
@@ -101,17 +101,18 @@ Le stesse dell'app nativa:
 - dalla Dashboard "Mostra in Orario" apre lo stesso giorno nell'Orario, e dall'Orario "Mostra in Dashboard" il contrario; anche dall'indirizzo (`#/timetable?giorno=2026-12-10`, `#/dashboard?giorno=…`)
 - puoi segnare i compiti come fatti e, opzionalmente, nasconderli
 - anche i compiti assegnati con il modulo Compiti di Classeviva (non solo come annotazioni dell'agenda) compaiono insieme agli altri, con il numero di allegati del docente (da aprire su Classeviva); quelli segnati come fatti su Classeviva diventano fatti anche in BCW
-- Voti con la media in primo piano e i periodi in un gruppo di pulsanti collegati, grafico dell'andamento (toccandolo o trascinando si legge la media di quel giorno), schede Ultimi voti (divisi per mese, espandibili e filtrabili per materia) e Materie
+- Voti con la media in primo piano e i periodi in un gruppo di pulsanti collegati, grafico dell'andamento (toccandolo o trascinando si legge la media di quel giorno, con la data su una riga sola che si accorcia se non ci sta), schede Ultimi voti (divisi per mese, espandibili e filtrabili per materia) e Materie
 - effetto di ogni voto sulla media della materia (▲/▼) e grafico dei voti di ogni materia
 - dato un obiettivo di media, il voto necessario nelle prossime 1-5 prove; nella pagina di una materia "Obiettivo" ed "E se prendessi…" sono due card collegate, chiuse all'inizio, e da chiusa l'obiettivo riassume il risultato
 - "E se prendessi…": come cambierebbe la media (della materia e generale) con uno o più voti ipotetici, nei Voti (scegliendo la materia di ogni voto tra tutte quelle dell'anno, anche senza voti) e nella pagina di ogni materia; i voti ipotetici non vengono salvati
-- media di tutti i voti o media delle medie, con o senza pesi
+- media delle medie (di serie, anche nell'andamento) o media di tutti i voti, con o senza pesi
 - Tu con il profilo al centro (Gestisci account, Cambia o Aggiungi), statistiche collegate, "Da vedere" (comunicazioni e note da leggere, assenze da giustificare) e tutte le altre sezioni in liste segmentate; le Impostazioni si aprono dall'ingranaggio
 - bacheca con filtri e ricerca, "Leggi tutto" (dopo una conferma segna come lette tutte le comunicazioni, anche su Classeviva), adesione, firma e risposta alle comunicazioni e anteprima degli allegati: immagini da ingrandire (pulsanti, pizzico, doppio tocco, Ctrl + rotellina, tasti + − 0) e scorrere, adatte alla finestra o alla larghezza, anteprima a schermo intero con i controlli in alto, apertura in una nuova scheda senza scaricare e Scarica
+- anteprima semplificata dei documenti d'ufficio, letti nel browser (il file non va da nessuna parte): Word, Excel e PowerPoint (anche i file di Office 97-2003), OpenDocument, RTF, CSV e l'immagine d'anteprima di Pages, Numbers e Keynote. Testi con titoli, elenchi, tabelle e immagini; presentazioni una card per diapositiva; fogli in una griglia con lettere e numeri fermi, un foglio per scheda
 - note disciplinari e annotazioni, assenze e ritardi con quelli da giustificare; con un account genitore, se la scuola le usa, le giustificazioni online (motivo, date o orario e le altre informazioni che chiede la scuola), che restano "In approvazione" finché la scuola non le approva o le respinge
 - scrutini e pagelle con riepilogo per periodo e insufficienze
 - anni precedenti: pagelle dall'archivio di Classeviva e accesso al sito per il resto
-- materiale didattico per docente e cartella, registro delle lezioni per giorno o per materia, agenda completa, materie e docenti, libri di testo, calendario scolastico con il conto alla rovescia alle prossime vacanze
+- materiale didattico per docente e cartella, registro delle lezioni per giorno o per materia, agenda completa, materie e docenti, libri di testo, calendario scolastico con il conto alla rovescia alle prossime vacanze e, sotto l'anno scolastico, le assenze dell'anno con le presenze in percentuale e quante se ne possono ancora fare (di serie un quarto dei giorni di lezione, oppure il limite della scuola)
 - ricerca globale su compiti, voti, comunicazioni, materiale e note
 - promemoria la sera prima di compiti e verifiche, all'orario scelto
 - aggiunta al Calendario di compiti, verifiche ed eventi (file .ics), anche di tutta l'agenda con gli avvisi già impostati
@@ -226,7 +227,9 @@ js/
 ├── date-picker.js    Selettore della data di Material 3
 ├── icons.js, shapes.js, logo.js  Icone Material Symbols, forme di M3 Expressive, logo (testo e barra)
 ├── app-icon.js       Icona di BCW (tracciati della scritta e della barra), da cui icons/icon.svg e i PNG
-├── viewer.js         Anteprima dei file con zoom e schermo intero
+├── viewer.js         Anteprima dei file con zoom e schermo intero, e dei documenti d'ufficio
+├── office.js         Lettura dei documenti d'ufficio: Office Open XML, OpenDocument, RTF, CSV, iWork
+├── office-legacy.js  Lettura dei file di Office 97-2003 (doc, xls, ppt), caricata solo quando serve
 ├── charts.js         Grafici SVG
 ├── dom.js            Aggiornamento del DOM per confronto
 └── views/            Dashboard, Orario, Voti, Tu e sottosezioni, Bacheca, Cerca, Impostazioni, Accesso, giustificazioni, menu di debug

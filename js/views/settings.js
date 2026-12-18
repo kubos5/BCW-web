@@ -241,11 +241,16 @@ function gradesPane(ctx) {
 function dashboardPane(ctx) {
   const p = ctx.prefs;
   return section([
-    row('Vista', select(Object.entries(DashboardMode).map(([k, v]) => [k, v.title]), p.dashboardMode, 'pref-dashboard-mode', { label: 'Vista' })),
+    // Una vista per layout (4.1.2, come BCW per Android), sincronizzate a parte: "In uso ora" dice quale si vede.
+    ...[false, true].map((desktop) => {
+      const title = desktop ? 'Vista nel layout desktop' : 'Vista nel layout mobile';
+      return row(title, select(Object.entries(DashboardMode).map(([k, v]) => [k, v.title]), p.dashboardModeFor(desktop), 'pref-dashboard-mode',
+        { label: title, params: { desktop: desktop ? '1' : '' } }), { subtitle: desktop === ctx.wide ? 'In uso ora' : null });
+    }),
     toggleRow('Mostra "Nei prossimi giorni"', p.showUpcomingDays, 'pref-upcoming'),
   ], {
     header: 'Dashboard',
-    footer: 'La vista Lista mostra in alto la settimana, la vista Calendario il mese intero. "Nei prossimi giorni" sui telefoni c\'è nella vista Lista.',
+    footer: 'La vista Lista mostra in alto la settimana, la vista Calendario il mese intero. Il layout desktop è quello delle finestre larghe (da 840 px), con la barra in alto; il layout mobile quello delle altre. "Nei prossimi giorni" nel layout mobile c\'è nella vista Lista.',
   });
 }
 
@@ -626,7 +631,7 @@ export const settings = {
     },
     'pref-average-mode': (ctx, el) => ctx.prefs.set('averageMode', el.value),
     'pref-weighted': (ctx, el) => ctx.prefs.set('weightedAverage', el.checked),
-    'pref-dashboard-mode': (ctx, el) => ctx.prefs.set('dashboardMode', el.value),
+    'pref-dashboard-mode': (ctx, el) => ctx.prefs.set(ctx.prefs.dashboardModeKey(el.dataset.desktop === '1'), el.value),
     'pref-upcoming': (ctx, el) => ctx.prefs.set('showUpcomingDays', el.checked),
     'pref-appearance': (ctx, el) => ctx.prefs.set('appearance', el.value),
     'pref-accent': (ctx, el) => ctx.prefs.set('accentColor', el.dataset.value),

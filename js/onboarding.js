@@ -585,7 +585,8 @@ function dashboardPreview(mode) {
 }
 
 function dashboardPage(ctx) {
-  const mode = ctx.prefs.dashboardMode;
+  // La vista del layout in cui si sta facendo l'introduzione (4.1.2: desktop da 840 px, come la shell).
+  const mode = ctx.prefs.dashboardModeFor(ctx.wide);
   // Il consiglio sotto la scelta adatta allo schermo (4.1, come nell'app): la Lista sui telefoni, il
   // Calendario (con i prossimi giorni accanto) sugli schermi larghi.
   const recommended = ctx.wide ? 'calendar' : 'list';
@@ -1099,12 +1100,15 @@ function orbitView(ctx, diameter) {
     const chips = BCW_FEATURES.map((feature, i) => ({ feature, i })).filter(({ i }) => (i < 3) === (kind === 'inner')).map(({ feature, i }) => {
       const angle = ((kind === 'inner' ? i * 120 : 60 + (i - 3) * 120) * Math.PI) / 180;
       const selected = ob.orbit.selected === i;
-      return `<span class="ob-chip-pos" style="--x:${(radius * Math.sin(angle)).toFixed(2)}px;--y:${(-radius * Math.cos(angle)).toFixed(2)}px;--i:${i}">
+      return `<span class="ob-chip-pos ${selected ? 'selected' : ''}" style="--x:${(radius * Math.sin(angle)).toFixed(2)}px;--y:${(-radius * Math.cos(angle)).toFixed(2)}px;--i:${i}">
         <span class="ob-chip-spin"><button class="ob-chip ${selected ? 'selected' : ''}" data-action="ob-orbit-pick" data-index="${i}" aria-label="${esc(feature.title)}" aria-pressed="${selected}">
           ${outlineSVG(feature.shape, chip, 4, chip + 12, { cls: 'ob-chip-ring' })}
           <span class="ob-chip-shape" aria-hidden="true">${shape(feature.shape)}</span>${icon(feature.icon)}</button></span></span>`;
     }).join('');
-    return `<span class="ob-ring ${kind}"><svg class="ob-ring-line" viewBox="${(-box / 2).toFixed(2)} ${(-box / 2).toFixed(2)} ${box.toFixed(2)} ${box.toFixed(2)}" style="width:${box.toFixed(2)}px;height:${box.toFixed(2)}px" aria-hidden="true">${line}</svg>${chips}</span>`;
+    // L'orbita della funzione scelta sta sopra l'altra (4.1.2, come BCW per Android): dove due icone
+    // si sovrappongono quella scelta resta davanti (prima l'esterna copriva sempre l'interna).
+    const front = (ob.orbit.selected < 3) === (kind === 'inner');
+    return `<span class="ob-ring ${kind} ${front ? 'front' : ''}"><svg class="ob-ring-line" viewBox="${(-box / 2).toFixed(2)} ${(-box / 2).toFixed(2)} ${box.toFixed(2)} ${box.toFixed(2)}" style="width:${box.toFixed(2)}px;height:${box.toFixed(2)}px" aria-hidden="true">${line}</svg>${chips}</span>`;
   };
   const resumable = ob.orbit.userPicked && !reducedMotion();
   return `<div class="ob-orbit" style="--d:${diameter}px;--chip:${chip}px" role="group" aria-label="Funzioni dell'account BCW" data-key="ob-orbit">
@@ -1409,9 +1413,9 @@ export const onboardingActions = {
     ctx.revealTheme(appearancePoint(el), () => { ctx.prefs.set('appearance', value); });
   },
   'ob-dashboard': (ctx, el) => {
-    if (ctx.prefs.dashboardMode === el.dataset.value) return;
+    if (ctx.prefs.dashboardModeFor(ctx.wide) === el.dataset.value) return;
     navigator.vibrate?.(4);
-    ctx.prefs.set('dashboardMode', el.dataset.value);
+    ctx.prefs.set(ctx.prefs.dashboardModeKey(ctx.wide), el.dataset.value);
   },
   'ob-rail-density': (ctx, el) => {
     if (ctx.prefs.get('railDensity') === el.dataset.value) return;

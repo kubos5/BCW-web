@@ -172,9 +172,9 @@ export function accountFromServer(remote) {
  * dispositivo: blocco, promemoria e notifiche (vogliono un permesso per ogni browser).
  */
 export const SYNCED_PREFERENCES = [
-  'averageMode', 'weightedAverage', 'targetAverage', 'dashboardMode', 'hideCompletedHomework', 'showUpcomingDays',
+  'averageMode', 'weightedAverage', 'targetAverage', 'dashboardMode', 'dashboardModeDesktop', 'hideCompletedHomework', 'showUpcomingDays',
   'completedHomework', 'collapsedSections', 'timetableMode', 'timetableShowsTests', 'timetableShowsNowCard',
-  'titleAbbreviation', 'showsTimetableTab', 'plusAvatarStyle',
+  'titleAbbreviation', 'showsTimetableTab', 'plusAvatarStyle', 'absenceLimits',
   'appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText',
 ];
 
@@ -208,6 +208,7 @@ const validators = {
   weightedAverage: isBool,
   targetAverage: (v) => typeof v === 'number' && v >= 1 && v <= 10,
   dashboardMode: oneOf('list', 'calendar'),
+  dashboardModeDesktop: oneOf('list', 'calendar'),
   hideCompletedHomework: isBool,
   showUpcomingDays: isBool,
   completedHomework: (v) => Array.isArray(v) && v.every((x) => Number.isInteger(x)),
@@ -220,6 +221,9 @@ const validators = {
   // L'immagine profilo in Tu con BCW+ (4.1): sul web conta solo con BCW+ simulata dal menu di debug,
   // ma la scelta fatta nell'app resta e si sincronizza.
   plusAvatarStyle: oneOf('emblem', 'outline', 'plain'),
+  // Assenze consentite per account (4.1.2): id dell'account → giorni.
+  absenceLimits: (v) => v != null && typeof v === 'object' && !Array.isArray(v)
+    && Object.values(v).every((n) => Number.isInteger(n) && n >= 0 && n <= 366),
   appearance: oneOf('system', 'light', 'dark'),
   accentColor: (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v),
   colorStyle: oneOf('tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'rainbow', 'fruitSalad'),
@@ -235,13 +239,34 @@ function validSettings(values) {
   return out;
 }
 
+/**
+ * Il documento del server come lo vede questa versione (4.1.2, come `upgradedSettings` di BCW per
+ * Android). Le impostazioni salvate solo da versioni precedenti hanno una vista sola della Dashboard
+ * (`dashboardMode`): vale anche per il layout desktop finché un dispositivo aggiornato non ne salva
+ * una a parte. Così il server non cambia e le versioni vecchie, che conservano le chiavi che non
+ * conoscono, continuano a cambiare solo la vista del layout mobile.
+ */
+export function upgradedSettings(data) {
+  if (!data || typeof data !== 'object' || 'dashboardModeDesktop' in data || !('dashboardMode' in data)) return data;
+  return { ...data, dashboardModeDesktop: data.dashboardMode };
+}
+
 function pick(values, keys) {
   const out = {};
   for (const key of keys) if (values?.[key] !== undefined) out[key] = values[key];
   return out;
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** Lo stesso valore, anche per gli oggetti con le chiavi in un altro ordine (`absenceLimits`). */
+const same = (a, b) => stableJSON(a) === stableJSON(b);
+
+function stableJSON(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJSON).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stableJSON(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
 
 /** Hash FNV-1a del testo, per capire se un documento è cambiato dall'ultima sincronizzazione. */
 function hashText(text) {
@@ -426,6 +451,7 @@ export class CloudSync {
     const st = this.state.settings;
     const before = st.snapshot ? JSON.parse(st.snapshot) : null;
     let remote = fetchFirst ? await this.request('GET', '/sync/settings') : { data: st.remote, version: st.version };
+    remote = { ...remote, data: upgradedSettings(remote.data) };
     for (let attempt = 0; attempt < 3; attempt++) {
       const keys = this.syncedKeys;
       const local = this.localSettings();
@@ -458,7 +484,7 @@ export class CloudSync {
         return;
       } catch (error) {
         if (!(error instanceof CloudError) || error.code !== 'conflict') throw error;
-        remote = { data: error.data, version: error.version ?? 0 };
+        remote = { data: upgradedSettings(error.data), version: error.version ?? 0 };
       }
     }
   }

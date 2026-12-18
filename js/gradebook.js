@@ -9,7 +9,7 @@ export const AverageMode = {
 };
 
 export class GradeBook {
-  constructor(grades, periods, mode = 'allGrades', weighted = false) {
+  constructor(grades, periods, mode = 'subjectAverages', weighted = false) {
     this.grades = grades;
     this.periods = periods;
     this.mode = mode;
@@ -77,17 +77,33 @@ export class GradeBook {
 
   /**
    * Andamento della media nel tempo, con un punto per giorno.
-   * Più voti nello stesso giorno producono un solo punto (la media a fine giornata).
+   * Più voti nello stesso giorno producono un solo punto (la media a fine giornata). Senza una
+   * materia segue il calcolo scelto (4.1.2, come BCW per Android): con la media delle medie ogni
+   * punto è la media delle medie delle materie con i voti fino a quel giorno, come il numero grande
+   * dei Voti.
    */
   runningAverage(subjectId = null, period = null) {
     let list = this.gradesIn(period).filter((g) => g.countsTowardAverage);
     if (subjectId != null) list = list.filter((g) => g.subjectId === subjectId);
     list.sort((a, b) => a.date - b.date);
+    const bySubject = subjectId == null && this.mode === 'subjectAverages';
     const points = [];
     const running = [];
+    const perSubject = new Map();
+    const subjectAverages = new Map();
     for (const g of list) {
-      running.push(g);
-      const avg = GradeBook.average(running, this.weighted);
+      let avg;
+      if (bySubject) {
+        const grades = perSubject.get(g.subjectId) ?? [];
+        grades.push(g);
+        perSubject.set(g.subjectId, grades);
+        const subject = GradeBook.average(grades, this.weighted);
+        if (subject != null) subjectAverages.set(g.subjectId, subject);
+        avg = subjectAverages.size ? [...subjectAverages.values()].reduce((s, a) => s + a, 0) / subjectAverages.size : null;
+      } else {
+        running.push(g);
+        avg = GradeBook.average(running, this.weighted);
+      }
       if (avg == null) continue;
       const day = startOfDay(g.date);
       const last = points[points.length - 1];
