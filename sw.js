@@ -90,7 +90,7 @@ const SHELL = [
   'js/smart/topic.js',
   'js/smart/engine/assistant.js',
   'js/smart/engine/cloud.js',
-  'js/smart/engine/fingerprint.js',
+  'js/smart/engine/text-hash.js',
   'js/smart/engine/gemma-worker.js',
   'js/smart/engine/gemma.js',
   'js/smart/engine/prompts.js',

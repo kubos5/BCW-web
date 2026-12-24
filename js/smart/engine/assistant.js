@@ -13,7 +13,7 @@ import { checkedPhrase, eventPhrase, isActiveTest } from '../summary.js';
 import { words } from '../text.js';
 import { isSearchable, testTopic } from '../topic.js';
 import { CloudModel, EngineError, isComplete, serviceHost } from './cloud.js';
-import { fingerprint } from './fingerprint.js';
+import { fingerprint } from './text-hash.js';
 import { Gemma } from './gemma.js';
 import * as prompts from './prompts.js';
 import { eventReading, noticeReading, readEventKind, readNoticeActions, readSimilar, similarReading, withReadings } from './readings.js';

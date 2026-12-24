@@ -290,6 +290,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .gap-22 { gap: 22px; } .gap-24 { gap: 24px; } .gap-26 { gap: 26px; } .gap-28 { gap: 28px; }
 
 .launch { height: 100%; background: var(--surface); }
+/* Se BCW non parte perché un suo file non è arrivato (`index.html`). */
+#not-started { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; background: var(--surface); color: var(--on-surface); }
+#not-started[hidden] { display: none; }
+#not-started strong { font-size: 24px; line-height: 32px; font-weight: 600; font-variation-settings: "ROND" var(--rond); }
+#not-started p { max-width: 440px; margin: 0; font-size: 16px; line-height: 24px; color: var(--on-surface-variant); }
 
 /* Velo degli stati (hover 8%, pressione 10%) sopra a un contenitore. */
 .state { position: relative; isolation: isolate; }

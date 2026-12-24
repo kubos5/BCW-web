@@ -8,7 +8,7 @@
 // buttare. Ciò che non si riconosce (altri tipi, voci fatte male) resta dov'è.
 
 import { addDays, dayKey, parseDate } from '../../util.js';
-import { fingerprint } from './fingerprint.js';
+import { fingerprint } from './text-hash.js';
 
 /** Quante risposte si tengono, per tipo. */
 const LIMITS = { events: 300, similar: 100, notices: 100 };

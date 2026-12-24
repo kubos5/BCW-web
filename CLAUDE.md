@@ -180,6 +180,10 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   sono (al massimo 3 s). La demo non è un account: si apre anche con un account collegato e uscendo si torna a quello.
 - `dom.js`: i nodi con `data-key` scomparsi vanno tolti prima di quelli nuovi; spostare un nodo gli toglie il fuoco.
   Niente stato negli attributi aggiunti a mano (il morph li toglie), tranne `data-signature` dei grafici.
+- Nomi dei file: le liste dei blocchi di pubblicità e tracciamento (EasyPrivacy, AdGuard) fermano i file per nome, e basta un
+  modulo fermato perché BCW non parta (4.2: `fingerprint.js`, ora `text-hash.js`; pagina nera segnalata dall'utente).
+  Evitare nomi come `fingerprint`, `analytics`, `tracking`, `ads`, `banner`. Se un file non arriva, `index.html` mostra
+  `#not-started` invece di una pagina vuota.
 - Aree scorrevoli: niente scorrimento orizzontale (eccezioni: immagini ingrandite, tabelle e fogli dell'anteprima dei
   documenti, schede dei fogli); nelle pagine a più aree (colonne, bacheca, barra laterale,
   settimana dell'orario) le barre di scorrimento sono nascoste.

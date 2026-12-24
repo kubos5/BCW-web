@@ -3,7 +3,7 @@ import test from 'node:test';
 import { day, lesson as make, plus } from './helpers.js';
 import { effectiveSubjects, sharedSubjects } from '../../js/smart/effective.js';
 import { readAnswer, requestBody, serviceBase, serviceMessage } from '../../js/smart/engine/cloud.js';
-import { fingerprint } from '../../js/smart/engine/fingerprint.js';
+import { fingerprint } from '../../js/smart/engine/text-hash.js';
 import * as prompts from '../../js/smart/engine/prompts.js';
 import { SmartDebug, SmartTask, slotsOf } from '../../js/smart/engine/tuning.js';
 import { TimetableEvidence } from '../../js/smart/evidence.js';

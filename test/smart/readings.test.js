@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mergeReadings, noticeReading, eventReading, readEventKind, readNoticeActions, readSimilar, similarReading, withReadings } from '../../js/smart/engine/readings.js';
-import { fingerprint } from '../../js/smart/engine/fingerprint.js';
+import { fingerprint } from '../../js/smart/engine/text-hash.js';
 
 const day = new Date(2026, 11, 28);
 const today = new Date(2026, 11, 24);

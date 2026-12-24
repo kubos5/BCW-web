@@ -3,7 +3,7 @@
 // riprovalo e cambia anche `cache`, così le risposte alla domanda di prima non valgono più. Tra graffe, il posto dei dati.
 
 import { DebugOverrides } from '../../debug.js';
-import { fingerprint } from './fingerprint.js';
+import { fingerprint } from './text-hash.js';
 
 export const SmartTask = {
   events: {
