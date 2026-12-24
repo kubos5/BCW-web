@@ -33,7 +33,7 @@ const formIcon = (name) => `<span class="form-icon">${icon(name)}</span>`;
  */
 export function agendaCell(ctx, event, { scope = '', showsDate = false } = {}) {
   const done = ctx.prefs.isCompleted(event);
-  const extra = question(event) + (!done && canStudy(ctx.prefs, event)
+  const extra = smartQuestion(event) + (!done && canStudy(ctx.prefs, event)
     ? `<button class="study-link" data-action="navigate" data-to="study/${event.id}">${icon('book')}<span>Cosa studiare</span></button>` : '');
   return segCell(agendaEventRow(event, { done, showsDate, scope, extra, expanded: ctx.app.viewState.get('expanded')?.has(`${scope}${event.id}`) }));
 }
@@ -42,7 +42,7 @@ export function agendaCell(ctx, event, { scope = '', showsDate = false } = {}) {
 const canStudy = (prefs, event) => prefs.smartStudy && isActiveTest(event) && event.subjectName != null && event.day >= today();
 
 /** Sotto un evento su cui BCW non è sicuro: la domanda con le due risposte, finché c'è tempo per rispondere. */
-function question(event) {
+export function smartQuestion(event) {
   const q = event.smart?.question;
   if (!q || event.day < today()) return '';
   let text = 'È una verifica?';

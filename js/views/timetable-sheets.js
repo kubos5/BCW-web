@@ -3,12 +3,13 @@
 // lezioni registrate e verifiche nascoste con le regole per nasconderle in automatico.
 
 import {
-  emptyState, select, segmented, stepper, toggle, pill, listGroup, listItem, button, iconButton, loadingIndicator, collapsible, chevron,
+  emptyState, select, segmented, smartMark, stepper, toggle, pill, listGroup, listItem, button, filterChip, iconButton, loadingIndicator, collapsible, chevron,
 } from '../components.js';
 import { icon } from '../icons.js';
 import { shape } from '../shapes.js';
 import { data } from '../dom.js';
-import { esc, fmt, isToday, isTomorrow, startOfDay, addDays, plural } from '../util.js';
+import { effectiveSubjects } from '../smart/effective.js';
+import { capFirst, esc, fmt, isToday, isTomorrow, startOfDay, addDays, plural } from '../util.js';
 import {
   PASTEL_ID, TimeOfDay, Weekday, builtInPalettes, cloneEntry, colorDescription, defaultColor,
   displayTitle, duration, dynamicHex, entryColor, generateEntries, generationRange, hexString, isAutoAligned, isBreak,
@@ -17,6 +18,7 @@ import {
   timetableBreaks, timetableLayout,
 } from '../timetable.js';
 import { classTimetableEntries } from '../class-timetable.js';
+import { smartQuestion } from './smart.js';
 import { registerTestRow } from './timetable.js';
 
 let sheetCounter = 0;
@@ -665,29 +667,107 @@ export function generatorSheet(ctx) {
   return { id, render: (c) => renderGenerator(c, id), onClose: () => forget(ctx, id) };
 }
 
+/** Con ore fuori dalle mezz'ore BCW tiene gli orari esatti: applicando la bozza l'orario passa all'allineamento libero. */
+const leavesAlignment = (store, g) => store.alignment === 'automatic'
+  && !(g.firstHourStart % 30 === 0 && (g.hourLength === 30 || g.hourLength === 60));
+
 /**
- * Nota sotto le ore di lezione: con ore fuori dalle mezz'ore BCW tiene gli orari esatti e,
- * applicando la bozza, l'orario passa all'allineamento libero (3.3, come nell'app).
+ * Le impostazioni della generazione, nel foglio e nell'introduzione (disposizione della 4.2, come in BCW per
+ * Android). In grande le due cose che servono sempre: quando comincia la prima ora e quanto dura. Attaccata
+ * sotto c'è la giornata che ne esce, dove si toccano i passaggi tra le ore per mettere gli intervalli. Il
+ * resto, che va quasi sempre bene com'è, sta in una frase con le scelte da toccare. `id` è la chiave dello
+ * stato (`sheet:<id>`, con `settings`) che le azioni `tt-gen-…` cambiano.
  */
-export function generationHoursFooter(store, g) {
-  const alignedSettings = g.firstHourStart % 30 === 0 && (g.hourLength === 30 || g.hourLength === 60);
-  return store.alignment === 'automatic' && !alignedSettings
-    ? "Con questi orari BCW tiene gli orari esatti: applicando la bozza l'orario passerà da solo dall'allineamento automatico a quello libero, che si cambia in Modifica orario."
-    : "Classeviva registra solo in quale ora della giornata si svolge una lezione: l'orario si ricava da qui.";
+export function generationFields(ctx, id, g) {
+  const s = sheetState(ctx, id, {});
+  const step = (delta, name, label, disabled) => `<button class="gen-step" data-action="tt-gen-length"${data({ sheet: id, delta })}${disabled ? ' disabled' : ''} aria-label="${label}" title="${label}">${icon(name)}</button>`;
+  return `<div class="gen-fields">
+    <div class="gen-tiles">
+      <label class="gen-tile first"><span>Prima ora</span>
+        <input class="gen-time numeral" type="time" step="300" value="${TimeOfDay.string(Math.min(g.firstHourStart, 1439))}" data-change="tt-gen-first"${data({ sheet: id })} aria-label="Inizio della prima ora">
+        <button class="gen-change" type="button" data-action="tt-gen-first-pick">${icon('schedule')}<span>Cambia</span></button></label>
+      <div class="gen-tile length"><span>Durata di un'ora</span>
+        <span class="gen-minutes numeral">${g.hourLength}<small>min</small></span>
+        <span class="gen-steps">${step(-5, 'minus', '5 minuti in meno', g.hourLength <= 30)}${step(5, 'plus', '5 minuti in più', g.hourLength >= 120)}</span></div>
+    </div>
+    ${schoolDay(ctx, id, s, g)}
+    ${collapsible(leavesAlignment(ctx.model.timetable, g), `<p class="gen-free">${icon('alignFree')}<span>BCW tiene questi orari esatti: applicando la bozza l'orario passerà all'allineamento libero.</span></p>`)}
+    ${generationSentence(ctx, id, g)}</div>`;
+}
+
+/** Quante ore si disegnano: quelle che la scuola ha davvero, se si sa. */
+function schoolHours(model) {
+  let last = 0;
+  for (const lessons of model.lessonsByDay.values()) for (const l of lessons) last = Math.max(last, l.hour);
+  return Math.min(8, Math.max(5, last || 6));
 }
 
 /**
- * Le impostazioni della generazione (ore di lezione e intervalli), nel foglio e nell'introduzione
- * (`TimetableGenerationFields` nell'app). `id` è la chiave dello stato (`sheet:<id>`, con
- * `settings`) che le azioni `tt-gen-…` cambiano.
+ * La giornata di scuola com'è con quelle ore: un blocco per ora con gli orari sotto. Un tocco sul passaggio
+ * tra due ore ci mette un intervallo; toccandone uno, sulla giornata o nella sua etichetta, si cambia o si toglie.
  */
-export function generationFields(ctx, id, g, { footer = generationHoursFooter(ctx.model.timetable, g) } = {}) {
-  return `${listGroup([
-    formRow("Inizio della prima ora", timeInput(g.firstHourStart, 'tt-gen-first', { sheet: id })),
-    formRow("Durata di un'ora", stepper(g.hourLength, { action: `tt-gen-length" data-sheet="${id}`, min: 30, max: 120, step: 5, format: (v) => `${v} min` })),
-    formRow('Lezioni da esaminare', select([[2, 'Ultime 2 settimane'], [4, 'Ultime 4 settimane'], [6, 'Ultime 6 settimane'], [10, 'Ultime 10 settimane'], [0, "Tutto l'anno"]], g.weeks, 'tt-gen-weeks', { label: 'Lezioni da esaminare', params: { sheet: id } })),
-  ], { header: 'Ore di lezione', footer })}
-    ${breaksGroup(id, g.breaks)}`;
+function schoolDay(ctx, id, s, g) {
+  const hours = schoolHours(ctx.model);
+  const length = g.hourLength * hours;
+  const percent = (minutes) => Math.min(1, Math.max(0, minutes / length)) * 100;
+  const breaks = [...g.breaks].sort((a, b) => a.start - b.start);
+  const blocks = Array.from({ length: hours }, (_, i) => `<span class="numeral">${i + 1}ª</span>`).join('');
+  const between = Array.from({ length: hours - 1 }, (_, i) => `<button class="gen-between" style="left:${((i + 1) / hours) * 100}%" data-action="tt-gen-break-between"${data({ sheet: id, hour: i + 1 })} aria-label="Intervallo alla fine della ${i + 1}ª ora" title="Aggiungi un intervallo"></button>`).join('');
+  const pauses = breaks.filter((b) => b.start + b.duration > g.firstHourStart && b.start < g.firstHourStart + length).map((b) => {
+    const from = percent(b.start - g.firstHourStart);
+    const to = percent(b.start + b.duration - g.firstHourStart);
+    return `<button class="gen-pause ${b.id === s.selectedBreak ? 'selected' : ''}" style="--from:${from}%;--size:${to - from}%" data-action="tt-gen-break-select"${data({ sheet: id, id: b.id })} data-key="pause-${esc(b.id)}" aria-label="Intervallo delle ${TimeOfDay.string(b.start)}, ${b.duration} minuti">${icon('coffee')}</button>`;
+  }).join('');
+  const times = Array.from({ length: hours + 1 }, (_, i) => `<small class="numeral" style="left:${(i / hours) * 100}%">${TimeOfDay.string((g.firstHourStart + g.hourLength * i) % 1440)}</small>`).join('');
+
+  const chips = breaks.map((b) => filterChip(`${TimeOfDay.string(b.start)} · ${b.duration} min`, {
+    iconName: 'coffee', selected: b.id === s.selectedBreak, action: 'tt-gen-break-select', params: { sheet: id, id: b.id },
+  })).join('') + filterChip('Aggiungi intervallo', { iconName: 'plus', action: 'tt-gen-break-add', params: { sheet: id, select: 1 } })
+    + (breaks.length ? '' : '<span class="gen-hint">o tocca tra due ore</span>');
+  const editing = breaks.find((b) => b.id === s.selectedBreak);
+  // Mentre si chiude mostra ancora l'ultimo intervallo.
+  if (editing) s.shownBreak = { ...editing };
+  const shown = s.shownBreak;
+  const index = shown ? g.breaks.findIndex((b) => b.id === shown.id) : -1;
+  const editor = shown ? `<div class="gen-break-edit">${timeInput(shown.start, 'tt-gen-break-start', { sheet: id, index })}<span class="flex"></span>
+    ${stepper(shown.duration, { action: `tt-gen-break-dur" data-sheet="${id}" data-index="${index}`, min: 5, max: 60, step: 5, format: (v) => `${v} min` })}
+    ${iconButton('trash', { action: 'tt-gen-break-remove', params: { sheet: id, index }, label: "Rimuovi l'intervallo", cls: 'danger' })}</div>` : '';
+  return `<div class="gen-day">
+    <div class="gen-strip" role="group" aria-label="${hours} ore da ${g.hourLength} minuti, dalle ${TimeOfDay.string(g.firstHourStart)} alle ${TimeOfDay.string((g.firstHourStart + length) % 1440)}">
+      <div class="gen-hours">${blocks}${between}${pauses}</div><div class="gen-times" aria-hidden="true">${times}</div></div>
+    <div class="flow-chips gen-breaks">${chips}</div>
+    ${collapsible(!!editing, editor)}</div>`;
+}
+
+/** Le scelte della frase: valore, come si legge nella frase e, nel menu, con la spiegazione. */
+const generationChoices = {
+  model: {
+    label: "Chi ricava l'orario", value: (p) => p.timetableUsesModel, set: (p, g, v) => p.set('timetableUsesModel', v),
+    options: [[true, 'Il modello', 'Riconosce supplenze, scambi e orari cambiati da poco'], [false, 'BCW', 'Tiene le materie che si ripetono alla stessa ora']],
+  },
+  weeks: {
+    label: 'Lezioni da esaminare', value: (p, g) => g.weeks, set: (p, g, v) => { g.weeks = v; },
+    options: [[2, 'le ultime 2 settimane'], [4, 'le ultime 4 settimane'], [6, 'le ultime 6 settimane'], [10, 'le ultime 10 settimane'], [0, "tutto l'anno"]],
+  },
+  names: {
+    label: 'Nomi delle materie', value: (p) => p.timetableShortNames, set: (p, g, v) => p.set('timetableShortNames', v),
+    options: [[true, 'i nomi corti', "Per esempio Italiano o Arte, solo nell'orario"], [false, 'i nomi del registro', 'Per esempio Lingua e letteratura italiana']],
+  },
+};
+
+/**
+ * "Il modello guarda / le ultime 6 settimane e usa / i nomi corti per le materie": le parole colorate sono le
+ * scelte. Una scelta per riga, sempre, e in testa alla riga: con un'opzione più corta o più lunga si sposta
+ * solo il seguito della sua riga e l'altezza non cambia.
+ */
+function generationSentence(ctx, id, g) {
+  const line = (key, words) => {
+    const { label, value, options } = generationChoices[key];
+    const current = value(ctx.prefs, g);
+    const text = options.find(([v]) => v === current)?.[1] ?? `le ultime ${current} settimane`;
+    return `<p><button class="gen-choice" data-action="tt-gen-choice"${data({ sheet: id, choice: key })} aria-label="${esc(`${label}: ${text}`)}">${key === 'model' && current ? icon('sparkles') : ''}<span>${esc(text)}</span>${icon('chevronDown')}</button><span>${words}</span></p>`;
+  };
+  return `<div class="gen-sentence">${ctx.model.smart.canWrite ? line('model', 'guarda') : '<p><span>BCW guarda</span></p>'}${line('weeks', 'e usa')}${line('names', 'per le materie')}</div>`;
 }
 
 /**
@@ -711,34 +791,41 @@ export function breaksGroup(id, breaks) {
 
 function renderGenerator(ctx, id) {
   const s = sheetState(ctx, id, {});
-  const body = `<div class="sheet-pad stack gap-20">
-    ${generationFields(ctx, id, s.settings)}
-    <div class="stack gap-8"><button class="btn filled m wide" data-action="tt-gen-run" data-sheet="${id}"${s.generating ? ' disabled' : ''}>${s.generating ? loadingIndicator({ size: 'small' }) : icon('wand')}<span>Crea l'anteprima</span></button>
-      <p class="list-footer">BCW guarda in quale ora si è svolta ogni materia, settimana per settimana, e tiene quelle che si ripetono, ignorando supplenze isolate. Vedrai l'anteprima prima di applicarla.</p></div></div>`;
-  return { title: "Genera l'orario", size: 'large', body };
+  const body = `<div class="sheet-pad stack gap-16">
+    <p class="secondary small gen-intro">Classeviva dice solo in quale ora della giornata è una lezione: com'è fatta la tua giornata lo decidi qui.</p>
+    ${generationFields(ctx, id, s.settings)}</div>`;
+  const footer = `<button class="btn filled m wide" data-action="tt-gen-run" data-sheet="${id}"${s.generating ? ' disabled' : ''}>${s.generating ? loadingIndicator({ size: 'small' }) : icon('wand')}<span>Crea l'anteprima</span></button>`;
+  return { title: "Genera l'orario", size: 'large', body, footer };
 }
 
 /**
  * Scarica le lezioni registrate e ne ricava una bozza dell'orario (`makeTimetableDraft`
  * nell'app), sempre con gli orari esatti delle ore indicate: se non stanno nell'allineamento
  * automatico, applicandola l'orario passa a quello libero (`applyDraft`). Prima le lezioni
- * venivano spostate all'ora o alla mezz'ora più vicina. Usata dal foglio e dall'introduzione.
+ * venivano spostate all'ora o alla mezz'ora più vicina. Dalla 4.2 supplenze e attività di tutti diventano la
+ * materia del docente di quell'ora (`effectiveSubjects`), i nomi lunghi si accorciano (`shortSubjectNames`) e,
+ * con un modello che scrive, le ore può deciderle lui. Usata dal foglio e dall'introduzione.
  */
 export async function makeTimetableDraft(model, settings) {
   const { from, to } = generationRange(settings);
-  let lessons;
+  let registered;
   try {
-    lessons = await model.fetchLessons(from, to);
+    registered = await model.fetchLessons(from, to);
   } catch (error) {
     throw new Error(`Non riesco a scaricare le lezioni: ${error.message}`);
   }
-  const result = generateEntries(lessons, settings);
+  const { preferences, smart } = model;
+  const names = preferences.timetableShortNames ? await model.shortSubjectNames(registered) : new Map();
+  const lessons = effectiveSubjects(registered, model.subjects).map((l) => (names.has(l.subjectId) ? { ...l, subjectName: names.get(l.subjectId) } : l));
+  const usesModel = preferences.timetableUsesModel && smart.canWrite && lessons.length > 0;
+  const choices = usesModel ? await smart.timetable(lessons) : new Map();
+  const result = generateEntries(lessons, settings, new Date(), choices);
   if (!result.entries.length) {
     throw new Error(lessons.length
       ? 'Le lezioni registrate sono troppo poche o troppo irregolari per ricavare un orario. Prova a esaminare un periodo più lungo.'
       : 'Non ci sono lezioni registrate nel periodo scelto. Riprova più avanti o esamina un periodo più lungo.');
   }
-  return { entries: result.entries, settings: { ...settings, breaks: settings.breaks.map((b) => ({ ...b })) }, analyzedDays: result.analyzedDays, from, to };
+  return { entries: result.entries, settings: { ...settings, breaks: settings.breaks.map((b) => ({ ...b })) }, analyzedDays: result.analyzedDays, from, to, byModel: usesModel ? choices.size > 0 : null };
 }
 
 async function runGenerator(ctx, id) {
@@ -923,8 +1010,8 @@ function hiddenRow(store, item, overridden = false) {
     : `<button class="btn text xs" data-action="tt-test-hide" data-id="${test.id}" data-hide="0" data-unmatched="${item.unmatched ? '1' : '0'}" title="Mostra di nuovo la verifica nell'orario">Mostra</button>`;
   return `<div class="list-item tt-hidden-row"><span class="tt-test-icon">${icon('test')}</span><div class="grow">
     <span class="caption em" style="color:var(--primary)">${esc(fmt.longDay(test.begin))}</span>
-    <strong>${esc(test.title)}</strong>${test.notes ? `<p class="tt-test-notes clamp-3">${esc(test.notes)}</p>` : ''}
-    ${test.authorName ? `<p class="row-caption">${esc(test.authorName)}</p>` : ''}<p class="row-caption reason">${line}</p></div>${action}</div>`;
+    <span class="title-line"><strong>${esc(test.title)}</strong>${smartMark(test)}</span>${test.notes ? `<p class="tt-test-notes clamp-3">${esc(test.notes)}</p>` : ''}
+    ${test.authorName ? `<p class="row-caption">${esc(test.authorName)}</p>` : ''}<p class="row-caption reason">${line}</p>${smartQuestion(test)}</div>${action}</div>`;
 }
 
 function renderHidden(ctx, id) {
@@ -971,7 +1058,7 @@ function renderRules(ctx, id) {
   const tests = ctx.model.agenda.filter((e) => e.kind === 'test');
   const teachers = [...new Set([...tests.map((t) => t.authorName).filter(Boolean), ...rules.teachers])].sort((a, b) => a.localeCompare(b, 'it'));
   const subjects = new Map();
-  for (const t of tests) if (t.subjectName) subjects.set(normalized(t.subjectName), t.subjectName);
+  for (const t of tests) if (t.subjectName) subjects.set(normalized(t.registerSubject ?? t.subjectName), t.subjectName);
   for (const key of rules.subjects) if (!subjects.has(key)) subjects.set(key, key.charAt(0).toLocaleUpperCase('it-IT') + key.slice(1));
   const subjectList = [...subjects.entries()].sort((a, b) => a[1].localeCompare(b[1], 'it'));
   // Come nell'app: la data in una pillola che apre il selettore di Material 3.
@@ -1012,6 +1099,13 @@ function updateRules(ctx, change) {
 }
 
 // MARK: - Azioni
+
+/** Un intervallo di dieci minuti da `start`; `selects`: si apre subito per cambiarlo. */
+function addBreak(s, start, selects) {
+  const rule = { id: newID(), start: Math.min(Math.max(0, start), 23 * 60), duration: 10 };
+  s.settings.breaks.push(rule);
+  if (selects) s.selectedBreak = rule.id;
+}
 
 export const timetableSheetActions = {
   // Dettaglio
@@ -1328,11 +1422,33 @@ export const timetableSheetActions = {
     const v = TimeOfDay.parse(el.value);
     if (v != null) sheetState(ctx, el.dataset.sheet, {}).settings.firstHourStart = v;
   },
+  'tt-gen-first-pick': (ctx, el) => {
+    const input = el.closest('.gen-tile').querySelector('input');
+    input.focus();
+    // Dove manca (o il browser non vuole) si scrive nel campo.
+    try { input.showPicker?.(); } catch { /* resta il fuoco */ }
+  },
+  'tt-gen-choice': (ctx, el) => {
+    const { settings } = sheetState(ctx, el.dataset.sheet, {});
+    const { options, value, set } = generationChoices[el.dataset.choice];
+    const current = value(ctx.prefs, settings);
+    ctx.openMenu(el, options.map(([v, label, subtitle]) => ({
+      label: capFirst(label), subtitle, checked: v === current, run: () => { set(ctx.prefs, settings, v); ctx.update(); },
+    })), { align: 'start' });
+  },
+  'tt-gen-break-select': (ctx, el) => {
+    const s = sheetState(ctx, el.dataset.sheet, {});
+    s.selectedBreak = s.selectedBreak === el.dataset.id ? null : el.dataset.id;
+  },
+  'tt-gen-break-between': (ctx, el) => {
+    const s = sheetState(ctx, el.dataset.sheet, {});
+    navigator.vibrate?.(5);
+    addBreak(s, s.settings.firstHourStart + s.settings.hourLength * Number(el.dataset.hour) - 10, true);
+  },
   'tt-gen-length': (ctx, el) => {
     const g = sheetState(ctx, el.dataset.sheet, {}).settings;
     g.hourLength = Math.min(120, Math.max(30, g.hourLength + Number(el.dataset.delta)));
   },
-  'tt-gen-weeks': (ctx, el) => { sheetState(ctx, el.dataset.sheet, {}).settings.weeks = Number(el.value); },
   'tt-gen-break-start': (ctx, el) => {
     const v = TimeOfDay.parse(el.value);
     if (v != null) sheetState(ctx, el.dataset.sheet, {}).settings.breaks[Number(el.dataset.index)].start = v;
@@ -1341,13 +1457,16 @@ export const timetableSheetActions = {
     const b = sheetState(ctx, el.dataset.sheet, {}).settings.breaks[Number(el.dataset.index)];
     b.duration = Math.min(60, Math.max(5, b.duration + Number(el.dataset.delta)));
   },
-  'tt-gen-break-remove': (ctx, el) => { sheetState(ctx, el.dataset.sheet, {}).settings.breaks.splice(Number(el.dataset.index), 1); },
+  'tt-gen-break-remove': (ctx, el) => {
+    const s = sheetState(ctx, el.dataset.sheet, {});
+    s.settings.breaks.splice(Number(el.dataset.index), 1);
+    s.selectedBreak = null;
+  },
   'tt-gen-break-add': (ctx, el) => {
     const s = sheetState(ctx, el.dataset.sheet, {});
     const g = s.settings;
-    const last = g.breaks.at(-1);
-    const after = last ? last.start + 120 : (s.suggestedBreakStart?.() ?? g.firstHourStart + g.hourLength * 3 - 10);
-    g.breaks.push({ id: newID(), start: Math.min(Math.max(0, after), 23 * 60), duration: 10 });
+    const last = g.breaks.reduce((max, b) => Math.max(max, b.start), -1);
+    addBreak(s, last >= 0 ? last + 120 : (s.suggestedBreakStart?.() ?? g.firstHourStart + g.hourLength * 3 - 10), !!el.dataset.select);
   },
   'tt-gen-break-clear': (ctx, el) => { sheetState(ctx, el.dataset.sheet, {}).settings.breaks = []; },
   'tt-gen-run': (ctx, el) => runGenerator(ctx, el.dataset.sheet),

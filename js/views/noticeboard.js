@@ -8,7 +8,7 @@ import { data } from '../dom.js';
 import { icon } from '../icons.js';
 import { Reminders } from '../reminders.js';
 import { NoticeAction, isDeadline, noticeDateShort, noticeDateTitle, noticeDateWhen } from '../smart/notice-reader.js';
-import { contains, esc, fmt, uniqueSorted } from '../util.js';
+import { contains, esc, fmt, isMetered, uniqueSorted } from '../util.js';
 
 function listState(ctx) {
   return ctx.state('noticeboard', { search: '', category: null, onlyUnread: false, selection: null, readingAll: false });
@@ -52,9 +52,6 @@ function readTitles(ctx) {
   model.noticeDates.readTitles();
 }
 
-/** Gli allegati si leggono da soli solo se scaricarli non costa. */
-const isMetered = () => navigator.connection?.saveData === true || navigator.connection?.type === 'cellular';
-
 /** Cerca le scadenze negli allegati; `asked`: l'ha chiesto l'utente, quindi gli si dice com'è andata. */
 async function readFiles(ctx, notice, { asked = false } = {}) {
   const s = detailState(ctx, notice.id);
@@ -82,6 +79,7 @@ async function readDates(ctx, notice) {
   if (!s.detail || !ctx.prefs.smartNotices) return;
   readTitles(ctx);
   await noticeDates.read(notice, s.detail, false);
+  // Gli allegati si leggono da soli solo se scaricarli non costa.
   if (noticeDates.readable(notice).length && !noticeDates.hasReadAttachments(notice) && !isMetered()) await readFiles(ctx, notice);
 }
 

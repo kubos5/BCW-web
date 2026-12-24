@@ -1,4 +1,4 @@
-// Impostazioni (Generale, Aspetto, Voti, Dashboard, Orario, Notifiche, Account) e pagina Account.
+// Impostazioni (Generale, Aspetto, Funzioni intelligenti, Voti, Dashboard, Orario, Notifiche, Account) e pagina Account.
 // Sugli schermi stretti sono un elenco di sottopagine, su quelli larghi elenco e dettaglio
 // affiancati.
 
@@ -26,6 +26,7 @@ import { reminderPreview } from '../notification-previews.js';
 import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
 import { DebugOverrides } from '../debug.js';
 import { debugPane, debugActions } from './debug-menu.js';
+import { smartPane, smartSettingsActions } from './smart-settings.js';
 
 import { VERSION, Updates } from '../updates.js';
 
@@ -247,6 +248,7 @@ function dashboardPane(ctx) {
       return row(title, select(Object.entries(DashboardMode).map(([k, v]) => [k, v.title]), p.dashboardModeFor(desktop), 'pref-dashboard-mode',
         { label: title, params: { desktop: desktop ? '1' : '' } }), { subtitle: desktop === ctx.wide ? 'In uso ora' : null });
     }),
+    toggleRow('Riassunto della giornata', p.smartSummary, 'pref-smart', { subtitle: 'Verifiche, compiti, eventi e voti in poche frasi', params: { key: 'smartSummary' } }),
     toggleRow('Mostra "Nei prossimi giorni"', p.showUpcomingDays, 'pref-upcoming'),
   ], {
     header: 'Dashboard',
@@ -537,6 +539,8 @@ function accountsPane(ctx) {
 const panes = {
   general: { title: 'Generale', icon: 'gear', tint: 'var(--on-surface-variant)', render: generalPane },
   appearance: { title: 'Aspetto', icon: 'palette', tint: 'var(--tertiary)', render: appearancePane },
+  // 4.2: ciò che BCW ricava dai testi del registro, con le regole o con un modello.
+  smart: { title: 'Funzioni intelligenti', icon: 'sparkles', tint: 'var(--subject-6)', render: (ctx) => smartPane(ctx, { section, toggleRow }) },
   grades: { title: 'Voti', icon: 'graduationCap', tint: 'var(--subject-1)', render: gradesPane },
   dashboard: { title: 'Dashboard', icon: 'dashboard', tint: 'var(--primary)', render: dashboardPane },
   timetable: { title: 'Orario', icon: 'timetable', tint: 'var(--subject-3)', render: timetablePane },
@@ -598,13 +602,14 @@ export const settings = {
     };
     return {
       title: 'Impostazioni',
-      body: `<div class="form">${plusBanner(ctx)}${section([nav('general'), nav('appearance')])}${section(['grades', 'dashboard', 'timetable', 'notifications'].map(nav))}${section([nav('accounts')])}${paneVisible('debug') ? section([nav('debug')]) : ''}</div>`,
+      body: `<div class="form">${plusBanner(ctx)}${section(['general', 'appearance', 'smart'].map(nav))}${section(['grades', 'dashboard', 'timetable', 'notifications'].map(nav))}${section([nav('accounts')])}${paneVisible('debug') ? section([nav('debug')]) : ''}</div>`,
       bottomInset: true,
     };
   },
 
   actions: {
     ...debugActions,
+    ...smartSettingsActions,
     'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },
     'settings-pane': (ctx, el) => {
       const s = ctx.state('settings', {});

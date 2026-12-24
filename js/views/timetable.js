@@ -5,7 +5,7 @@
 
 import {
   pill, emptyState, button, statusBanner, listGroup, segCell, statusChip, axisPage, dayHero, wavyProgress,
-  floatingToolbar, toolbarButton, toolbarSeparator,
+  floatingToolbar, smartMark, toolbarButton, toolbarSeparator,
 } from '../components.js';
 import { calendarBar } from '../calendar-bar.js';
 import { icon } from '../icons.js';
@@ -22,6 +22,7 @@ import {
   detailSheet, editorSheet, generatorSheet, hiddenTestsSheet, seriesSheet, shiftSheet, deleteEntryDialog, timetableSheetActions,
 } from './timetable-sheets.js';
 import { plusTimetableNotice } from '../plus.js';
+import { smartQuestion } from './smart.js';
 
 // MARK: - Stato
 
@@ -771,10 +772,11 @@ export function registerTestRow(store, test, { unmatched = false, hidden = false
   const reason = hidden ? store.hiddenReason(test, unmatched) : null;
   return `<div class="tt-test-row ${hidden ? 'hidden' : ''}">
     <span class="tt-test-icon">${icon('test')}</span>
-    <div class="grow"><strong>${esc(test.title)}</strong>
+    <div class="grow"><span class="title-line"><strong>${esc(test.title)}</strong>${smartMark(test)}</span>
       <p class="tt-test-notes">${esc(test.notes || 'Verifica')}</p>
       ${test.authorName ? `<p class="row-caption">Segnata da ${esc(test.authorName)} su Classeviva</p>` : ''}
-      ${reason ? `<p class="row-caption">${esc(reason.description)}</p>` : ''}</div>
+      ${reason ? `<p class="row-caption">${esc(reason.description)}</p>` : ''}
+      ${smartQuestion(test)}</div>
     <button class="btn text xs" data-action="tt-test-hide" data-id="${test.id}" data-hide="${hidden ? '0' : '1'}" data-unmatched="${unmatched ? '1' : '0'}"
       title="${hidden ? "Mostra di nuovo la verifica nell'orario" : "Nasconde la verifica dall'orario (resta su Classeviva)"}">${hidden ? 'Mostra' : 'Nascondi'}</button></div>`;
 }
@@ -796,6 +798,7 @@ function draftHeader(ctx) {
     <span class="tt-draft-art shaped">${shape('sunny')}${icon('wand')}</span>
     <div class="grow"><strong>Anteprima dell'orario</strong>
       <p>${plural(lessons, '1 lezione ricavata', '# lezioni ricavate')} da ${plural(draft.analyzedDays, '1 giorno', '# giorni')} di registro (${esc(fmt.shortDay(draft.from))} – ${esc(fmt.shortDay(draft.to))})</p>
+      ${draft.byModel == null ? '' : `<p>${draft.byModel ? "L'ha ricavato il modello: dove non era sicuro decidono le ripetizioni." : 'Il modello non ha risposto: decidono le ripetizioni.'}</p>`}
       ${store.draftNeedsFreeAlignment ? "<p class=\"tt-draft-free\">Orari esatti: applicando, l'orario passa all'allineamento libero.</p>" : ''}</div></div>`;
 }
 

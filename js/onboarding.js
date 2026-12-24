@@ -1243,14 +1243,10 @@ function setupPage(ctx) {
   const store = ctx.model.timetable;
   const g = genState(ctx).settings;
   const events = store.timetable.entries.length;
-  const aligned = g.firstHourStart % 30 === 0 && (g.hourLength === 30 || g.hourLength === 60);
-  const footer = store.alignment === 'automatic' && !aligned
-    ? "Con ore così BCW tiene gli orari esatti: applicando l'orario passerà da solo all'allineamento libero, che si cambia in Modifica orario."
-    : 'Le trovi sul diario o sul sito della scuola. Se sbagli, potrai cambiarle e rigenerare.';
   const intro = events > 0 ? `Hai già un orario con ${plural(events, '1 evento', '# eventi')}. Puoi ricavarne un altro` : 'BCW può ricavarlo';
   return stepParts('Crea il tuo orario',
     `${intro} dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.`,
-    stagger(1, `<div class="stack gap-20">${generationFields(ctx, GEN_ID, g, { footer })}</div>`) + errorBox(ob.genError),
+    stagger(1, generationFields(ctx, GEN_ID, g)) + errorBox(ob.genError),
     `<button class="btn filled m wide" data-action="ob-generate"${ob.generating ? ' disabled' : ''}>${ob.generating ? loadingIndicator({ size: 'small' }) : icon('wand')}<span>Crea l'anteprima</span></button>
     <button class="btn text s wide" data-action="ob-next">Lo farò dopo</button>`);
 }

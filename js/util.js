@@ -249,6 +249,9 @@ export function uuid() {
   });
 }
 
+/** La connessione ha un limite di dati, per quello che ne dice il browser (Safari e Firefox non lo dicono). */
+export const isMetered = () => navigator.connection?.saveData === true || navigator.connection?.type === 'cellular';
+
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function groupBy(list, keyFn) {

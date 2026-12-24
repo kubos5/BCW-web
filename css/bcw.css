@@ -3386,6 +3386,75 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .notice-bell.on { border-radius: var(--r-m); background: var(--secondary); color: var(--on-secondary); }
 .notice-bell .icon { width: 22px; height: 22px; }
 
+/* Titolo con l'icona di BCW accanto. */
+.title-line { display: flex; align-items: center; gap: 4px; }
+.title-line .smart-mark { margin-left: 0; }
+
+/* Le impostazioni della generazione dell'orario: due riquadri grandi, la giornata e la frase. */
+.gen-intro { padding: 0 8px; }
+.gen-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.gen-tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 18px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.gen-tile.first { border-radius: var(--r-xl) var(--r-xs) var(--r-xs) var(--r-xs); background: var(--primary-container); color: var(--on-primary-container); cursor: pointer; }
+.gen-tile.length { border-radius: var(--r-xs) var(--r-xl) var(--r-xs) var(--r-xs); background: var(--secondary-container); color: var(--on-secondary-container); }
+.gen-time, .gen-minutes { height: 52px; font-size: clamp(30px, 9.4vw, 44px); line-height: 52px; font-weight: 600; }
+.gen-time { width: 100%; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; outline: none; appearance: none; -webkit-appearance: none; }
+.gen-time::-webkit-calendar-picker-indicator { display: none; }
+.gen-time::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.gen-time::-webkit-datetime-edit { padding: 0; }
+/* Con il browser in una lingua a 12 ore. */
+.gen-time::-webkit-datetime-edit-ampm-field { padding: 0; font-size: 15px; }
+.gen-tile.first:focus-within { box-shadow: inset 0 0 0 2px var(--primary); }
+.gen-minutes { display: flex; align-items: baseline; gap: 6px; }
+.gen-minutes small { font-size: 16px; }
+.gen-change { display: flex; align-items: center; gap: 6px; height: 40px; margin-top: auto; padding: 0; color: inherit; font-size: 14px; font-weight: 600; }
+.gen-change .icon { width: 18px; height: 18px; }
+.gen-steps { display: flex; gap: 8px; margin-top: auto; }
+.gen-step { display: grid; place-items: center; width: 52px; height: 40px; border-radius: 20px; background: color-mix(in srgb, var(--surface) 60%, transparent); color: inherit; transition: border-radius var(--spring-fast-dur) var(--spring-fast); }
+.gen-step:active { border-radius: var(--r-s); }
+.gen-step:disabled { opacity: .38; }
+.gen-step .icon { width: 20px; height: 20px; }
+
+.gen-day { margin-top: 2px; padding: 18px 16px; border-radius: var(--r-xs) var(--r-xs) var(--r-xl) var(--r-xl); background: var(--surface-container-high); }
+/* Il margine lascia posto a metà del primo e dell'ultimo orario, centrati sui bordi delle ore. */
+.gen-strip { padding: 0 10px; }
+.gen-hours { position: relative; display: flex; gap: 2px; height: 60px; }
+.gen-hours > span { flex: 1; display: grid; place-items: center; border-radius: var(--r-xs); background: var(--surface-container-lowest); color: var(--on-surface-variant); font-size: 17px; font-weight: 600; }
+.gen-hours > span:first-child { border-radius: var(--r-l) var(--r-xs) var(--r-xs) var(--r-l); }
+.gen-hours > span:nth-last-child(1 of span) { border-radius: var(--r-xs) var(--r-l) var(--r-l) var(--r-xs); }
+.gen-between { position: absolute; top: 0; bottom: 0; width: 32px; margin-left: -16px; cursor: copy; }
+@media (hover: hover) { .gen-between:hover { background: linear-gradient(var(--tertiary), var(--tertiary)) center / 4px 60% no-repeat; } }
+.gen-pause { --w: max(20px, var(--size)); position: absolute; top: 0; bottom: 0; left: clamp(0px, calc(var(--from) + var(--size) / 2 - var(--w) / 2), calc(100% - var(--w))); width: var(--w); display: grid; place-items: center; border-radius: 10px; background: var(--tertiary-container); color: var(--on-tertiary-container); box-shadow: 0 0 0 2px var(--surface-container-high);
+  transition: left var(--spring-dur) var(--spring), width var(--spring-dur) var(--spring), border-radius var(--spring-fast-dur) var(--spring-fast), background var(--effects-dur) linear; }
+.gen-pause.selected { border-radius: var(--r-s); background: var(--tertiary); color: var(--on-tertiary); }
+.gen-pause .icon { width: 14px; height: 14px; }
+.gen-times { position: relative; height: 16px; margin-top: 6px; }
+.gen-times small { position: absolute; translate: -50% 0; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--on-surface-variant); }
+.gen-breaks { margin-top: 14px; align-items: center; }
+.gen-hint { font-size: 13px; color: var(--on-surface-variant); }
+.gen-break-edit { display: flex; align-items: center; gap: 4px; padding-top: 14px; }
+.gen-break-edit .icon-btn.danger { color: var(--error); }
+.gen-free { display: flex; gap: 12px; padding: 16px 8px 0; font-size: 13px; line-height: 18px; color: var(--on-surface-variant); }
+.gen-free .icon { flex: none; width: 20px; height: 20px; }
+
+.gen-sentence { display: flex; flex-direction: column; gap: 8px; padding: 20px 8px 0; font-size: 17px; font-weight: 450; }
+.gen-sentence p { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.gen-sentence p > span { flex: none; }
+.gen-choice { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 36px; padding: 0 8px 0 12px; border-radius: 18px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 16px; font-weight: 600; transition: border-radius var(--spring-fast-dur) var(--spring-fast); }
+.gen-choice:active { border-radius: var(--r-s); }
+.gen-choice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-choice .icon { flex: none; width: 18px; height: 18px; }
+
+/* Impostazioni › Funzioni intelligenti: il motore, il download e il servizio. */
+.radio { flex: none; position: relative; width: 20px; height: 20px; margin: 0 2px; border: 2px solid var(--on-surface-variant); border-radius: 50%; transition: border-color var(--effects-dur) linear; }
+.radio::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--primary); scale: 0; transition: scale var(--spring-fast-dur) var(--spring-fast); }
+.radio.on { border-color: var(--primary); }
+.radio.on::after { scale: 1; }
+.download-cell { flex-direction: column; align-items: stretch; gap: 10px; }
+.download-cell strong { font-size: 16px; line-height: 24px; font-weight: 500; }
+.download-cell small { font-size: 14px; line-height: 20px; color: var(--on-surface-variant); }
+.smart-consent h3 { font-size: 20px; line-height: 28px; font-weight: 500; overflow-wrap: anywhere; font-variation-settings: "ROND" var(--rond); }
+.smart-consent p { font-size: 14px; line-height: 21px; }
+
 /* I nomi delle materie: la proposta in cima a Materie e il foglio. */
 .names-card { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 12px; border-radius: var(--r-xl); background: var(--secondary-container); color: var(--on-secondary-container); }
 .names-card .shaped { flex: none; width: 44px; height: 44px; --shape-fill: var(--secondary); color: var(--on-secondary); }

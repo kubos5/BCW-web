@@ -389,7 +389,7 @@ const goneTests = { cancelled: 'Annullata', postponed: 'Rinviata', movedTo: 'Spo
  * A destra del titolo di un evento che BCW legge in modo diverso dal registro (4.2): una piccola
  * icona, le stelline o la matita se l'ha corretto l'utente. Toccandola dice cos'è cambiato.
  */
-function smartMark(event) {
+export function smartMark(event) {
   const text = smartCaption(event);
   return text ? `<button class="smart-mark" data-action="smart-mark"${data({ text })} aria-label="${esc(text)}">${icon(event.smart.source === 'user' ? 'edit' : 'sparkles')}</button>` : '';
 }
