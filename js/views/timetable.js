@@ -199,9 +199,10 @@ export const timetable = {
     // Il pulsante del giorno predefinito sta accanto al giorno in grande; nella modifica e nella
     // vista Giorno degli schermi larghi, che non hanno il giorno in grande, nella barra.
     const jump = jumpButton(ctx, day);
-    if ((s.editing || (ctx.wide && mode === 'day')) && !jump.hidden) actions.push({ text: jump.title, action: jump.action, help: jump.help });
+    const showsArrows = ctx.wide && mode === 'day';
+    if ((s.editing || showsArrows) && !jump.hidden) actions.push({ text: jump.title, action: jump.action, help: jump.help, cls: showsArrows ? 'beside-arrows' : '' });
     // Anche le frecce del giorno prima e dopo, a destra di quel pulsante (sui telefoni si scorre di lato).
-    if (ctx.wide && mode === 'day') actions.push({ html: dayArrows('tt-day-step') });
+    if (showsArrows) actions.push({ html: dayArrows('tt-day-step') });
     if (!s.editing) {
       // Passa all'altra vista: l'icona è quella della vista in cui si va.
       const dayLabel = ctx.wide ? 'Vista Settimana' : 'Vista Giorno';

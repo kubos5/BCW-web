@@ -176,13 +176,15 @@ L'orario è salvato nel browser, separato per ogni account (il documento in `loc
 
 ### Su schermi larghi
 
-Il layout dell'app adattato a uno schermo largo, come le app Google sul web: in alto la barra con il logo, la barra di ricerca, Aggiorna, Impostazioni e l'avatar dell'account (che apre il menu degli account); a sinistra la barra di navigazione espansa con tutte le sezioni e i contatori delle cose da leggere o giustificare (si riduce alle sole icone con il pulsante in alto; i gruppi Comunicazioni, Valutazioni, Frequenza e Didattica si chiudono toccandone il titolo, mentre Dashboard, Orario, Voti e Tu restano sempre in vista; la spaziatura delle voci si sceglie in Impostazioni › Aspetto › Barra laterale: Spaziosa, Normale o Compatta); la pagina in un pannello con gli angoli ampi. Pagine a due colonne (Dashboard con la settimana o il mese e i prossimi giorni accanto al giorno, Orario, Voti, dettaglio materia, Scrutini, Anni precedenti, Lezioni), bacheca e impostazioni con elenco e dettaglio affiancati, elenchi in più colonne. In Bacheca, Agenda e Materiale la ricerca della pagina sta nel contenuto. Nelle pagine a più colonne le barre di scorrimento non compaiono, così le colonne mantengono la loro larghezza.
+Il layout dell'app adattato a uno schermo largo, come le app Google sul web: in alto la barra con il logo, la barra di ricerca, Aggiorna, Impostazioni e l'avatar dell'account (che apre il menu degli account); a sinistra la barra di navigazione espansa con le sezioni e i contatori delle cose da leggere o giustificare (si riduce alle sole icone con il pulsante in alto; i gruppi Comunicazioni, Valutazioni, Frequenza e Didattica si chiudono toccandone il titolo; la spaziatura delle voci si sceglie in Impostazioni › Aspetto › Barra laterale: Spaziosa, Normale o Compatta); la pagina in un pannello con gli angoli ampi. Pagine a due colonne (Dashboard con la settimana o il mese e i prossimi giorni accanto al giorno, Orario, Voti, dettaglio materia, Scrutini, Anni precedenti, Lezioni), bacheca e impostazioni con elenco e dettaglio affiancati, elenchi in più colonne. In Bacheca, Agenda e Materiale la ricerca della pagina sta nel contenuto. Nelle pagine a più colonne le barre di scorrimento non compaiono, così le colonne mantengono la loro larghezza.
+
+La barra di navigazione si può riordinare: da "Personalizza", in fondo alla barra o in Impostazioni › Aspetto › Barra laterale, le voci si trascinano (o si spostano con ↑ e ↓) anche da un gruppo all'altro, i gruppi cambiano ordine e ciò che non serve si nasconde; lo stesso dal menu contestuale di una voce. Dashboard e Tu ci sono sempre. Bacheca, Note, Assenze, Agenda e le altre sezioni sono pagine di Tu, con la freccia indietro che ci riporta, quindi una voce nascosta si apre comunque da lì. Con un account BCW la disposizione si sincronizza tra i browser, insieme all'aspetto.
 
 BCW si usa anche con la sola tastiera: `?` apre l'elenco di tutte le scorciatoie (anche da Impostazioni › Generale e dal menu dell'account), scritte come sulla tastiera del computer. Le principali:
 
 - Ctrl+K (⌘K sul Mac), Ctrl+F o `/` per cercare; con ↓ si passa ai risultati
 - in Dashboard e Orario ← e → per il giorno prima e quello dopo, Maiusc+← e Maiusc+→ per la settimana, Alt+T per il giorno predefinito, Alt+G per scegliere una data, Alt+V per cambiare vista
-- Alt+1…9 per le sezioni, nell'ordine della barra laterale (con la scheda Orario nascosta Alt+1…3 per Dashboard, Voti e Tu)
+- Alt+1…4 per Dashboard, Orario, Voti e Tu, nell'ordine in cui compaiono (Alt+1…3 se una è nascosta), Alt+5…9 per Bacheca, Note, Assenze, Agenda e Materiale, ovunque siano nella barra laterale
 - nell'Orario Alt+N per un nuovo evento, Alt+E per Modifica orario, Invio per finire
 - Alt+R per aggiornare, Alt+A per gli account, Alt+I per le Impostazioni, Alt+B per la barra laterale, Alt+M per il menu di un elemento, Esc per chiudere o tornare indietro
 
@@ -227,6 +229,7 @@ js/
 ├── app.js            Shell: navigazione, barre, menu, fogli, dialoghi, scorciatoie
 ├── api.js            Client Classeviva, proxy, cache offline (IndexedDB)
 ├── keyboard.js       Tastiera: scorciatoie, layout, fuoco
+├── sidebar.js        Barra laterale: ordine dei gruppi e delle voci, voci nascoste
 ├── cloud.js          Account BCW: server, richieste a BCW-api, sincronizzazione di impostazioni, orario e file
 ├── models.js         Modelli decodificati in modo tollerante
 ├── smart/            Funzioni intelligenti: regole per agenda, circolari, ricerca, studio, previsione e orario
@@ -264,7 +267,7 @@ js/
 config.json           Proxy e server BCW predefiniti
 server.js             Server statico e proxy (Node, senza dipendenze)
 proxy/                Proxy come Cloudflare Worker
-test/                 Prove delle funzioni intelligenti e delle scorciatoie (`npm test`, senza dipendenze)
+test/                 Prove delle funzioni intelligenti, delle scorciatoie e della barra laterale (`npm test`, senza dipendenze)
 sw.js                 Service worker per l'uso offline
 logo/                 Logo (la scritta BCW con la barra sotto), in SVG
 icons/                Icona dell'app (dai tracciati di js/app-icon.js) e favicon con la linea

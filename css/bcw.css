@@ -2021,6 +2021,7 @@ kbd {
 .day-arrows .icon-btn:first-child { border-radius: var(--outer) var(--inner) var(--inner) var(--outer); }
 .day-arrows .icon-btn:last-child { border-radius: var(--inner) var(--outer) var(--outer) var(--inner); }
 .day-arrows .icon-btn:active { --outer: 12px; --inner: 4px; }
+.bar-text.beside-arrows { --h: 40px; }
 /* "Domani" compare e sparisce al suo posto. */
 .day-jump { flex: none; transition: border-radius var(--spring-fast-dur) var(--spring-fast), opacity var(--effects-dur) var(--effects), transform var(--spring-dur) var(--spring), visibility 0s; }
 .day-jump.gone { opacity: 0; transform: scale(.6); visibility: hidden; transition: opacity var(--effects-fast-dur) var(--effects), transform var(--effects-dur) var(--effects), visibility 0s var(--effects-dur); }
