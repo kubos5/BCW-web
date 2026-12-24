@@ -15,11 +15,12 @@ import { isSearchable, testTopic } from '../topic.js';
 import { CloudModel, EngineError, isComplete, serviceHost } from './cloud.js';
 import { fingerprint } from './text-hash.js';
 import { Gemma } from './gemma.js';
+import { PowerSaving } from './power.js';
 import * as prompts from './prompts.js';
 import { eventReading, noticeReading, readEventKind, readNoticeActions, readSimilar, similarReading, withReadings } from './readings.js';
 import { SmartDebug, SmartTask } from './tuning.js';
 
-/** Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Motore). Vale solo per questo browser. */
+/** Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Modello). Vale solo per questo browser. */
 export const EngineKind = {
   rules: { title: 'Solo regole' },
   device: { title: 'Su questo computer' },
@@ -50,6 +51,14 @@ const chunked = (list, size) => Array.from({ length: Math.ceil(list.length / siz
 const byDay = (a, b) => a.day - b.day;
 const eventKey = (e) => `${e.id}:${fingerprint(e.notes)}`;
 
+/** Quanto spesso si guarda se il risparmio energetico è cominciato o finito, mentre BCW è in vista. */
+const POWER_CHECK = 60_000;
+
+/** Con il risparmio energetico un modello sul computer non lavora: non è un errore, la pagina lo dice da sé. */
+export class EnginePaused extends EngineError {
+  constructor() { super('Il modello è in pausa con il risparmio energetico.'); }
+}
+
 export class SmartAssistant {
   constructor(model) {
     this.model = model;
@@ -60,6 +69,11 @@ export class SmartAssistant {
     /** Quale motore non ha risposto l'ultima volta e perché: `{ engine, message }`. */
     this.failure = null;
     this.gemma = new Gemma(() => this.changed(), () => this.refresh());
+    this.power = new PowerSaving(() => this.powerChanged());
+    /** Ferma le domande in corso quando comincia il risparmio energetico. */
+    this.pause = new AbortController();
+    /** Domande in corso a un modello sul computer. */
+    this.asking = 0;
     /** Un motore finto per le prove. */
     this.testGenerator = null;
     this.job = null;
@@ -68,7 +82,15 @@ export class SmartAssistant {
     /** Le parole suggerite per le ultime ricerche. */
     this.related = new Map();
     this.clearResults();
-    globalThis.document?.addEventListener('visibilitychange', () => { if (this.canWork() && this.isWaiting) this.refresh(); });
+    const { document } = globalThis;
+    if (!document) return;
+    // Il risparmio si accende di solito dalle impostazioni del computer: tornando su BCW si guarda subito.
+    globalThis.addEventListener('focus', () => this.checkPower(true));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden') this.checkPower(true);
+      if (this.canWork() && this.isWaiting) this.refresh();
+    });
+    setInterval(() => this.checkPower(), POWER_CHECK);
   }
 
   clearResults() {
@@ -99,6 +121,7 @@ export class SmartAssistant {
 
   failed(generator, error) {
     if (!(error instanceof EngineError)) throw error;
+    if (error instanceof EnginePaused) return;
     this.failure = { engine: generator.id, message: error.message };
     this.changed();
   }
@@ -143,23 +166,72 @@ export class SmartAssistant {
 
   // MARK: Motore al lavoro
 
-  /** Il motore pronto a rispondere, se la domanda (`task`) non è spenta nel menu di debug. */
-  generator(task = null) {
+  /**
+   * Il motore scelto e pronto, se la domanda (`task`) non è spenta nel menu di debug. Anche in pausa: ciò che ha già letto
+   * vale sempre. Per fargli domande c'è `generator()`.
+   */
+  engine(task = null) {
     if (task && SmartDebug.isOff(task)) return null;
     if (this.testGenerator) return this.testGenerator;
     if (this.chosen === 'device') return this.gemma.isReady ? this.gemma : null;
     return this.chosen === 'cloud' && this.hasConsent ? new CloudModel(this.service) : null;
   }
 
+  /** Il motore a cui si possono fare domande adesso. */
+  generator(task = null) {
+    const engine = this.engine(task);
+    return engine && !this.pauses(engine) ? engine : null;
+  }
+
   /** C'è un modello che scrive: può proporre i nomi delle materie e ricavare l'orario. */
   get canWrite() { return this.generator() != null; }
+  /** C'è un modello, anche in pausa: ciò che ha già risposto si può usare. */
+  get hasAnswers() { return this.engine() != null; }
+
+  // MARK: Risparmio energetico
+
+  /** Le regole e il servizio online non c'entrano: si fermano solo i modelli sul computer (richiesta dell'utente). */
+  pauses(engine) { return this.power.isOn && !engine.isRemote; }
+  get isPaused() {
+    const engine = this.engine();
+    return engine != null && this.pauses(engine);
+  }
+
+  /** Mentre un modello lavora lo schermo rallenta da sé: si misura solo tra una domanda e l'altra. */
+  async checkPower(again = false) {
+    if (!this.asking && this.engine()?.isRemote === false) await this.power.check(again);
+  }
+
+  powerChanged() {
+    if (this.power.isOn) {
+      this.pause.abort(new EnginePaused());
+      this.pause = new AbortController();
+      this.gemma.unload();
+    }
+    this.changed();
+    // Finito il risparmio, il modello legge ciò che nel frattempo era rimasto indietro.
+    if (this.engine()?.isRemote === false) this.refresh();
+  }
+
+  /** Una risposta del motore; un modello sul computer si ferma se intanto comincia il risparmio energetico. */
+  async answer(generator, prompt, maxTokens, signal) {
+    if (generator.isRemote) return generator.generate(prompt, maxTokens, signal);
+    await this.checkPower();
+    if (this.pauses(generator)) throw new EnginePaused();
+    this.asking += 1;
+    try {
+      return await generator.generate(prompt, maxTokens, signal ? AbortSignal.any([signal, this.pause.signal]) : this.pause.signal);
+    } finally {
+      this.asking -= 1;
+    }
+  }
 
   /** Una domanda al motore; il menu di debug tiene le ultime con la risposta. */
   async ask(generator, task, prompt, { maxTokens = SmartDebug.maxTokens(task), signal = null } = {}) {
     const start = performance.now();
     const record = (answer, error) => SmartDebug.record(task, generator.id, prompt, answer, error, Math.round(performance.now() - start));
     try {
-      const answer = await generator.generate(prompt, maxTokens, signal);
+      const answer = await this.answer(generator, prompt, maxTokens, signal);
       record(answer, null);
       return answer;
     } catch (error) {
@@ -183,6 +255,7 @@ export class SmartAssistant {
     const job = new AbortController();
     this.job = job;
     this.isWaiting = false;
+    this.checkPower();
     try {
       await this.readAgenda(job.signal);
       await this.describeEvents(job.signal);
@@ -190,8 +263,8 @@ export class SmartAssistant {
       if (!job.signal.aborted && this.generator()) this.failure = null;
     } catch (error) {
       if (job.signal.aborted) return;
-      const generator = this.generator();
-      if (generator) this.failed(generator, error);
+      const engine = this.engine();
+      if (engine) this.failed(engine, error);
       else if (!(error instanceof EngineError)) throw error;
     } finally {
       if (this.job === job) this.job = null;
@@ -208,6 +281,7 @@ export class SmartAssistant {
 
   /** Con la pagina nascosta un modello consumerebbe batteria o credito senza che nessuno guardi: riprende tornando su BCW. */
   canWork() {
+    if (this.isPaused) return false;
     const visible = globalThis.document?.visibilityState !== 'hidden';
     if (!visible) this.isWaiting = true;
     return visible;
@@ -264,7 +338,7 @@ export class SmartAssistant {
     const { model } = this;
     const session = model.client;
     if (!session) return;
-    const generator = this.generator('events');
+    const generator = this.engine('events');
     if (!model.preferences.smartEvents || (!generator && !this.shared)) return this.setGuesses(new Map());
     const today = startOfDay(new Date());
     const from = addDays(today, -SmartDebug.value('pastDays'));
@@ -302,7 +376,7 @@ export class SmartAssistant {
     const { model } = this;
     const session = model.client;
     if (!session || signal.aborted) return;
-    const generator = this.generator('phrases');
+    const generator = this.engine('phrases');
     if (!generator || !model.preferences.smartSummary) {
       if (this.phrases.size) { this.phrases = new Map(); this.changed(); }
       return;
@@ -350,7 +424,7 @@ export class SmartAssistant {
   /** Nomi più corti per le materie che le regole non sanno accorciare (id → nome). Li decide l'utente: qui si propongono soltanto. */
   async subjectNames(subjects) {
     const session = this.model.client;
-    const generator = this.generator('subjects');
+    const generator = this.engine('subjects');
     const long = subjects.filter((s) => shortSubject(registerNameOf(s)) === registerNameOf(s) && registerNameOf(s).length >= LONG_NAME).slice(0, 20);
     if (!session || !generator || !long.length) return new Map();
     const names = long.map(registerNameOf);
@@ -381,7 +455,7 @@ export class SmartAssistant {
    */
   async readNoticeDates(notice, doubts) {
     const session = this.model.client;
-    const generator = this.generator('notices');
+    const generator = this.engine('notices');
     if (session && generator) {
       const key = `${notice.id}:${fingerprint(doubts.map((d) => d.quote).join('\n'))}`;
       const { answer, isFresh } = await this.answerOnce(session, generator, 'notices', key, prompts.noticeDatesPrompt(notice.title, doubts.map((d) => d.quote)), 200);
@@ -401,7 +475,7 @@ export class SmartAssistant {
     const { model } = this;
     const session = model.client;
     if (!session || signal.aborted) return;
-    const generator = this.generator('similar');
+    const generator = this.engine('similar');
     const today = startOfDay(new Date());
     const until = addDays(today, SmartDebug.value('testDays'));
     const tests = !generator && !this.shared ? [] : model.agenda.filter((e) => isActiveTest(e) && e.day >= today && e.day <= until && e.subjectId != null)

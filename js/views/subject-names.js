@@ -14,10 +14,13 @@ function proposalsFor(ctx) {
   const { model } = ctx;
   if (ctx.prefs.subjectProposalsHidden || !model.subjects.length) return new Map();
   const found = subjectNameProposals(model.subjects);
-  if (!model.smart.canWrite) return found;
-  const s = ctx.state('subject-proposals', { subjects: null, names: null });
-  if (s.subjects !== model.subjects) {
+  const { hasAnswers, canWrite } = model.smart;
+  if (!hasAnswers) return found;
+  const s = ctx.state('subject-proposals', { subjects: null, canWrite: false, names: null });
+  // Dopo una pausa il modello risponde a ciò che era rimasto indietro.
+  if (s.subjects !== model.subjects || s.canWrite !== canWrite) {
     s.subjects = model.subjects;
+    s.canWrite = canWrite;
     model.shortSubjectNames().then((names) => { s.names = names; ctx.update(); });
   }
   return s.names ?? found;

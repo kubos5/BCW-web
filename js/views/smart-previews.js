@@ -1,7 +1,7 @@
-// Le anteprime delle funzioni intelligenti nell'introduzione (4.2, come in BCW per Android): avvisi finti di
+// Le anteprime delle funzioni intelligenti nell'introduzione e nelle Impostazioni (4.2, come in BCW per Android): avvisi finti di
 // domani letti dalle regole vere di BCW, disegnati come nella Dashboard. Mostrano ciò che farebbe davvero.
 
-import { agendaEventRow } from '../components.js';
+import { agendaEventRow, statusChip } from '../components.js';
 import { icon } from '../icons.js';
 import { parseAgendaEvent, parseSubject } from '../models.js';
 import { readAgenda, smartContext } from '../smart/agenda.js';
@@ -48,3 +48,7 @@ export function modelReadingPreview(withModel) {
     eventCard(read(unclear(), withModel ? 'test' : null), 'pv-model'),
   ]);
 }
+
+/** Dove un modello aggiunge qualcosa alle regole. */
+const MODEL_EXTRAS = [['Avvisi ambigui', 'test'], ['Ricerca estesa', 'search'], ['Orario preciso', 'timetable'], ['Nomi più corti', 'library']];
+export const modelExtras = () => `<div class="model-extras">${MODEL_EXTRAS.map(([text, iconName]) => statusChip(text, iconName)).join('')}</div>`;

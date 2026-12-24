@@ -1,58 +1,69 @@
-// Impostazioni › Funzioni intelligenti (4.2, come in BCW per Android): che cosa ricava BCW dai testi del
-// registro e chi aiuta le regole, un modello su questo computer o un servizio con la chiave dell'utente.
-// A che punto è il modello e il foglio del servizio servono anche all'introduzione.
+// Impostazioni › Funzioni intelligenti (4.2, disposizione di BCW per Android): in alto chi legge il registro, con il suo
+// stato, e sotto che cosa fa per te, un riquadro per funzione con un esempio. Tutto ciò che riguarda i modelli (scelta,
+// download, chiave, pausa con il risparmio energetico) sta nella sottopagina Modello; la scelta e lo stato li usa anche
+// l'introduzione.
 
-import { listGroup, listItem, statusBanner, toggle, wavyProgress } from '../components.js';
+import { listGroup, listItem, pill, statusBanner, toggle, wavyProgress } from '../components.js';
 import { data } from '../dom.js';
 import { icon } from '../icons.js';
-import { EngineKind } from '../smart/engine/assistant.js';
+import { shape } from '../shapes.js';
 import { CloudModel, EngineError, isComplete, serviceBase } from '../smart/engine/cloud.js';
 import { gemmaFile, isComputer } from '../smart/engine/gemma.js';
 import { esc, isMetered } from '../util.js';
+import { modelExtras, modelReadingPreview } from './smart-previews.js';
 
 const formIcon = (name, color) => `<span class="form-icon"${color ? ` style="color:${color}"` : ''}>${icon(name)}</span>`;
 
 export const sizeText = (bytes) => (bytes < 1e9 ? `${Math.floor(bytes / 1e6)} MB` : `${(bytes / 1e9).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`);
 
 /** Riga con un'azione e una spiegazione sotto. */
-const actionRow = (title, subtitle, action, iconName, { destructive = false, disabled = false } = {}) => listItem({
-  title, subtitle, action, disabled, leading: formIcon(iconName), cls: `form-button multiline ${destructive ? 'danger' : ''}`,
+const actionRow = (title, subtitle, action, iconName, { destructive = false } = {}) => listItem({
+  title, subtitle, action, leading: formIcon(iconName), cls: `form-button multiline ${destructive ? 'danger' : ''}`,
 });
 
-// MARK: - Motore
+// MARK: - Chi legge il registro
 
-/** Si può scegliere un modello su questo dispositivo? Sui telefoni no: chiuderebbero la pagina. */
-export const offersGemma = () => isComputer();
+const choices = {
+  rules: { title: 'Solo regole', name: 'Le regole di BCW', icon: 'tune' },
+  device: { title: 'Gemma 4', name: 'Gemma 4', icon: 'memory' },
+  cloud: { title: 'Servizio con la tua chiave', name: 'Il tuo servizio', icon: 'cloud' },
+};
 
-const kindIcons = { rules: 'tune', device: 'memory', cloud: 'cloud' };
+/** Quello scelto. Un browser che non regge più il modello usa le regole. */
+export const choiceOf = (smart) => (smart.chosen === 'device' && !smart.gemma.isSupported ? 'rules' : smart.chosen);
 
-/** Una riga per scegliere chi aiuta le regole; `badge`: una pillola prima del cerchio. */
-export const engineChoice = (smart, kind, title, subtitle, badge = '') => `<button class="list-item multiline" role="radio" aria-checked="${smart.chosen === kind}" data-action="smart-engine"${data({ kind })}>
-  ${formIcon(kindIcons[kind])}<span class="li-text"><strong>${esc(title)}</strong><small>${esc(subtitle)}</small></span>${badge}
-  <span class="radio ${smart.chosen === kind ? 'on' : ''}"></span></button>`;
+/** L'errore dell'ultima domanda al motore scelto. */
+const errorOf = (smart) => ({ device: () => smart.errorOf(smart.gemma.id), cloud: () => smart.errorOf(new CloudModel(smart.service).id) }[choiceOf(smart)]?.() ?? null);
 
-function engineSection(ctx) {
+/** Perché il modello è in pausa: quando la batteria si legge, si sa. */
+export const pauseReason = (smart) => (smart.power.isLowBattery ? 'la batteria quasi scarica' : 'il risparmio energetico');
+
+/** La scelta, nelle Impostazioni e nell'introduzione. Il servizio online chiede prima i suoi dati e il consenso. */
+export function engineChoices(ctx, footer) {
   const { smart } = ctx.model;
+  const { gemma } = smart;
+  if (gemma.isSupported) ctx.task('gemma-gpu', () => gemma.findGPU());
+  // Senza la scheda grafica il modello è troppo lento per consigliarlo.
+  const recommended = gemma.isSupported && !gemma.isSlow ? 'device' : 'rules';
   const subtitles = {
-    rules: 'Nessun modello, niente da scaricare',
-    device: 'I testi non escono dal computer',
+    rules: 'Niente da scaricare',
+    device: gemma.isReady ? 'Sul computer, da dove i testi non escono' : `${sizeText(gemmaFile.bytes)}, i testi restano sul computer`,
     cloud: smart.serviceIsComplete ? `${smart.serviceHost} · ${smart.service.model}` : 'Un servizio online scelto da te',
   };
-  const kinds = Object.keys(EngineKind).filter((kind) => kind !== 'device' || offersGemma() || smart.chosen === 'device');
-  const rows = kinds.map((kind) => engineChoice(smart, kind, EngineKind[kind].title, subtitles[kind]));
-  const sharing = smart.shared
-    ? 'Ciò che capisce arriva agli altri dispositivi del tuo account BCW, senza i testi: con le regole vedi le risposte del loro modello.'
-    : 'La scelta vale solo per questo browser.';
-  return listGroup(rows, {
-    header: 'Motore',
-    footer: `Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano, cerca per significato, accorcia i nomi delle materie e ricava l'orario. ${sharing}`,
-  }) + (smart.chosen === 'device' ? gemmaSection(ctx) : smart.chosen === 'cloud' ? serviceSection(ctx) : '');
+  const chosen = choiceOf(smart);
+  const rows = Object.entries(choices).filter(([kind]) => kind !== 'device' || gemma.isSupported).map(([kind, c]) => `<button class="list-item multiline" role="radio" aria-checked="${kind === chosen}" data-action="smart-engine"${data({ kind })}>
+    ${formIcon(c.icon)}<span class="li-text"><strong>${esc(c.title)}</strong><small>${esc(subtitles[kind])}</small></span>${kind === recommended ? pill('Consigliato', { color: 'var(--tertiary)' }) : ''}
+    <span class="radio ${kind === chosen ? 'on' : ''}"></span></button>`);
+  return listGroup(rows, { footer, attrs: ' role="radiogroup" aria-label="Chi legge il registro"' });
 }
 
-/**
- * A che punto è il modello, con gli stessi testi nelle Impostazioni e nell'introduzione: `missing` (da scaricare, con
- * `failed` se l'ultima volta non è riuscito), `arriving` o `ready`.
- */
+/** Come sta il motore scelto e, sotto, ciò che si può fare. */
+const statusCell = (iconName, title, detail, { problem = false, progress = null, buttons = [] } = {}) => `<div class="list-item smart-status" data-key="smart-status"><div class="row gap-16">
+    ${formIcon(iconName, problem ? 'var(--error)' : 'var(--primary)')}<span class="li-text"><strong>${esc(title)}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}</span></div>
+  ${progress == null ? '' : wavyProgress(progress, 1, { label: title })}${buttons.length ? `<div class="smart-status-buttons">${buttons.join('')}</div>` : ''}</div>`;
+const statusButton = (title, action, style = 'tonal', { disabled = false } = {}) => `<button class="btn ${style}" data-action="${action}"${disabled ? ' disabled' : ''}>${esc(title)}</button>`;
+
+/** A che punto è il modello: `missing` (da scaricare, con `failed` se l'ultima volta non è riuscito), `arriving` o `ready`. */
 export function gemmaInstall(gemma) {
   const { state } = gemma;
   const amount = `${sizeText(state.bytes)} di ${sizeText(gemmaFile.bytes)}`;
@@ -71,59 +82,78 @@ export function gemmaInstall(gemma) {
   }
 }
 
-export const downloadCell = ({ title, progress, detail }) => `<div class="list-item download-cell" data-key="gemma-download"><strong>${esc(title)}</strong>${wavyProgress(progress, 1, { label: title })}<small>${esc(detail)}</small></div>`;
-
-function gemmaSection(ctx) {
+/** Lo stato di Gemma; nelle Impostazioni con i suoi comandi, nell'introduzione li ha la pagina. */
+export function gemmaStatus(ctx, { actions }) {
   const { smart } = ctx.model;
   const { gemma } = smart;
-  if (!gemma.isSupported) {
-    return listGroup([listItem({
-      title: isComputer() ? 'Questo browser non può usare un modello' : 'Il modello funziona solo sui computer', cls: 'multiline', leading: formIcon('info'),
-      subtitle: isComputer() ? 'Serve un browser aggiornato e almeno 4 GB di memoria. BCW continua con le regole.' : "Sui telefoni c'è nell'app di BCW per Android. Qui BCW continua con le regole.",
-    })], { header: 'Gemma 4' });
-  }
   const install = gemmaInstall(gemma);
-  const rows = [];
-  if (install.type === 'missing') rows.push(actionRow(install.title, install.detail, 'gemma-download', 'download'));
-  else if (install.type === 'arriving') rows.push(downloadCell(install));
-  else rows.push(listItem({ title: install.title, subtitle: install.detail, leading: formIcon('checkCircle', 'var(--primary)'), cls: 'multiline' }));
-  if (gemma.state.type === 'downloading') rows.push(listItem({ title: 'Ferma', action: 'gemma-cancel', leading: formIcon('x'), cls: 'form-button' }));
-  if (gemma.isReady || (install.type === 'missing' && gemma.state.bytes > 0)) {
-    rows.push(actionRow('Elimina Gemma 4', `Libera ${sizeText(gemma.state.bytes)}`, 'gemma-delete', 'trash', { destructive: true }));
+  const buttons = [];
+  const remove = statusButton('Elimina Gemma 4', 'gemma-delete', 'text danger-text');
+  if (install.type === 'missing') {
+    if (actions) buttons.push(statusButton(install.title, 'gemma-download', 'filled'), gemma.state.bytes > 0 ? remove : '');
+    return statusCell(install.failed ? 'alertCircle' : 'download', install.failed ? 'Non si è scaricato' : 'Da scaricare', install.detail, { problem: install.failed, buttons });
   }
-  const note = gemma.isReady
-    ? 'Lavora sul tuo computer, solo mentre BCW è aperta, e al lavoro usa circa 2 GB di memoria.'
-    : "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano: lo stesso dell'app per Android. Scaricato una volta, lavora sul tuo computer.";
-  const speed = gemma.isSlow ? ' Questo browser non usa la scheda grafica: una risposta può volere un minuto o più.' : '';
-  return listGroup(rows, { header: 'Gemma 4', footer: smart.errorOf(gemma.id) ?? note + speed });
+  if (install.type === 'arriving') {
+    if (actions && gemma.state.type === 'downloading') buttons.push(statusButton('Ferma', 'gemma-cancel'));
+    return statusCell('download', install.title, install.detail, { progress: install.progress, buttons });
+  }
+  if (actions) buttons.push(remove);
+  if (smart.isPaused) {
+    if (actions) buttons.unshift(statusButton('Riprendi lo stesso', 'smart-ignore-power'));
+    return statusCell('leaf', 'In pausa', smart.power.isLowBattery
+      ? 'La batteria è quasi scarica: Gemma 4 riprende da solo quando la ricarichi, intanto lavorano le regole.'
+      : 'Il computer sembra in risparmio energetico: Gemma 4 riprende da solo quando finisce, intanto lavorano le regole.', { buttons });
+  }
+  const error = smart.errorOf(gemma.id);
+  return statusCell(error ? 'alertCircle' : 'checkCircle', error ? 'Non ha risposto' : install.title, error ?? install.detail, { problem: error != null, buttons });
 }
 
-// MARK: - Servizio con la chiave dell'utente
+export const slowNote = (gemma) => (gemma.isSlow ? 'Questo browser non usa la scheda grafica: una risposta può volere un minuto o più.' : '');
 
 const SERVICE = 'smart-service';
 const TESTING = 'smart-testing';
 
-function serviceSection(ctx) {
+function serviceStatus(ctx) {
   const { smart } = ctx.model;
-  const host = smart.serviceHost;
+  const remove = statusButton('Elimina la chiave', 'service-delete', 'text danger-text');
+  if (!smart.serviceIsComplete) return statusCell('key', 'Manca la chiave', 'Non resta salvata in questo browser: finché non la riscrivi lavorano le regole.', { problem: true, buttons: [statusButton('Scrivi la chiave', 'service-edit', 'filled'), remove] });
   const testing = ctx.app.viewState.has(TESTING);
-  const rows = [];
-  // Il consenso di una versione che mandava meno cose non basta più: finché non si rivede lavorano le regole.
-  if (smart.serviceIsComplete && !smart.hasConsent) rows.push(actionRow('Rivedi cosa esce dal browser', 'È cambiato: fino ad allora lavorano le regole', 'service-consent', 'info'));
-  const missingKey = !smart.serviceIsComplete;
-  rows.push(listItem({
-    title: 'Indirizzo, modello e chiave', subtitle: missingKey ? 'Manca la chiave: scrivila di nuovo' : `${host} · ${smart.service.model}`, action: 'service-edit', leading: formIcon('key'), cls: 'multiline',
-    trailing: icon('chevronRight', { cls: 'trailing-icon' }),
-  }));
-  if (smart.hasConsent) rows.push(actionRow(testing ? 'Provo il servizio…' : 'Prova il servizio', "Manda una frase d'esempio, non i tuoi dati", 'service-test', 'send', { disabled: testing }));
-  rows.push(listItem({ title: 'Elimina la chiave', action: 'service-delete', leading: formIcon('trash'), cls: 'form-button danger' }));
-  const where = smart.service.keepsKey ? 'La chiave resta in questo browser, non cifrata, e non si sincronizza.' : 'La chiave resta solo finché BCW è aperta.';
-  return listGroup(rows, {
-    header: 'Il tuo servizio',
-    footer: (missingKey ? null : smart.errorOf(new CloudModel(smart.service).id))
-      ?? `BCW parla direttamente con ${host}: valgono le sue condizioni, la sua età minima e i suoi prezzi. ${where}`,
-  });
+  const buttons = [statusButton('Modifica', 'service-edit'), statusButton(testing ? 'Provo…' : 'Prova', 'service-test', 'tonal', { disabled: testing }), remove];
+  // Il consenso di una versione che mandava meno cose non basta più.
+  if (!smart.hasConsent) return statusCell('info', 'È cambiato cosa esce dal browser', 'Finché non lo rivedi lavorano le regole.', { problem: true, buttons: [statusButton('Rivedi cosa esce', 'service-consent', 'filled'), buttons[0], remove] });
+  const error = errorOf(smart);
+  return statusCell(error ? 'alertCircle' : 'cloud', error ? 'Il servizio non ha risposto' : smart.serviceHost, error ?? 'I testi che servono vanno lì, senza passare da BCW.', { problem: error != null, buttons });
 }
+
+const sentences = (...texts) => texts.filter(Boolean).join(' ');
+
+/** Impostazioni › Funzioni intelligenti › Modello: la scelta, come sta quello scelto con i suoi comandi e che cosa cambia con un modello. */
+function modelPane(ctx) {
+  const { smart } = ctx.model;
+  const { gemma } = smart;
+  const chosen = choiceOf(smart);
+  const unsupported = gemma.isSupported ? '' : isComputer()
+    ? 'Questo browser non può usare un modello suo: ne serve uno aggiornato, con almeno 4 GB di memoria.'
+    : "Un modello sul dispositivo qui funziona solo sui computer; sui telefoni c'è nell'app di BCW per Android.";
+  const parts = [engineChoices(ctx, sentences(unsupported, smart.shared && chosen === 'rules' ? 'Ciò che capisce un modello sugli altri dispositivi del tuo account BCW arriva anche qui.' : ''))];
+  const shares = smart.shared ? 'Ciò che capisce arriva agli altri dispositivi del tuo account BCW, senza i testi.' : '';
+  if (chosen === 'device') {
+    parts.push(listGroup([gemmaStatus(ctx, { actions: true })], {
+      footer: sentences('È un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Lavora solo mentre BCW è aperta, con circa 2 GB di memoria.', slowNote(gemma), shares),
+    }));
+  } else if (chosen === 'cloud') {
+    parts.push(listGroup([serviceStatus(ctx)], {
+      footer: sentences(`Valgono le condizioni, l'età minima e i prezzi del servizio. La chiave resta ${smart.service.keepsKey ? 'in questo browser, non cifrata' : 'solo finché BCW è aperta'}; la prova manda una frase d'esempio, non i tuoi dati.`, shares),
+    }));
+  }
+  // Con le regole o il servizio Gemma resta nel browser: chi non lo vuole più riprende lo spazio da qui.
+  if (chosen !== 'device' && gemma.state.bytes > 0) parts.push(listGroup([actionRow('Elimina Gemma 4', `Non lo usi e occupa ${sizeText(gemma.state.bytes)}`, 'gemma-delete', 'trash', { destructive: true })]));
+  return `${parts.join('')}<div class="stack gap-12">${modelReadingPreview(chosen !== 'rules')}${modelExtras()}</div>`;
+}
+
+export const smartSubpanes = { 'smart-model': { title: 'Modello', parent: 'smart', render: modelPane } };
+
+// MARK: - Servizio con la chiave dell'utente
 
 /** Prima i dati del servizio (`edits`), poi il consenso: cosa gli arriva e cosa no. */
 export function openService(ctx, { edits }) {
@@ -185,19 +215,54 @@ async function testService(ctx) {
 
 // MARK: - La pagina
 
-export function smartPane(ctx, { section, toggleRow }) {
+/** Il motore scelto e come sta: tutto il riquadro apre Modello. */
+function readerCard(ctx) {
+  const { smart } = ctx.model;
+  const chosen = choiceOf(smart);
+  const note = (iconName, text) => `<span class="smart-reader-note">${icon(iconName)}<span>${esc(text)}</span></span>`;
+  const status = () => {
+    if (chosen === 'rules') return note('checkCircle', 'Fanno tutto da sole, senza scaricare niente');
+    if (chosen === 'cloud' && !smart.hasConsent) return note('info', smart.serviceIsComplete ? 'Rivedi cosa esce dal browser: intanto lavorano le regole' : 'Manca la chiave: intanto lavorano le regole');
+    if (chosen === 'device') {
+      const install = gemmaInstall(smart.gemma);
+      if (install.type === 'missing') return note(install.failed ? 'alertCircle' : 'download', `${install.failed ? 'Non si è scaricato' : 'Da scaricare'}: intanto lavorano le regole`);
+      if (install.type === 'arriving') return note('download', 'Si sta scaricando: intanto lavorano le regole') + wavyProgress(install.progress, 1, { decorative: true });
+      if (smart.isPaused) return note('leaf', `In pausa con ${pauseReason(smart)}: intanto lavorano le regole`);
+    }
+    const error = errorOf(smart);
+    if (error) return note('alertCircle', error);
+    return chosen === 'cloud' ? note('cloud', `I testi che servono vanno a ${smart.serviceHost}`) : note('checkCircle', 'Pronto. I testi non escono dal computer');
+  };
+  return `<button class="smart-reader" data-action="settings-sub" data-pane="smart-model" data-key="smart-reader">
+    <span class="smart-reader-top"><span class="grow"><small>Legge il registro</small><strong>${esc(choices[chosen].name)}</strong></span><span class="shaped">${shape('cookie12Sided')}${icon(choices[chosen].icon)}</span></span>
+    ${status()}<span class="smart-reader-action">${chosen === 'rules' ? 'Aggiungi un modello' : 'Cambia'}${icon('chevronRight')}</span></button>`;
+}
+
+/**
+ * Ciò che BCW fa leggendo il registro, nelle Impostazioni (`name` e un esempio, `label` e `example`) e nell'introduzione
+ * (`title` e `detail`).
+ */
+export const SMART_FEATURES = [
+  { key: 'smartEvents', icon: 'test', name: 'Verifiche e compiti', label: 'Verifica', example: 'Orale su Dante', title: 'Riconosci verifiche e compiti', detail: 'Anche se il docente li segna come eventi' },
+  { key: 'smartSummary', icon: 'sparkles', name: 'Riassunto del giorno', label: 'Domani', example: 'Solo due compiti', title: 'Riassunto della giornata', detail: 'Verifiche, compiti, eventi e voti in poche frasi' },
+  { key: 'smartSearch', icon: 'search', name: 'Ricerca con le frasi', label: 'Cerca', example: 'voti sotto il 6', title: 'Ricerca con le frasi', detail: 'Per esempio "voti sotto il 6"' },
+  { key: 'smartNotices', icon: 'hourglass', name: 'Scadenze in Bacheca', label: 'Entro venerdì', example: 'Modulo firmato', title: 'Scadenze delle comunicazioni', detail: 'Moduli, pagamenti e appuntamenti da ricordare' },
+  { key: 'smartStudy', icon: 'target', name: 'Cosa studiare', label: 'Oggi', example: 'Ripassa Dante', title: 'Cosa studiare', detail: 'Lezioni, materiale e un piano fino alla verifica' },
+  { key: 'smartForecast', icon: 'trendingUp', name: 'Media prevista', label: 'A giugno', example: 'da 7,2 a 7,6', title: 'Previsione della media', detail: 'Dove può arrivare a fine periodo' },
+];
+
+/** Una funzione: accesa ha il suo colore, e l'esempio si legge bene. Si tocca tutto il riquadro. */
+const featureTile = (prefs, { key, icon: iconName, name, label, example }) => `<label class="smart-tile ${prefs.get(key) ? 'on' : ''}" data-key="tile-${key}">
+  <span class="smart-tile-top">${icon(iconName)}${toggle(prefs.get(key), 'pref-smart', { label: name, params: { key } })}</span><strong>${esc(name)}</strong>
+  <span class="smart-tile-example"><small>${esc(label)}</small><span>${esc(example)}</span></span></label>`;
+
+export function smartPane(ctx) {
   const p = ctx.prefs;
-  const option = (key, title, iconName) => toggleRow(title, p.get(key), 'pref-smart', { iconName, params: { key } });
   const corrected = p.eventCorrections.size;
-  const events = [option('smartEvents', 'Riconosci verifiche e compiti', 'test')];
-  if (corrected) events.push(actionRow('Togli le tue correzioni', corrected === 1 ? '1 evento corretto da te' : `${corrected} eventi corretti da te`, 'smart-clear-corrections', 'arrowUturn'));
-  return engineSection(ctx)
-    + section(events, { header: 'Agenda', footer: 'BCW legge il testo degli eventi e li mostra per quello che sono, con una piccola icona accanto al titolo. Sul registro non cambia nulla. Per correggerne uno tienilo premuto, o aprine il menu con il tasto destro.' })
-    + section([option('smartSearch', 'Capisci le frasi', 'search')], { header: 'Ricerca', footer: 'Con le frasi puoi scrivere "verifiche di matematica a gennaio" o "voti sotto il 6", anche con qualche errore di battitura. Spenta, cerca il testo così com\'è.' })
-    + section([option('smartNotices', 'Trova le scadenze', 'hourglass')], { header: 'Bacheca', footer: 'Quando apri una comunicazione BCW cerca nel testo e negli allegati moduli, pagamenti, adesioni e appuntamenti, e ti propone di ricordarli. Quelle da leggere non vengono aperte da sole.' })
-    + section([
-      option('smartSummary', 'Riassunto della giornata', 'sparkles'), option('smartStudy', 'Cosa studiare e piano di studio', 'target'), option('smartForecast', 'Previsione della media', 'trendingUp'),
-    ], { header: 'Studio', footer: 'Il riassunto racconta verifiche, compiti, eventi e voti del giorno. "Cosa studiare" raccoglie lezioni e materiale dall\'ultima verifica della materia; il piano, in Tu, distribuisce lo studio nei giorni prima.' });
+  return `${readerCard(ctx)}<section class="list-section smart-features"><h3 class="list-header">Che cosa fa per te</h3>
+      <div class="smart-tiles">${SMART_FEATURES.map((feature) => featureTile(p, feature)).join('')}</div>
+      <p class="list-footer">Gli esempi sono inventati. Il registro non cambia, e se BCW sbaglia un evento lo correggi tenendolo premuto o con il tasto destro.</p></section>${
+    corrected ? listGroup([actionRow('Togli le tue correzioni', corrected === 1 ? '1 evento corretto da te' : `${corrected} eventi corretti da te`, 'smart-clear-corrections', 'arrowUturn')]) : ''}`;
 }
 
 /** Cosa va rifatto cambiando un'opzione. */
@@ -222,6 +287,7 @@ export const smartSettingsActions = {
     if (el.dataset.kind !== 'cloud' || smart.hasConsent) smart.choose(el.dataset.kind);
     else openService(ctx, { edits: !smart.serviceIsComplete });
   },
+  'smart-ignore-power': (ctx) => ctx.model.smart.power.ignore(),
 
   // Gemma
   'gemma-download': (ctx) => {

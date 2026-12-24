@@ -25,9 +25,10 @@ import { SupportTopic, supportURL, loginErrorBox } from '../support.js';
 import { reminderPreview } from '../notification-previews.js';
 import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
 import { DebugOverrides } from '../debug.js';
+import { hasKeyboard } from '../keyboard.js';
 import { debugPane, debugActions } from './debug-menu.js';
 import { modelSubpanes } from './debug-model.js';
-import { smartPane, smartSettingsActions } from './smart-settings.js';
+import { smartPane, smartSettingsActions, smartSubpanes } from './smart-settings.js';
 
 import { VERSION, Updates } from '../updates.js';
 
@@ -197,9 +198,9 @@ function plusSection(ctx) {
   });
 }
 
-/** Rivedere l'introduzione (3.3, come nell'app). */
+/** Rivedere l'introduzione (3.3, come nell'app) e, con una tastiera, le scorciatoie (4.2). */
 function onboardingSection() {
-  return section([buttonRow("Rivedi l'introduzione", 'ob-replay', 'sparkles')]);
+  return section([buttonRow("Rivedi l'introduzione", 'ob-replay', 'sparkles'), hasKeyboard() ? buttonRow('Scorciatoie da tastiera', 'shortcuts', 'keyboard') : '']);
 }
 
 /**
@@ -541,7 +542,7 @@ const panes = {
   general: { title: 'Generale', icon: 'gear', tint: 'var(--on-surface-variant)', render: generalPane },
   appearance: { title: 'Aspetto', icon: 'palette', tint: 'var(--tertiary)', render: appearancePane },
   // 4.2: ciò che BCW ricava dai testi del registro, con le regole o con un modello.
-  smart: { title: 'Funzioni intelligenti', icon: 'sparkles', tint: 'var(--subject-6)', render: (ctx) => smartPane(ctx, { section, toggleRow }) },
+  smart: { title: 'Funzioni intelligenti', icon: 'sparkles', tint: 'var(--subject-6)', render: smartPane },
   grades: { title: 'Voti', icon: 'graduationCap', tint: 'var(--subject-1)', render: gradesPane },
   dashboard: { title: 'Dashboard', icon: 'dashboard', tint: 'var(--primary)', render: dashboardPane },
   timetable: { title: 'Orario', icon: 'timetable', tint: 'var(--subject-3)', render: timetablePane },
@@ -561,6 +562,7 @@ const paneVisible = (key) => key !== 'debug' || DebugOverrides.menuVisible;
  */
 const subpanes = {
   reminders: { title: 'Promemoria', parent: 'notifications', render: remindersPane },
+  ...smartSubpanes,
   ...modelSubpanes({ row, toggleRow, valueRow }),
 };
 const subpane = (key) => (Object.hasOwn(subpanes, key ?? '') && paneVisible(subpanes[key].parent) ? subpanes[key] : null);

@@ -89,9 +89,11 @@ BCW legge i testi del registro e ne ricava ciò che serve: le verifiche segnate 
 
 Chi vuole può farsi aiutare da un modello, da Impostazioni › Funzioni intelligenti. Il modello aggiunge soltanto: se non risponde o sbaglia formato resta ciò che dicono le regole, e non scrive mai voti o date.
 
-- Su questo computer: Gemma 4, lo stesso file alleggerito che BCW usa sui telefoni ([960 MB](https://huggingface.co/kubos5/bcw-gemma-4)). Si scarica una volta, anche in più riprese, e i testi non escono dal computer. Con una scheda grafica che il browser fa usare (WebGPU) risponde in fretta, altrimenti lavora il processore e ogni risposta può volere un minuto o più. Su telefoni e tablet non si propone: lì c'è l'app. La libreria che lo fa lavorare, LiteRT-LM di Google, arriva da jsDelivr
+- Su questo computer: Gemma 4, lo stesso file alleggerito che BCW usa sui telefoni ([960 MB](https://huggingface.co/kubos5/bcw-gemma-4)). Si scarica una volta, anche in più riprese, e i testi non escono dal computer. Con una scheda grafica che il browser fa usare (WebGPU) risponde in fretta, altrimenti lavora il processore e ogni risposta può volere un minuto o più. Con il risparmio energetico o la batteria quasi scarica si mette in pausa e lavorano le regole: i browser non dicono se il risparmio è acceso, quindi BCW lo stima (vedi sotto). Su telefoni e tablet non si propone: lì c'è l'app. La libreria che lo fa lavorare, LiteRT-LM di Google, arriva da jsDelivr
 - Servizio con la tua chiave: indirizzo, modello e chiave di un servizio compatibile con le API di OpenAI. Il browser gli parla direttamente, senza passare dal proxy o dal server di BCW, e prima BCW dice che cosa manda e chiede il permesso. Un servizio che non accetta richieste dai siti web non si può usare, e BCW lo spiega. La chiave si può tenere nel browser o solo finché la pagina è aperta
 - Le risposte di un altro dispositivo: con un account BCW, ciò che un modello ha capito sul telefono arriva anche qui, senza un modello e senza i testi del registro (si sincronizza solo la risposta, per esempio "è una verifica"). Si spegne da Impostazioni › Account › Da sincronizzare
+
+Come BCW capisce che il computer è in risparmio energetico: con il risparmio Chrome, Edge e Safari disegnano la pagina circa 30 volte al secondo invece di 60, e Chrome ed Edge dicono anche quanta batteria resta e se è in carica. Se il computer è staccato dalla corrente e lo schermo va a metà velocità, o la batteria è al 20% o meno, il modello si ferma. Firefox non dà nessuno dei due indizi e lì la pausa non scatta. Se la stima sbaglia, per esempio con uno schermo da 30 Hz, in Funzioni intelligenti › Modello c'è "Riprendi lo stesso".
 
 ### Installazione come app
 
@@ -104,7 +106,7 @@ BCW è una Progressive Web App: in Safari su iPhone e iPad usa Condividi › Agg
 Le stesse dell'app nativa:
 
 - Dashboard con la settimana (vista Lista) o il mese (vista Calendario) come fila di pulsanti, aperta di default sul giorno dopo (la vista si sceglie a parte per il layout dei telefoni e per quello degli schermi larghi, in Impostazioni › Dashboard); il giorno in grande con i chip di stato e, sotto, compiti, verifiche, eventi, presenze e, per i giorni passati, le lezioni, ognuno in una sezione segmentata comprimibile
-- toccando il periodo sopra la settimana si sceglie una data qualsiasi dal selettore della data; frecce e scorrimento di lato sulla settimana cambiano settimana (o mese), scorrendo di lato sul giorno si passa al giorno prima o dopo, con la transizione ad asse condiviso
+- toccando il periodo sopra la settimana si sceglie una data qualsiasi dal selettore della data; frecce e scorrimento di lato sulla settimana cambiano settimana (o mese), con le due frecce accanto al giorno in grande (sempre allo stesso posto), con i tasti ← e → o scorrendo di lato sul giorno si passa al giorno prima o dopo, con la transizione ad asse condiviso
 - "Nei prossimi giorni" come la vista Programma di Google Calendar: la data in un riquadro (solo toccando quella si va al giorno), il nome del giorno che comprime gli elementi e gli elementi in una lista segmentata, con le stesse azioni del giorno scelto
 - ricerca dalla barra in cima alla Dashboard, con la vista e l'avatar dell'account (che apre gli account): toccandola diventa il campo e i risultati prendono il posto della pagina
 - toccando di nuovo la scheda aperta si torna in cima alla pagina in vista (anche a una pagina aperta dentro la scheda, poi alla pagina principale); se si è già in cima, la Dashboard va a domani, l'Orario al giorno con il prossimo evento e i Voti tornano alla media dell'anno
@@ -138,8 +140,8 @@ Le stesse dell'app nativa:
 - modalità demo con dati di esempio, anche con un account già collegato (uscendo si torna all'account, toccandolo; senza account salvati "Esci dalla demo" nel menu degli account)
 - notifiche per nuovi voti, comunicazioni, note, assenze e compiti, da attivare in Impostazioni › Notifiche, con un'anteprima; "Nascondi i dettagli" le fa dire solo cosa c'è di nuovo ("Nuovo voto di matematica"), anche nei promemoria, che hanno la loro pagina con l'orario
 - sotto gli errori di accesso (Classeviva o account BCW) "Hai bisogno di aiuto?" apre la domanda giusta del [sito di supporto](https://bcw.kubos5.com/support); il server ufficiale di BCW si chiama così invece che con il suo indirizzo
-- impostazioni divise in Generale, Aspetto, Funzioni intelligenti, Voti, Dashboard, Orario, Notifiche e Account; in Generale anche la versione, le note di rilascio, BCW+, "Rivedi l'introduzione" e i collegamenti su GitHub (BCW per iOS, Web e Android, il backend, l'autore e mikqsdev, che contribuisce a BCW per Android)
-- un menu di debug, di serie nascosto (si mostra da Impostazioni › Generale › BCW+ o toccando 7 volte la versione), per provare l'interfaccia: BCW+ acquistata, un'ora del giorno, rete lenta o assente, la demo come account genitore, l'introduzione da un passaggio, le note di rilascio, notifiche di prova, il modello (domande, limiti, prove e ultime risposte) e la diagnostica da copiare; cambia solo come BCW si mostra
+- impostazioni divise in Generale, Aspetto, Funzioni intelligenti, Voti, Dashboard, Orario, Notifiche e Account; in Generale anche la versione, le note di rilascio, BCW+, "Rivedi l'introduzione", le scorciatoie da tastiera e i collegamenti su GitHub (BCW per iOS, Web e Android, il backend, l'autore e mikqsdev, che contribuisce a BCW per Android)
+- un menu di debug, di serie nascosto (si mostra da Impostazioni › Generale › BCW+ o toccando 7 volte la versione), per provare l'interfaccia: BCW+ acquistata, un'ora del giorno, rete lenta o assente, la demo come account genitore, l'introduzione da un passaggio, le note di rilascio, notifiche di prova, il modello (domande, limiti, prove, ultime risposte e risparmio energetico simulato) e la diagnostica da copiare; cambia solo come BCW si mostra
 - dopo un aggiornamento un foglio mostra le note della release di GitHub di quella versione (mai alla prima apertura); si riaprono da Impostazioni › Generale › Note di rilascio
 - alla prima apertura un'introduzione guida tra colori (quello che hai già ha un bordo), tema (sugli schermi larghi anche la spaziatura della barra laterale, con un'anteprima per ogni scelta), vista della Dashboard (con quella consigliata per lo schermo), funzioni, notifiche, funzioni intelligenti (con dati di esempio) e modello, accesso a Classeviva, account BCW e orario ricavato dalle lezioni (saltato se un orario c'è già, anche nell'account BCW): BCW parte in bianco e nero e i colori arrivano con un cerchio che si allarga dal colore scelto, con il bordo del nuovo colore come nell'app. Le funzioni dell'account BCW girano attorno a una nuvola, spiegate a turno in una card; rivedendo l'introduzione con un accesso già fatto, "Sei già dentro" mostra gli account (per aggiungerne, uscire o scollegarli) e l'account BCW. "Salta" chiede conferma; sugli schermi larghi l'introduzione è un pannello in due colonne (titolo e forma a sinistra, scelte a destra)
 - aspetto personalizzabile (Impostazioni › Aspetto): tema chiaro, scuro o automatico, colore d'accento (campioni o un colore qualsiasi) da cui si generano tutti i colori del sito, stile dei colori (Tonale, Vivace, Espressivo, Fedele, Neutro, Arcobaleno, Macedonia), contrasto, angoli più o meno arrotondati, animazioni espressive, standard o ridotte, caratteri arrotondati; "Ripristina l'aspetto di BCW" riporta tutto com'era
@@ -176,7 +178,15 @@ L'orario è salvato nel browser, separato per ogni account (il documento in `loc
 
 Il layout dell'app adattato a uno schermo largo, come le app Google sul web: in alto la barra con il logo, la barra di ricerca, Aggiorna, Impostazioni e l'avatar dell'account (che apre il menu degli account); a sinistra la barra di navigazione espansa con tutte le sezioni e i contatori delle cose da leggere o giustificare (si riduce alle sole icone con il pulsante in alto; i gruppi Comunicazioni, Valutazioni, Frequenza e Didattica si chiudono toccandone il titolo, mentre Dashboard, Orario, Voti e Tu restano sempre in vista; la spaziatura delle voci si sceglie in Impostazioni › Aspetto › Barra laterale: Spaziosa, Normale o Compatta); la pagina in un pannello con gli angoli ampi. Pagine a due colonne (Dashboard con la settimana o il mese e i prossimi giorni accanto al giorno, Orario, Voti, dettaglio materia, Scrutini, Anni precedenti, Lezioni), bacheca e impostazioni con elenco e dettaglio affiancati, elenchi in più colonne. In Bacheca, Agenda e Materiale la ricerca della pagina sta nel contenuto. Nelle pagine a più colonne le barre di scorrimento non compaiono, così le colonne mantengono la loro larghezza.
 
-Scorciatoie: ⌘F (Ctrl+F) per cercare; con Alt (⌥ su Mac) Alt+1…9 per le sezioni (1 Dashboard, 2 Orario, 3 Voti, 4 Tu, 5 Bacheca, 6 Note, 7 Assenze, 8 Agenda, 9 Materiale), Alt+R per aggiornare, Alt+Maiusc+T per andare a domani nella Dashboard, Alt+T per tornare al giorno predefinito e Alt+N per un nuovo evento nell'Orario (con la scheda Orario nascosta Alt+1…3 per Dashboard, Voti e Tu), Invio per uscire da Modifica orario.
+BCW si usa anche con la sola tastiera: `?` apre l'elenco di tutte le scorciatoie (anche da Impostazioni › Generale e dal menu dell'account), scritte come sulla tastiera del computer. Le principali:
+
+- Ctrl+K (⌘K sul Mac), Ctrl+F o `/` per cercare; con ↓ si passa ai risultati
+- in Dashboard e Orario ← e → per il giorno prima e quello dopo, Maiusc+← e Maiusc+→ per la settimana, Alt+T per il giorno predefinito, Alt+G per scegliere una data, Alt+V per cambiare vista
+- Alt+1…9 per le sezioni, nell'ordine della barra laterale (con la scheda Orario nascosta Alt+1…3 per Dashboard, Voti e Tu)
+- nell'Orario Alt+N per un nuovo evento, Alt+E per Modifica orario, Invio per finire
+- Alt+R per aggiornare, Alt+A per gli account, Alt+I per le Impostazioni, Alt+B per la barra laterale, Alt+M per il menu di un elemento, Esc per chiudere o tornare indietro
+
+Le lettere e `?` si riconoscono dal carattere e non dalla posizione del tasto, così valgono con ogni layout: `?` è Maiusc+' su una tastiera italiana e Maiusc+/ su una americana.
 
 Sotto gli 840 pixel di larghezza l'app usa il layout dei telefoni, uguale a quello dell'app per iPhone, con la barra di navigazione flottante in basso (una pillola con i nomi delle quattro schede; quella aperta è piena nel colore primario, con l'icona, e scivola da una scheda all'altra); tra 600 e 840 pixel le schede stanno in una barra laterale.
 
@@ -216,6 +226,7 @@ fonts/                Google Sans Flex (licenza OFL)
 js/
 ├── app.js            Shell: navigazione, barre, menu, fogli, dialoghi, scorciatoie
 ├── api.js            Client Classeviva, proxy, cache offline (IndexedDB)
+├── keyboard.js       Tastiera: scorciatoie, layout, fuoco
 ├── cloud.js          Account BCW: server, richieste a BCW-api, sincronizzazione di impostazioni, orario e file
 ├── models.js         Modelli decodificati in modo tollerante
 ├── smart/            Funzioni intelligenti: regole per agenda, circolari, ricerca, studio, previsione e orario
@@ -253,7 +264,7 @@ js/
 config.json           Proxy e server BCW predefiniti
 server.js             Server statico e proxy (Node, senza dipendenze)
 proxy/                Proxy come Cloudflare Worker
-test/                 Prove delle funzioni intelligenti (`npm test`, senza dipendenze)
+test/                 Prove delle funzioni intelligenti e delle scorciatoie (`npm test`, senza dipendenze)
 sw.js                 Service worker per l'uso offline
 logo/                 Logo (la scritta BCW con la barra sotto), in SVG
 icons/                Icona dell'app (dai tracciati di js/app-icon.js) e favicon con la linea

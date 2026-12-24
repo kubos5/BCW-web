@@ -175,7 +175,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   `visibleTabs()` in `app.js` per la barra di navigazione e la barra laterale; `leaveHiddenTimetable()` porta alla
   Dashboard se l'Orario è aperto (anche da `#/timetable` o dall'ultima sezione salvata) e `selectSection('timetable')`
   va alla Dashboard. Scorciatoie (`sectionShortcut`): le destinazioni principali numerate come compaiono (Alt+1–3 con
-  l'Orario nascosto, come ⌘1–⌘3 nell'app), le altre sezioni tengono la loro.
+  l'Orario nascosto, come ⌘1–⌘3 nell'app), le altre sezioni tengono la loro (le altre scorciatoie: vedi 4.2, tastiera).
 - Cambi di sessione (account, demo) con `model.changeSession(fn)`: dissolvenza, cambio dei dati e ritorno quando ci
   sono (al massimo 3 s). La demo non è un account: si apre anche con un account collegato e uscendo si torna a quello.
 - `dom.js`: i nodi con `data-key` scomparsi vanno tolti prima di quelli nuovi; spostare un nodo gli toglie il fuoco.
@@ -424,10 +424,26 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     posto della materia se si sa che cosa insegna. Un evento corretto ha solo l'icona accanto al titolo, che dice perché.
     Nel riassunto solo verifiche, compiti, eventi e voti. Il piano di studio sta solo in Tu (scelte dell'utente).
   - Schermate: `views/smart.js` (riassunto, Cosa studiare, Piano di studio, previsione), `views/subject-names.js`,
-    `views/smart-settings.js` (Impostazioni › Funzioni intelligenti, foglio del servizio, stato di Gemma),
-    `views/smart-previews.js` (introduzione), `views/debug-model.js` (Debug › Modello). Introduzione: passaggi `smart` e
+    `views/smart-settings.js` (Impostazioni › Funzioni intelligenti, la sottopagina Modello, foglio del servizio),
+    `views/smart-previews.js` (introduzione e Modello), `views/debug-model.js` (Debug › Modello). Introduzione: passaggi `smart` e
     `model` tra notifiche e Classeviva. Generatore dell'orario con la disposizione di Android (`generationFields`);
     `fitTimeFields` rimpicciolisce l'ora in grande nei browser a 12 ore, dove c'è anche AM o PM.
+  - Impostazioni › Funzioni intelligenti (disposizione di Android, richiesta dell'utente): in alto `readerCard`, chi legge il
+    registro con il suo stato (tutto il riquadro apre Modello); sotto "Che cosa fa per te", sei riquadri che sono
+    interruttori (`SMART_FEATURES`, le stesse dell'introduzione), ognuno con un esempio al posto delle spiegazioni: due
+    per riga, tre da 600 px, uno sotto 280 (container query). Tutto ciò che riguarda i modelli sta in Modello
+    (`smart-model` in `smartSubpanes`): scelta, un riquadro solo di stato con i comandi, che cosa cambia con un modello.
+    Scelta e stato (`engineChoices`, `gemmaStatus`) sono gli stessi dell'introduzione.
+  - Risparmio energetico (`power.js`, richiesta dell'utente come su Android): i modelli sul computer vanno in pausa, le
+    regole e il servizio online no. `engine()` è il motore scelto anche in pausa (ciò che ha già letto vale), `generator()`
+    quello a cui si possono fare domande; una domanda in corso si ferma con `EnginePaused`, che non è un errore, e finito il
+    risparmio si legge ciò che era rimasto indietro. Nessun browser dice alle pagine se il risparmio è acceso (proposta
+    ferma: w3c/battery, issue 9), quindi è una stima: 40 disegni di `requestAnimationFrame` a metà velocità e regolari
+    (`isHalfSpeed`; Chrome, Edge e Safari con il risparmio stanno sui 30 al secondo) o batteria al 20% o meno; in carica mai.
+    Si misura tornando su BCW, ogni minuto e prima di una domanda, mai mentre il modello lavora (lo schermo rallenta da
+    sé). Firefox non lascia capire nulla. "Riprendi lo stesso" ignora la stima finché non dice che il risparmio è finito
+    (`bcw.smart.ignoresPowerSaving`). Debug › Modello lo simula. Provato con prove finte (30 e 60 disegni al secondo,
+    batteria finta), non con un computer vero in risparmio.
   - Motore (`js/smart/engine/`): `SmartAssistant` (`model.smart`) usa il motore scelto (`EngineKind`: regole, questo
     computer, servizio), salva le risposte nella cache dell'account e non chiede due volte. Domande e limiti in
     `tuning.js`: sono uguali nelle tre versioni; cambiandole si cambia anche `cache`. Motore, servizio e consenso stanno in
@@ -448,6 +464,23 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     regole, modello di questo browser, risposta sincronizzata. Con un testo cambiato l'impronta non torna e la risposta
     non vale. Il formato è comune alle tre versioni: non cambiarlo da solo. Provato con il codice di BCW-api e due
     browser (stesso scenario di `SmartSyncTest` di Android), non con un account vero.
+- 4.2, tastiera e navigazione (solo web, richiesta dell'utente):
+  - `js/keyboard.js` ha la tabella `Shortcuts` (una voce per scorciatoia: tasti, titolo, pagine in cui vale), da cui vengono
+    sia i tasti (`shortcutFor`, un solo ascoltatore in `app.js`, sezione "Tastiera") sia il foglio di `?`
+    (`views/shortcuts.js`) sia i suggerimenti dei pulsanti (`withShortcut`): una scorciatoia nuova si aggiunge lì.
+    Layout: caratteri e lettere si riconoscono da `event.key`, mai dalla posizione (`?` è Maiusc+' in Italia e Maiusc+/
+    negli Stati Uniti; con AltGr vale), le cifre da `event.code` perché Maiusc e Option le cambiano. Prove in
+    `test/keyboard.test.js` (italiano, americano, tedesco, francese, Mac): aggiungere lì i casi nuovi.
+  - Scrivendo in un campo valgono solo le scorciatoie con `typing`, con un foglio o un menu aperto solo quelle con
+    `overlay`. Sul Mac Option + una lettera scrive un carattere: si guarda anche `event.code`.
+  - Fuoco: `FocusKeeper` ricorda chi ha aperto un foglio o un menu e glielo rende alla chiusura; dentro, Tab non esce
+    (`trapTab`), nei menu e negli elenchi valgono ↑ ↓ Home Fine e la prima lettera (`menuKey`). Cambiando sezione da tastiera
+    il fuoco va alla `.page`. Il primo Tab degli schermi larghi è "Vai al contenuto".
+  - Giorno prima e dopo: `dayArrows` in `dayStage` (`components.js`), fuori dalla pagina che scorre, quindi ferme al loro
+    posto con o senza "Domani"; quando lo spazio non basta "Domani" resta solo icona (`.day-jump.short`,
+    `fitDayTitles`). Vista settimana dell'Orario: nella barra in alto.
+  - Menu (`positionMenu`): l'origine dell'animazione è il lato del pulsante che l'ha aperto, quindi il menu dell'account
+    parte dal suo angolo in alto a destra.
 - Per provare usare "Prova la demo" (`js/demo.js`, dati deterministici generati nel browser); nell'Orario "Genera"
   crea la bozza dalle lezioni della demo. Per rivedere la prima apertura: cancellare `bcw.onboardingCompleted` (e gli
   account) dal `localStorage`; nelle prove automatiche impostarlo prima di aprire la pagina, con `bcw.lastRunVersion`

@@ -17,7 +17,7 @@ import { icon } from './icons.js';
 import { flattenPath, outlineSVG, shape, shapes } from './shapes.js';
 import { logo } from './logo.js';
 import { esc, plural } from './util.js';
-import { avatar, axisPage, button, connectedGroup, listGroup, listItem, loadingIndicator, pill, select, statusChip, subjectColor, toggle, wavyProgress } from './components.js';
+import { avatar, axisPage, button, connectedGroup, listGroup, listItem, loadingIndicator, select, subjectColor, toggle, wavyProgress } from './components.js';
 import { AccentPresets, Contrast, DEFAULT_ACCENT, normalizeHex, loadColorLibrary, swatchColors, Theme } from './theme.js';
 import { AppearanceMode, NewsKind } from './prefs.js';
 import { Reminders } from './reminders.js';
@@ -30,9 +30,8 @@ import { SupportTopic, loginErrorBox, supportForClassevivaLogin, supportForCloud
 import { newsPreview, notificationsOverviewPreview } from './notification-previews.js';
 import { generationFields, makeTimetableDraft, weekGlance } from './views/timetable-sheets.js';
 import { cloudSection } from './views/settings.js';
-import { downloadCell, engineChoice, gemmaInstall, offersGemma, sizeText } from './views/smart-settings.js';
-import { modelReadingPreview, smartReadingPreview } from './views/smart-previews.js';
-import { gemmaFile } from './smart/engine/gemma.js';
+import { choiceOf, engineChoices, gemmaInstall, gemmaStatus, SMART_FEATURES, slowNote } from './views/smart-settings.js';
+import { modelExtras, modelReadingPreview, smartReadingPreview } from './views/smart-previews.js';
 import { offerLinking, proxyWarning } from './views/login.js';
 
 const COMPLETED_KEY = 'bcw.onboardingCompleted';
@@ -724,26 +723,14 @@ function newsChoicesSheet() {
 
 // MARK: - Funzioni intelligenti (4.2)
 
-const SMART_FEATURES = [
-  ['smartEvents', 'test', 'Riconosci verifiche e compiti', 'Anche se il docente li segna come eventi'],
-  ['smartSummary', 'sparkles', 'Riassunto della giornata', 'Verifiche, compiti, eventi e voti in poche frasi'],
-  ['smartSearch', 'search', 'Ricerca con le frasi', 'Per esempio "voti sotto il 6"'],
-  ['smartNotices', 'hourglass', 'Scadenze delle comunicazioni', 'Moduli, pagamenti e appuntamenti da ricordare'],
-  ['smartStudy', 'target', 'Cosa studiare', 'Lezioni, materiale e un piano fino alla verifica'],
-  ['smartForecast', 'trendingUp', 'Previsione della media', 'Dove può arrivare a fine periodo'],
-];
-
 /** Ciò che BCW fa da sola leggendo il registro: un esempio che cambia con gli interruttori, e le funzioni una per una. */
 function smartPage(ctx) {
   const p = ctx.prefs;
   return stepParts('BCW ti dà una mano', 'Legge quello che scrivono i docenti e lo mette in ordine per te. Spegni ciò che non ti serve.',
     stagger(1, `${smartReadingPreview({ events: p.smartEvents, summary: p.smartSummary })}<p class="ob-sample-note">Dati di esempio, non veri.</p>`)
-      + stagger(2, listGroup(SMART_FEATURES.map(([key, iconName, title, subtitle]) => toggleRow(title, p.get(key), 'pref-smart', { iconName, subtitle, params: { key } })))),
+      + stagger(2, listGroup(SMART_FEATURES.map(({ key, icon: iconName, title, detail }) => toggleRow(title, p.get(key), 'pref-smart', { iconName, subtitle: detail, params: { key } })))),
     nextButton());
 }
-
-/** Dove un modello aggiunge qualcosa alle regole. */
-const MODEL_EXTRAS = [['Avvisi ambigui', 'test'], ['Ricerca estesa', 'search'], ['Orario preciso', 'timetable'], ['Nomi più corti', 'library']];
 
 /**
  * Chi legge il registro: solo le regole, un modello su questo computer o un servizio con la propria chiave. Il modello
@@ -751,34 +738,15 @@ const MODEL_EXTRAS = [['Avvisi ambigui', 'test'], ['Ricerca estesa', 'search'], 
  */
 function modelPage(ctx) {
   const { smart } = ctx.model;
-  const { gemma } = smart;
-  const usesGemma = smart.chosen === 'device' && gemma.isSupported;
-  const install = usesGemma ? gemmaInstall(gemma) : null;
-  // Senza la scheda grafica il modello è troppo lento per consigliarlo.
-  if (offersGemma() && gemma.isSupported) ctx.task('gemma-gpu', () => gemma.findGPU());
-  const recommended = offersGemma() && gemma.isSupported && !gemma.isSlow ? 'device' : 'rules';
-  const choice = (kind, title, subtitle) => engineChoice(smart, kind, title, subtitle, kind === recommended ? pill('Consigliato', { color: 'var(--tertiary)' }) : '');
-  const choices = [
-    choice('rules', 'Solo regole', 'Niente da scaricare'),
-    offersGemma() && gemma.isSupported ? choice('device', 'Gemma 4', gemma.isReady ? 'Sul computer, da dove i testi non escono' : `${sizeText(gemmaFile.bytes)}, i testi restano sul computer`) : '',
-    choice('cloud', 'Servizio con la tua chiave', smart.serviceIsComplete ? `${smart.serviceHost} · ${smart.service.model}` : 'Un servizio online scelto da te'),
-  ];
+  const chosen = choiceOf(smart);
+  const install = chosen === 'device' ? gemmaInstall(smart.gemma) : null;
   return stepParts('Aggiungi un modello', 'Tutto quello che hai visto lo fanno già le regole di BCW. Un modello AI capisce anche gli avvisi scritti in modo strano.',
-    stagger(1, `<div class="stack gap-12">${listGroup(choices)}${install ? installStatus(install, gemma.isSlow) : ''}</div>`)
-      + stagger(2, modelReadingPreview(smart.chosen !== 'rules'))
-      + stagger(3, `<div class="ob-extras">${MODEL_EXTRAS.map(([text, iconName]) => statusChip(text, iconName)).join('')}</div>`),
+    stagger(1, `<div class="stack gap-12">${engineChoices(ctx)}${install ? listGroup([gemmaStatus(ctx, { actions: false })], { footer: slowNote(smart.gemma) }) : ''}</div>`)
+      + stagger(2, modelReadingPreview(chosen !== 'rules'))
+      + stagger(3, modelExtras()),
     install?.type === 'missing'
       ? `${button(install.title, { action: 'gemma-download', iconName: 'download', style: 'filled', cls: 'm wide' })}<button class="btn text s wide" data-action="ob-next">Lo farò dopo</button>`
       : nextButton());
-}
-
-/** A che punto è il modello scelto. */
-function installStatus(install, isSlow) {
-  const row = (title, subtitle, iconName, color = 'var(--primary)') => listItem({ title, subtitle, cls: 'multiline', leading: `<span class="form-icon" style="color:${color}">${icon(iconName)}</span>` });
-  const cell = install.type === 'arriving' ? downloadCell(install)
-    : install.type === 'ready' ? row(install.title, install.detail, 'checkCircle')
-      : install.failed ? row('Non si è scaricato', install.detail, 'alertCircle', 'var(--error)') : row('Da scaricare', install.detail, 'download');
-  return listGroup([cell], { footer: isSlow ? 'Questo browser non usa la scheda grafica: una risposta può volere un minuto o più.' : '' });
 }
 
 /** Il modello scelto si sta ancora scaricando. */
