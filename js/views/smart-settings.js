@@ -26,6 +26,11 @@ export const offersGemma = () => isComputer();
 
 const kindIcons = { rules: 'tune', device: 'memory', cloud: 'cloud' };
 
+/** Una riga per scegliere chi aiuta le regole; `badge`: una pillola prima del cerchio. */
+export const engineChoice = (smart, kind, title, subtitle, badge = '') => `<button class="list-item multiline" role="radio" aria-checked="${smart.chosen === kind}" data-action="smart-engine"${data({ kind })}>
+  ${formIcon(kindIcons[kind])}<span class="li-text"><strong>${esc(title)}</strong><small>${esc(subtitle)}</small></span>${badge}
+  <span class="radio ${smart.chosen === kind ? 'on' : ''}"></span></button>`;
+
 function engineSection(ctx) {
   const { smart } = ctx.model;
   const subtitles = {
@@ -34,9 +39,7 @@ function engineSection(ctx) {
     cloud: smart.serviceIsComplete ? `${smart.serviceHost} · ${smart.service.model}` : 'Un servizio online scelto da te',
   };
   const kinds = Object.keys(EngineKind).filter((kind) => kind !== 'device' || offersGemma() || smart.chosen === 'device');
-  const rows = kinds.map((kind) => `<button class="list-item multiline" role="radio" aria-checked="${smart.chosen === kind}" data-action="smart-engine"${data({ kind })}>
-    ${formIcon(kindIcons[kind])}<span class="li-text"><strong>${esc(EngineKind[kind].title)}</strong><small>${esc(subtitles[kind])}</small></span>
-    <span class="radio ${smart.chosen === kind ? 'on' : ''}"></span></button>`);
+  const rows = kinds.map((kind) => engineChoice(smart, kind, EngineKind[kind].title, subtitles[kind]));
   const sharing = smart.shared
     ? 'Ciò che capisce arriva agli altri dispositivi del tuo account BCW, senza i testi: con le regole vedi le risposte del loro modello.'
     : 'La scelta vale solo per questo browser.';

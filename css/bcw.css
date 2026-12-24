@@ -3444,6 +3444,19 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .gen-choice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gen-choice .icon { flex: none; width: 18px; height: 18px; }
 
+/* Le anteprime dell'introduzione, sullo sfondo di quelle delle notifiche. */
+.smart-preview { display: flex; flex-direction: column; gap: 8px; }
+.smart-preview-label { display: flex; align-items: center; gap: 6px; padding: 0 6px; font-size: 13px; line-height: 18px; font-weight: 650; color: var(--on-primary-container); animation: fade-in var(--effects-dur) linear; }
+.smart-preview-label .icon { width: 16px; height: 16px; }
+.smart-preview-event { padding: 16px; border-radius: var(--r-l); background: var(--surface-container-lowest); }
+.smart-preview-event > div { animation: fade-through var(--spring-dur) var(--spring); }
+.smart-preview-summary { transition: opacity var(--effects-dur) var(--effects), filter var(--effects-dur) var(--effects), transform var(--spring-dur) var(--spring); }
+.smart-preview-summary.off { opacity: .4; filter: grayscale(1); transform: scale(.97); }
+.ob-sample-note { margin: 8px 0 0; font-size: 12px; line-height: 16px; letter-spacing: .3px; text-align: center; color: var(--on-surface-variant); }
+/* Etichette corte, due per riga e larghe uguali. */
+.ob-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ob-extras .status-chip { justify-content: center; }
+
 /* Impostazioni › Funzioni intelligenti: il motore, il download e il servizio. */
 .radio { flex: none; position: relative; width: 20px; height: 20px; margin: 0 2px; border: 2px solid var(--on-surface-variant); border-radius: 50%; transition: border-color var(--effects-dur) linear; }
 .radio::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--primary); scale: 0; transition: scale var(--spring-fast-dur) var(--spring-fast); }

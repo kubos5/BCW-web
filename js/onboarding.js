@@ -3,8 +3,8 @@
 // (`data-mono` su <html>, impostato già da `js/theme-boot.js`); i colori arrivano con un cerchio
 // che si allarga dal campione toccato (`revealTheme` in `app.js`). Passaggi (4.1): accoglienza,
 // colori, tema (sugli schermi larghi anche la spaziatura della barra laterale, dove l'app chiede lo
-// stile dell'interfaccia), vista della Dashboard, funzioni, notifiche, accesso a Classeviva, account
-// BCW (con le sue funzioni che girano attorno alla nuvola), orario ricavato dalle lezioni (con la
+// stile dell'interfaccia), vista della Dashboard, funzioni, notifiche, funzioni intelligenti e modello
+// (4.2), accesso a Classeviva, account BCW (con le sue funzioni che girano attorno alla nuvola), orario ricavato dalle lezioni (con la
 // scheda Orario e un account), fine. "Forme e movimento" non c'è più (si sceglie in Impostazioni ›
 // Aspetto). In cima a ogni passaggio una forma di M3 Expressive che si trasforma nella successiva,
 // ferma con la barra mentre il passaggio scorre sotto (colorata quando il contenuto le passa
@@ -17,7 +17,7 @@ import { icon } from './icons.js';
 import { flattenPath, outlineSVG, shape, shapes } from './shapes.js';
 import { logo } from './logo.js';
 import { esc, plural } from './util.js';
-import { avatar, axisPage, button, connectedGroup, listGroup, listItem, loadingIndicator, select, subjectColor, toggle, wavyProgress } from './components.js';
+import { avatar, axisPage, button, connectedGroup, listGroup, listItem, loadingIndicator, pill, select, statusChip, subjectColor, toggle, wavyProgress } from './components.js';
 import { AccentPresets, Contrast, DEFAULT_ACCENT, normalizeHex, loadColorLibrary, swatchColors, Theme } from './theme.js';
 import { AppearanceMode, NewsKind } from './prefs.js';
 import { Reminders } from './reminders.js';
@@ -30,6 +30,9 @@ import { SupportTopic, loginErrorBox, supportForClassevivaLogin, supportForCloud
 import { newsPreview, notificationsOverviewPreview } from './notification-previews.js';
 import { generationFields, makeTimetableDraft, weekGlance } from './views/timetable-sheets.js';
 import { cloudSection } from './views/settings.js';
+import { downloadCell, engineChoice, gemmaInstall, offersGemma, sizeText } from './views/smart-settings.js';
+import { modelReadingPreview, smartReadingPreview } from './views/smart-previews.js';
+import { gemmaFile } from './smart/engine/gemma.js';
 import { offerLinking, proxyWarning } from './views/login.js';
 
 const COMPLETED_KEY = 'bcw.onboardingCompleted';
@@ -104,6 +107,8 @@ const STEPS = {
   dashboard: { shape: 'gem', icon: 'dashboard', size: 84 },
   features: { shape: 'puffy', icon: 'tune', size: 84 },
   notifications: { shape: 'clover8Leaf', icon: 'bellActive', size: 84 },
+  smart: { shape: 'softBoom', icon: 'lightbulb', size: 84 },
+  model: { shape: 'cookie6Sided', icon: 'memory', size: 84 },
   classeviva: { shape: 'cookie9Sided', icon: 'graduationCap', size: 84 },
   bcw: { shape: 'sunny', icon: 'cloud', size: 84 },
   timetable: { shape: 'cookie7Sided', icon: 'wand', size: 84 },
@@ -229,6 +234,8 @@ function renderStep(ctx, step) {
     case 'dashboard': return dashboardPage(ctx);
     case 'features': return featuresPage(ctx);
     case 'notifications': return notificationsPage(ctx);
+    case 'smart': return smartPage(ctx);
+    case 'model': return modelPage(ctx);
     case 'classeviva': return classevivaPage(ctx);
     case 'bcw': return bcwPage(ctx);
     case 'timetable': return timetablePage(ctx);
@@ -283,8 +290,8 @@ function errorBox(message, help = null) {
  * centro e altre due forme più piccole attorno; nell'accoglienza al centro c'è il logo. Le forme
  * sono disegnate da `animateMorphShapes` (fuori dal morph, `data-morph-skip`).
  */
-const SATELLITES_A = ['pill', 'gem', 'cookie6Sided', 'pentagon', 'sunny', 'clover4Leaf', 'puffyDiamond', 'arch', 'pill', 'flower'];
-const SATELLITES_B = ['cookie9Sided', 'pill', 'sunny', 'gem', 'puffy', 'softBoom', 'pill', 'cookie7Sided', 'clover4Leaf', 'clover8Leaf'];
+const SATELLITES_A = ['pill', 'gem', 'cookie6Sided', 'pentagon', 'sunny', 'clover4Leaf', 'pentagon', 'flower', 'puffyDiamond', 'arch', 'pill', 'flower'];
+const SATELLITES_B = ['cookie9Sided', 'pill', 'sunny', 'gem', 'puffy', 'softBoom', 'gem', 'sunny', 'pill', 'cookie7Sided', 'clover4Leaf', 'clover8Leaf'];
 
 function hero(step, { orbit = null, ctx = null } = {}) {
   const info = STEPS[step];
@@ -714,6 +721,67 @@ function newsChoicesSheet() {
     },
   };
 }
+
+// MARK: - Funzioni intelligenti (4.2)
+
+const SMART_FEATURES = [
+  ['smartEvents', 'test', 'Riconosci verifiche e compiti', 'Anche se il docente li segna come eventi'],
+  ['smartSummary', 'sparkles', 'Riassunto della giornata', 'Verifiche, compiti, eventi e voti in poche frasi'],
+  ['smartSearch', 'search', 'Ricerca con le frasi', 'Per esempio "voti sotto il 6"'],
+  ['smartNotices', 'hourglass', 'Scadenze delle comunicazioni', 'Moduli, pagamenti e appuntamenti da ricordare'],
+  ['smartStudy', 'target', 'Cosa studiare', 'Lezioni, materiale e un piano fino alla verifica'],
+  ['smartForecast', 'trendingUp', 'Previsione della media', 'Dove può arrivare a fine periodo'],
+];
+
+/** Ciò che BCW fa da sola leggendo il registro: un esempio che cambia con gli interruttori, e le funzioni una per una. */
+function smartPage(ctx) {
+  const p = ctx.prefs;
+  return stepParts('BCW ti dà una mano', 'Legge quello che scrivono i docenti e lo mette in ordine per te. Spegni ciò che non ti serve.',
+    stagger(1, `${smartReadingPreview({ events: p.smartEvents, summary: p.smartSummary })}<p class="ob-sample-note">Dati di esempio, non veri.</p>`)
+      + stagger(2, listGroup(SMART_FEATURES.map(([key, iconName, title, subtitle]) => toggleRow(title, p.get(key), 'pref-smart', { iconName, subtitle, params: { key } })))),
+    nextButton());
+}
+
+/** Dove un modello aggiunge qualcosa alle regole. */
+const MODEL_EXTRAS = [['Avvisi ambigui', 'test'], ['Ricerca estesa', 'search'], ['Orario preciso', 'timetable'], ['Nomi più corti', 'library']];
+
+/**
+ * Chi legge il registro: solo le regole, un modello su questo computer o un servizio con la propria chiave. Il modello
+ * si scarica da qui e intanto si va avanti; l'esempio sotto mostra che cosa cambia.
+ */
+function modelPage(ctx) {
+  const { smart } = ctx.model;
+  const { gemma } = smart;
+  const usesGemma = smart.chosen === 'device' && gemma.isSupported;
+  const install = usesGemma ? gemmaInstall(gemma) : null;
+  // Senza la scheda grafica il modello è troppo lento per consigliarlo.
+  const recommended = offersGemma() && gemma.isSupported && !gemma.isSlow ? 'device' : 'rules';
+  const choice = (kind, title, subtitle) => engineChoice(smart, kind, title, subtitle, kind === recommended ? pill('Consigliato', { color: 'var(--tertiary)' }) : '');
+  const choices = [
+    choice('rules', 'Solo regole', 'Niente da scaricare'),
+    offersGemma() && gemma.isSupported ? choice('device', 'Gemma 4', gemma.isReady ? 'Sul computer, da dove i testi non escono' : `${sizeText(gemmaFile.bytes)}, i testi restano sul computer`) : '',
+    choice('cloud', 'Servizio con la tua chiave', smart.serviceIsComplete ? `${smart.serviceHost} · ${smart.service.model}` : 'Un servizio online scelto da te'),
+  ];
+  return stepParts('Aggiungi un modello', 'Tutto quello che hai visto lo fanno già le regole di BCW. Un modello AI capisce anche gli avvisi scritti in modo strano.',
+    stagger(1, `<div class="stack gap-12">${listGroup(choices)}${install ? installStatus(install, gemma.isSlow) : ''}</div>`)
+      + stagger(2, modelReadingPreview(smart.chosen !== 'rules'))
+      + stagger(3, `<div class="ob-extras">${MODEL_EXTRAS.map(([text, iconName]) => statusChip(text, iconName)).join('')}</div>`),
+    install?.type === 'missing'
+      ? `${button(install.title, { action: 'gemma-download', iconName: 'download', style: 'filled', cls: 'm wide' })}<button class="btn text s wide" data-action="ob-next">Lo farò dopo</button>`
+      : nextButton());
+}
+
+/** A che punto è il modello scelto. */
+function installStatus(install, isSlow) {
+  const row = (title, subtitle, iconName, color = 'var(--primary)') => listItem({ title, subtitle, cls: 'multiline', leading: `<span class="form-icon" style="color:${color}">${icon(iconName)}</span>` });
+  const cell = install.type === 'arriving' ? downloadCell(install)
+    : install.type === 'ready' ? row(install.title, install.detail, 'checkCircle')
+      : install.failed ? row('Non si è scaricato', install.detail, 'alertCircle', 'var(--error)') : row('Da scaricare', install.detail, 'download');
+  return listGroup([cell], { footer: isSlow ? 'Questo browser non usa la scheda grafica: una risposta può volere un minuto o più.' : '' });
+}
+
+/** Il modello scelto si sta ancora scaricando. */
+const modelIsArriving = ({ model: { smart } }) => smart.chosen === 'device' && gemmaInstall(smart.gemma).type === 'arriving';
 
 // MARK: - Classeviva
 
@@ -1245,8 +1313,10 @@ function setupPage(ctx) {
   const events = store.timetable.entries.length;
   const intro = events > 0 ? `Hai già un orario con ${plural(events, '1 evento', '# eventi')}. Puoi ricavarne un altro` : 'BCW può ricavarlo';
   return stepParts('Crea il tuo orario',
-    `${intro} dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.`,
-    stagger(1, generationFields(ctx, GEN_ID, g)) + errorBox(ob.genError),
+    `${intro} dalle lezioni già registrate su Classeviva: indica quando comincia la prima ora e quanto dura. Prima di applicarlo vedrai un'anteprima.`,
+    stagger(1, generationFields(ctx, GEN_ID, g))
+      + (modelIsArriving(ctx) && !ctx.model.smart.canWrite ? '<p class="list-footer">Gemma 4 si sta ancora scaricando: per ora l\'orario lo ricava BCW con le regole.</p>' : '')
+      + errorBox(ob.genError),
     `<button class="btn filled m wide" data-action="ob-generate"${ob.generating ? ' disabled' : ''}>${ob.generating ? loadingIndicator({ size: 'small' }) : icon('wand')}<span>Crea l'anteprima</span></button>
     <button class="btn text s wide" data-action="ob-next">Lo farò dopo</button>`);
 }
@@ -1254,7 +1324,7 @@ function setupPage(ctx) {
 function previewPage(ctx, draft) {
   const lessons = draft.entries.filter((e) => !isBreak(e)).length;
   return stepParts('Ecco la tua settimana',
-    `${plural(lessons, '1 lezione ricavata', '# lezioni ricavate')} da ${plural(draft.analyzedDays, '1 giorno', '# giorni')} di registro. Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.`,
+    `${plural(lessons, '1 lezione ricavata', '# lezioni ricavate')} da ${plural(draft.analyzedDays, '1 giorno', '# giorni')} di registro. ${draft.byModel ? "L'ha ricavato il modello: dove non era sicuro decidono le ripetizioni. " : ''}Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.`,
     stagger(1, weekGlance(ctx, draft.entries)),
     `${nextButton({ title: "Applica l'orario", action: 'ob-apply' })}
     <div class="ob-row">${button('Cambia le ore', { action: 'ob-regenerate', style: 'tonal', cls: 's wide' })}
@@ -1301,9 +1371,10 @@ function donePage(ctx) {
   // Niente nome con un account genitore: quello sulla tessera è dello studente (4.1).
   const firstName = model.isParentAccount ? '' : String(model.displayName ?? '').split(' ')[0];
   const title = signedIn && !model.isDemo && firstName ? `Tutto pronto, ${firstName}!` : 'Tutto pronto!';
-  const text = signedIn
+  const text = (signedIn
     ? 'BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale.'
-    : "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata.";
+    : "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata.")
+    + (modelIsArriving(ctx) ? ' Gemma 4 si sta ancora scaricando: tieni aperta BCW, quando è pronto si accende da solo.' : '');
   return { center: true, done: true, title, text, actions: [nextButton({ title: signedIn ? 'Apri BCW' : "Vai all'accesso", action: 'ob-finish' })] };
 }
 

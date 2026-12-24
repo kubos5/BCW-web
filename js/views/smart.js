@@ -140,7 +140,10 @@ export const smartActions = {
 /** Sotto al giorno in grande: poche frasi composte dai dati (`daySummary`). */
 export function daySummaryCard(ctx, day) {
   const sentences = summaryOf(ctx.model, day);
-  if (!sentences.length) return '';
+  return sentences.length ? summaryCard(sentences) : '';
+}
+
+export function summaryCard(sentences) {
   return `<div class="day-summary"><span class="shaped">${shape('cookie9Sided')}${icon('sparkles')}</span><p>${esc(sentences.join(' '))}</p></div>`;
 }
 
