@@ -886,6 +886,8 @@ export class TimetableStore {
     this.draft = null;
     this.saveError = null;
     this.byWeekday = new Map();
+    /** Cambia a ogni modifica dell'orario salvato. */
+    this.revision = 0;
   }
 
   // MARK: Salvataggio
@@ -981,6 +983,7 @@ export class TimetableStore {
   }
 
   reindex() {
+    this.revision += 1;
     this.byWeekday = new Map();
     for (const e of this.timetable.entries) {
       if (!this.byWeekday.has(e.weekday)) this.byWeekday.set(e.weekday, []);
@@ -1063,6 +1066,28 @@ export class TimetableStore {
   get allPalettes() { return [...builtInPalettes, ...this.timetable.customPalettes]; }
 
   // MARK: Modifiche
+
+  /**
+   * Le materie hanno un nome nuovo (id → `{ old, name }`: i nomi di prima, normalizzati, e quello nuovo): lo prendono
+   * gli eventi che avevano ancora quello di prima. Un titolo scritto a mano resta com'è.
+   */
+  renameSubjects(names) {
+    const rename = (list) => {
+      let count = 0;
+      for (const e of list) {
+        if (isBreak(e)) continue;
+        const [id, change] = [...names].find(([subject, n]) => (e.subjectId == null || e.subjectId === subject) && n.old.has(matchKey(e))) ?? [];
+        if (!change || e.title === change.name) continue;
+        e.title = change.name;
+        e.subjectId = id;
+        count += 1;
+      }
+      return count;
+    };
+    if (this.draft) rename(this.draft.entries);
+    if (rename(this.timetable.entries)) this.mutate(() => {});
+    else this.onChange?.();
+  }
 
   add(entries) { this.mutate((t) => { t.entries.push(...entries); }); }
 

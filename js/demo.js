@@ -3,7 +3,7 @@
 // Usato dalla modalità "Prova la demo": funziona interamente nel browser.
 
 import {
-  startOfDay, addDays, isWeekend, dayKey, schoolYear, isoLocal, parseAPIDate, SeededRandom, sleep,
+  startOfDay, addDays, isWeekend, dayKey, schoolYear, isoLocal, parseAPIDate, SeededRandom, sleep, fmt,
 } from './util.js';
 import { makePDF } from './pdf.js';
 import { APIError } from './api.js';
@@ -116,7 +116,7 @@ export class DemoTransport {
         const from = parseAPIDate(route[2]);
         const to = parseAPIDate(route[3]);
         if (!from || !to) return notFound();
-        return json({ agenda: this.agenda(from, to) });
+        return json({ agenda: [...this.agenda(from, to), ...this.smartAgenda(from, to)] });
       }
       case 'homeworks': return json({ items: this.homeworks() });
       case 'lessons': {
@@ -143,7 +143,7 @@ export class DemoTransport {
         if (route[1] === 'attach') {
           // Lo stesso nome dell'elenco degli allegati (`notices()`), anche nel visore.
           const index = Math.max(0, (Number(route[3]) || 5000) - 5000);
-          return file(makePDF('Circolare', 'Allegato dimostrativo della comunicazione.'), `circolare_${index + 1}.pdf`, 'application/pdf');
+          return file(makePDF('Circolare', index === 0 ? this.noticeAttachment() : 'Allegato dimostrativo della comunicazione.'), `circolare_${index + 1}.pdf`, 'application/pdf');
         }
         return json({ items: this.notices() });
       case 'notes':
@@ -287,6 +287,25 @@ export class DemoTransport {
   }
 
   /**
+   * Come scrivono davvero i docenti (4.2, come nella demo di Android): eventi segnati male, una domanda e una verifica
+   * spostata nei prossimi giorni di scuola. Vedi `smart/agenda.js`.
+   */
+  smartAgenda(from, to) {
+    const days = this.schoolDays(addDays(this.referenceDate, 1), addDays(this.referenceDate, 40)).slice(0, 8);
+    if (days.length < 8 || from > days[0] || to < days[7]) return [];
+    const subject = (id) => subjects.find((s) => s.id === id);
+    const id = (n) => 910_000_000 + dayIndex(days[0]) * 10 + n;
+    return [
+      event(id(1), 'AGNT', days[0], 8, 'Correzione della verifica', subject(105)),
+      event(id(2), 'AGNT', days[0], 8, `La verifica del ${days[3].getDate()} è spostata al ${days[6].getDate()}`, subject(108)),
+      event(id(3), 'AGNT', days[3], 8, 'Verifica scritta: il DNA e la sintesi proteica', subject(108)),
+      // Senza la materia, come capita agli eventi scritti dal registro di classe.
+      event(id(4), 'AGNT', days[2], 8, 'Compito in classe di matematica sui logaritmi', null, subject(103).teacher),
+      event(id(5), 'AGNT', days[4], 8, "Orale sulla guerra dei Trent'anni", subject(106)),
+    ];
+  }
+
+  /**
    * Compiti del modulo Compiti (`homeworks/index`, 4.0 come nell'app): uno ogni due giorni di scuola
    * dalla settimana scorsa alle prossime due, alcuni con un file del docente; quelli passati fatti.
    */
@@ -396,6 +415,28 @@ export class DemoTransport {
     });
   }
 
+  /** Un giorno di scuola tra circa `days` giorni, scritto per esteso. */
+  schoolDayText(days) {
+    let day = addDays(startOfDay(new Date()), days);
+    while (isWeekend(day)) day = addDays(day, 1);
+    return fmt.longDay(day).toLocaleLowerCase('it-IT');
+  }
+
+  /** Circolari con scadenze vere (4.2), per provare "Da ricordare"; le altre restano generiche. */
+  noticeText(index) {
+    switch (index) {
+      case 0: return `Si comunica che ${this.schoolDayText(16)} le classi terze parteciperanno all'uscita didattica al Museo della Scienza e della Tecnologia.\n\nLa quota di partecipazione è di 18,00 € e va versata con PagoPA entro ${this.schoolDayText(9)}.\n\nIl programma e il modulo di autorizzazione sono in allegato.\n\nIl Dirigente Scolastico`;
+      case 2: return `Si informa che per l'intera giornata di ${this.schoolDayText(6)} è stato proclamato uno sciopero del personale docente e ATA. Il regolare svolgimento delle lezioni non è garantito.\n\nIl Dirigente Scolastico`;
+      case 3: return `Sono aperte le iscrizioni ai corsi di recupero pomeridiani di matematica e latino. Gli interessati possono iscriversi in segreteria didattica entro le ore 12:00 di ${this.schoolDayText(4)}.\n\nIl Dirigente Scolastico`;
+      default: return 'Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico';
+    }
+  }
+
+  noticeAttachment() {
+    return 'Programma: partenza alle ore 8:15 dal piazzale della scuola, visita guidata ai laboratori, rientro alle ore 14:00.\n\n'
+      + `Il modulo di autorizzazione firmato da un genitore va consegnato al coordinatore di classe entro ${this.schoolDayText(5)}.`;
+  }
+
   noticeDetail(pubId, body) {
     const index = Math.max(0, Math.min(demoNotices.length - 1, pubId - 5000));
     const saved = this.replies.get(pubId) ?? { joined: false, signed: false, text: null };
@@ -411,7 +452,7 @@ export class DemoTransport {
     return {
       item: {
         title: demoNotices[index][0],
-        text: 'Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico',
+        text: this.noticeText(index),
       },
       reply: { replJoin: saved.joined, replSign: saved.signed, replText: saved.text },
     };
@@ -513,13 +554,13 @@ export class DemoTransport {
   }
 }
 
-function event(id, code, day, hour, notes, subject) {
+function event(id, code, day, hour, notes, subject, author = null) {
   const begin = new Date(day);
   begin.setHours(hour, 0, 0, 0);
   const e = {
     evtId: id, evtCode: code, evtDatetimeBegin: isoLocal(begin),
     evtDatetimeEnd: isoLocal(new Date(begin.getTime() + 3_600_000)), isFullDay: false, notes,
-    authorName: subject?.teacher ?? 'SEGRETERIA DIDATTICA', classDesc: '4B LICEO SCIENTIFICO',
+    authorName: subject?.teacher ?? author ?? 'SEGRETERIA DIDATTICA', classDesc: '4B LICEO SCIENTIFICO',
   };
   if (subject) {
     e.subjectId = subject.id;

@@ -10,6 +10,8 @@
 
 import { NewsKind } from './prefs.js';
 import { AbsenceKind, NoteCategory } from './models.js';
+import { subjectInSentence } from './smart/names.js';
+import { elided } from './smart/text.js';
 import { Reminders } from './reminders.js';
 import { fmt, sentenceCased, startOfDay } from './util.js';
 
@@ -51,7 +53,7 @@ function items(model, kind) {
           id: `${g.id}`,
           title: `${subject}: ${g.displayValue}`,
           body: [g.componentName, g.notes].filter(Boolean).join(' · '),
-          privateTitle: `Nuovo voto di ${lower(subject)}`,
+          privateTitle: `Nuovo voto di ${subjectInSentence(subject)}`,
           privateSummary: subject,
         };
       });
@@ -77,11 +79,23 @@ function items(model, kind) {
     case 'agenda': {
       // Solo compiti e verifiche futuri: quelli passati aggiunti in ritardo non servono.
       const today = startOfDay(new Date());
-      return model.agenda.filter((e) => e.kind !== 'event' && e.begin >= today).map((e) => {
+      return model.agenda.filter((e) => (e.kind !== 'event' || e.smart?.change?.type === 'notice') && e.begin >= today).map((e) => {
+        // L'avviso di una verifica spostata o annullata (dalla 4.2 non conta più come una verifica).
+        const change = e.smart?.change;
+        if (change?.type === 'notice') {
+          const what = change.cancelled ? 'annullata' : change.to ? elided(`spostata al ${fmt.shortDay(change.to)}`) : 'rinviata';
+          return {
+            id: `${e.id}`,
+            title: `Verifica di ${subjectInSentence(e.title)} ${what}`,
+            body: e.notes,
+            privateTitle: change.cancelled ? 'Verifica annullata' : 'Verifica spostata',
+            privateSummary: fmt.shortDay(e.begin),
+          };
+        }
         const isTest = e.kind === 'test';
         return {
           id: `${e.id}`,
-          title: `${isTest ? 'Verifica' : 'Compiti'} di ${lower(e.title)} · ${fmt.shortDay(e.begin)}`,
+          title: `${isTest ? 'Verifica' : 'Compiti'} di ${subjectInSentence(e.title)} · ${fmt.shortDay(e.begin)}`,
           body: e.notes,
           privateTitle: isTest ? 'Nuova verifica' : 'Nuovi compiti',
           privateSummary: fmt.shortDay(e.begin),
@@ -105,6 +119,15 @@ function summary(kind, fresh, hidingDetails) {
     return subjects.length ? subjects.slice(0, 5).join(', ') + (subjects.length > 5 ? '…' : '') : privateBody(kind);
   }
   return fresh.slice(0, 5).map((i) => i.title).join('\n') + (fresh.length > 5 ? '\n…' : '');
+}
+
+/** Segna come già viste le voci dell'agenda scelte, se le novità dell'agenda sono già state viste una volta. */
+function remember(model, owner, isChosen) {
+  const stored = read(key(owner, 'agenda'));
+  if (!Array.isArray(stored)) return;
+  const seen = new Set(stored);
+  const fresh = items(model, 'agenda').map((i) => i.id).filter((id) => isChosen(id) && !seen.has(id));
+  if (fresh.length) write(key(owner, 'agenda'), [...stored, ...fresh].slice(-MAX_SEEN));
 }
 
 export const News = {
@@ -139,6 +162,7 @@ export const News = {
     const toNotify = [];
     for (const kind of Object.keys(NewsKind)) {
       if (!kinds.includes(kind)) continue;
+      if (kind === 'agenda') this.markFirstReading(owner, model);
       const current = items(model, kind);
       const stored = read(key(owner, kind));
       if (!Array.isArray(stored)) {
@@ -167,6 +191,41 @@ export const News = {
         }
       }
     }
+  },
+
+  /**
+   * Passando alla 4.2 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano senza
+   * notificarli (una volta per account).
+   */
+  markFirstReading(owner, model) {
+    const flag = `bcw.smartNewsBaseline.${owner}`;
+    if (read(flag)) return;
+    write(flag, true);
+    this.markRecognizedSeen(owner, model);
+  },
+
+  /** Le verifiche che BCW riconosce negli eventi del registro c'erano già: non sono novità. */
+  markRecognizedSeen(owner, model) {
+    // Un avviso ancora in dubbio resta fuori: se poi si capisce che è una verifica, è una novità.
+    const recognized = new Set(model.agenda.filter((e) => e.smart?.registerKind === 'event').map((e) => `${e.id}`));
+    remember(model, owner, (id) => recognized.has(id));
+  },
+
+  /**
+   * Le prime risposte di un modello, di questo browser o arrivate con l'account BCW, parlano di eventi che c'erano già
+   * (una volta per account). Quelle dopo valgono come novità: il docente ha appena scritto quell'avviso.
+   */
+  markFirstGuesses(model) {
+    const owner = model.activeAccountID;
+    const flag = `bcw.smartGuessBaseline.${owner}`;
+    if (!owner || model.isDemo || !model.smart.guesses.size || read(flag) || !Array.isArray(read(key(owner, 'agenda')))) return;
+    write(flag, true);
+    this.markRecognizedSeen(owner, model);
+  },
+
+  /** Dopo una correzione dell'utente (`AppModel.correct`): un evento diventato verifica a mano non è una novità. */
+  markAgendaSeen(model) {
+    if (model.activeAccountID && !model.isDemo) remember(model, model.activeAccountID, () => true);
   },
 
   /**

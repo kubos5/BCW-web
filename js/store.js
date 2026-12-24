@@ -16,7 +16,12 @@ import {
   parseNoticeDetail, parseNoticeboardResponse, parseNotesResponse, parsePeriodsResponse, parseSchoolbooksResponse,
   parseSubjectsResponse, parseHomeworksResponse, homeworkEvent, homeworkEventID, mergeAgenda, HOMEWORK_PATH,
 } from './models.js';
-import { addDays, apiString, dayKey, nameCased, schoolYear, startOfDay, uuid, StableID } from './util.js';
+import { smartContext, readAgenda } from './smart/agenda.js';
+import { SmartAssistant } from './smart/engine/assistant.js';
+import { MAX_SUBJECT_NAME, subjectNameProposals } from './smart/names.js';
+import { NoticeDates } from './smart/notices.js';
+import { studyPlan } from './smart/study.js';
+import { addDays, apiString, dayKey, nameCased, groupBy, normalized, schoolYear, startOfDay, uuid, StableID } from './util.js';
 
 const ACCOUNTS_KEY = 'bcw.accounts';
 const ACTIVE_KEY = 'bcw.activeAccount';
@@ -82,22 +87,26 @@ export class AppModel {
     this.preferences.onPersist = () => this.sync.settingsChanged();
     this.timetable.onSaved = (owner) => this.sync.timetableChanged(owner);
     this.timetable.remoteFile = (owner, name) => this.sync.fetchFile(owner, name);
+    this.memos = new Map();
+    /** Il motore delle funzioni intelligenti: solo regole, un modello sul computer o il servizio dell'utente. */
+    this.smart = new SmartAssistant(this);
+    /** Le date trovate nelle circolari e quelle da ricordare. */
+    this.noticeDates = new NoticeDates(this);
     this.resetFields();
   }
 
-  changed() {
-    this._gradeBook = null;
-    this.onChange?.();
-  }
+  changed() { this.onChange?.(); }
 
   resetFields() {
     this.loginName = null;
     this.card = null;
-    this.grades = [];
+    // Voti, materie, agenda e lezioni come sono sul registro: `grades`, `subjects`, `agenda` e `lessonsByDay` sono
+    // quelli che BCW mostra, con i nomi delle materie scelti dall'utente e l'agenda letta con le regole.
+    this.registerGrades = [];
     this.periods = [];
-    this.subjects = [];
-    this.agenda = [];
-    // Le due fonti di `agenda`: `agenda/all` e i compiti del modulo Compiti (`homeworks/index`),
+    this.registerSubjects = [];
+    this.registerAgenda = [];
+    // Le due fonti di `registerAgenda`: `agenda/all` e i compiti del modulo Compiti (`homeworks/index`),
     // che arrivano a parte (`updateAgenda`).
     this.agendaSources = { events: [], homework: [] };
     this.absences = [];
@@ -107,7 +116,7 @@ export class AppModel {
     this.documents = null;
     this.calendarDays = [];
     this.schoolbooks = [];
-    this.lessonsByDay = new Map();
+    this.registerLessons = new Map();
     this.loadedLessonDays = new Set();
     this.eventsByDay = new Map();
     this.absencesByDay = new Map();
@@ -117,6 +126,102 @@ export class AppModel {
     this.lastUpdated = null;
     this.lastError = null;
     this.refreshingClient = null;
+  }
+
+  // MARK: Dati come li mostra BCW
+
+  /** Un valore ricavato da altri (`deps`): si rifà solo quando ne cambia uno. */
+  memo(name, deps, make) {
+    const saved = this.memos.get(name);
+    if (saved?.deps.every((d, i) => d === deps[i])) return saved.value;
+    const value = make(...deps);
+    this.memos.set(name, { deps, value });
+    return value;
+  }
+
+  get grades() { return this.memo('grades', [this.registerGrades, this.preferences.subjectNames], (list, naming) => naming.renamed(list)); }
+  get subjects() { return this.memo('subjects', [this.registerSubjects, this.preferences.subjectNames], (list, naming) => naming.subjects(list)); }
+
+  get lessonsByDay() {
+    return this.memo('lessons', [this.registerLessons, this.preferences.subjectNames], (days, naming) => (
+      naming.isEmpty ? days : new Map([...days].map(([key, list]) => [key, naming.renamed(list)]))));
+  }
+
+  /**
+   * L'agenda letta con le regole (`readAgenda`, 4.2): verifiche segnate come eventi e viceversa, materie ricavate, prove
+   * spostate, correzioni dell'utente. Con "Riconosci verifiche e compiti" spento è quella del registro. In più, le
+   * scadenze delle circolari che l'utente vuole ricordare.
+   */
+  get agenda() {
+    const { preferences, timetable, noticeDates } = this;
+    // Anche a dati uguali un giorno nuovo o un aggiornamento la rifanno.
+    return this.memo('agenda', [
+      this.registerAgenda, preferences.subjectNames, preferences.smartEvents, preferences.eventCorrections, this.smart.guesses, this.subjects,
+      this.lessonsByDay, preferences.smartNotices ? noticeDates.reminders : null, this.calendarDays, timetable.revision, dayKey(new Date()), this.lastUpdated,
+    ], (register, naming, isSmart, corrections, guesses, subjects, lessons, reminders) => {
+      const events = naming.agenda(!isSmart ? register : readAgenda(register, smartContext({
+        today: startOfDay(new Date()), subjects, corrections, guesses, entries: (day) => timetable.entriesOn(day, false),
+        isHoliday: (day) => this.calendarStatus(day)?.isHoliday === true, lessons: () => [...lessons.values()].flat(),
+      })));
+      return reminders?.length ? [...events, ...noticeDates.events()].sort((a, b) => a.begin - b.begin) : events;
+    });
+  }
+
+  /** Il piano di studio per le prove delle prossime settimane, da oggi in avanti. */
+  get studyPlan() {
+    const { preferences } = this;
+    const now = new Date();
+    // La sera tardi non si comincia a studiare: il piano parte da domani.
+    return this.memo('studyPlan', [this.agenda, preferences.studyLog, preferences.studyDaysOff, preferences.get('completedHomework'), now.getHours() >= 21, dayKey(now)],
+      (agenda, done, daysOff, completed, startsTomorrow) => studyPlan(agenda, {
+        today: startOfDay(now), done, daysOff, startsTomorrow,
+        homework: (day) => this.events(day).filter((e) => e.kind === 'homework' && !preferences.isCompleted(e)).length,
+      }));
+  }
+
+  /** Cambiati i promemoria delle circolari o ciò che BCW riconosce nell'agenda. */
+  remindersChanged() {
+    this.rescheduleReminders();
+    this.changed();
+  }
+
+  /**
+   * L'utente dice com'è davvero un evento (`{ kind, day, subjectId, asIs }`); `null` toglie la correzione e torna a
+   * decidere BCW. La correzione non è una novità: non parte nessuna notifica.
+   */
+  correct(event, correction) {
+    this.preferences.setEventCorrection(event.id, correction);
+    News.markAgendaSeen(this);
+    this.remindersChanged();
+  }
+
+  /**
+   * Nomi più corti per le materie che hanno ancora quello del registro (id → nome): con le regole e, dove non bastano,
+   * con il modello. `lessons`: anche le materie di queste lezioni (nell'introduzione l'elenco può non essere arrivato).
+   */
+  async shortSubjectNames(lessons = []) {
+    const list = new Map(this.subjects.map((s) => [s.id, s]));
+    for (const l of lessons) if (l.subjectId != null && !list.has(l.subjectId)) list.set(l.subjectId, { id: l.subjectId, name: l.subjectName, registerName: l.subjectName, teachers: [] });
+    const all = [...list.values()];
+    return subjectNameProposals(all, await this.smart.subjectNames(all.filter((s) => s.name === s.registerName)));
+  }
+
+  /** Cambia il nome di alcune materie (id → nome; vuoto = quello del registro), anche negli eventi dell'orario che lo usavano. */
+  renameSubjects(names) {
+    this.preferences.set('subjectProposalsHidden', true);
+    const chosen = { ...this.preferences.subjectNames.names };
+    const titles = new Map();
+    for (const s of this.subjects) {
+      if (!names.has(s.id)) continue;
+      const name = names.get(s.id).trim().replace(/\s+/g, ' ').slice(0, MAX_SUBJECT_NAME) || s.registerName;
+      if (name === s.name) continue;
+      if (name === s.registerName) delete chosen[normalized(s.registerName)];
+      else chosen[normalized(s.registerName)] = name;
+      titles.set(s.id, { old: new Set([normalized(s.name), normalized(s.registerName)]), name });
+    }
+    if (!titles.size) return;
+    this.preferences.set('subjectNames', chosen);
+    this.timetable.renameSubjects(titles);
   }
 
   // MARK: Sessione
@@ -238,7 +343,7 @@ export class AppModel {
   async waitForSessionContent() {
     const started = Date.now();
     while (Date.now() - started < 3000) {
-      if (this.card || this.agenda.length || this.grades.length || this.lastUpdated || this.lastError || this.phase !== 'signedIn') return;
+      if (this.card || this.registerAgenda.length || this.registerGrades.length || this.lastUpdated || this.lastError || this.phase !== 'signedIn') return;
       await new Promise((resolve) => setTimeout(resolve, 40));
     }
   }
@@ -264,6 +369,7 @@ export class AppModel {
     this.loginName = account.name;
     this.client = new ClassevivaClient(new HttpTransport(Proxy.officialBase()), `live-${account.id}`, account.credentials);
     this.timetable.load(account.id);
+    this.noticeDates.load(account.id);
     if (this.cloud) this.sync.pullTimetable(account.id);
     this.phase = 'signedIn';
     this.changed();
@@ -285,6 +391,7 @@ export class AppModel {
     writeJSON(DEMO_KEY, true);
     this.client = new ClassevivaClient(new DemoTransport(), 'demo', { username: 'demo', password: 'demo' });
     this.timetable.load('demo');
+    this.noticeDates.load('demo');
     this.phase = 'signedIn';
     this.changed();
     this.refreshAll();
@@ -296,6 +403,8 @@ export class AppModel {
     DiskCache.remove('demo');
     TimetableStore.removeData('demo');
     this.timetable.load(null);
+    this.noticeDates.removeData('demo');
+    this.noticeDates.load(null);
     writeJSON(DEMO_KEY, null);
     this.isDemo = false;
   }
@@ -364,9 +473,10 @@ export class AppModel {
   endSession() {
     this.resetData();
     this.timetable.load(null);
+    this.noticeDates.load(null);
     this.activeAccountID = null;
     this.saveActiveID(null);
-    Reminders.reschedule([], 18, false, new Set());
+    Reminders.reschedule([], 18, new Set());
     this.phase = 'signedOut';
     this.changed();
   }
@@ -377,6 +487,8 @@ export class AppModel {
     this.archives = new Map();
     this.sessionID = uuid();
     this.resetFields();
+    this.smart.reset();
+    this.noticeDates.reset();
   }
 
   /** Aggiorna nome e scuola dell'account salvato con i dati della scheda. */
@@ -418,6 +530,7 @@ export class AppModel {
   }
 
   removeCaches(owner) {
+    this.noticeDates.removeData(owner);
     DiskCache.remove(owner === 'demo' ? 'demo' : `live-${owner}`);
     for (const year of ArchiveModel.availableStartYears) {
       DiskCache.remove(ArchiveModel.cacheNamespace(owner, year));
@@ -619,6 +732,7 @@ export class AppModel {
       CloudStorage.clear();
       this.sync.reset();
       this.cloud = null;
+      this.preferences.applyRemote({ smartReadings: {} });
       this.accounts = readJSON(ACCOUNTS_KEY, []);
       const storedID = readJSON(ACTIVE_KEY, null);
       const next = this.accounts.find((a) => a.id === storedID) ?? this.accounts[0];
@@ -641,7 +755,6 @@ export class AppModel {
 
   /** Le impostazioni sono cambiate da un altro dispositivo. */
   settingsApplied() {
-    this._gradeBook = null;
     if (this.phase === 'signedIn') this.rescheduleReminders();
     this.changed();
   }
@@ -726,10 +839,10 @@ export class AppModel {
     // I dati di rete arrivati nel frattempo hanno la precedenza.
     if (!this.lastUpdated) {
       this.card ??= card?.card ?? null;
-      if (!this.grades.length && grades) this.grades = grades.grades.sort((a, b) => b.date - a.date);
+      if (!this.registerGrades.length && grades) this.registerGrades = grades.grades.sort((a, b) => b.date - a.date);
       if (!this.periods.length && periods) this.periods = periods.periods;
-      if (!this.subjects.length && subjects) this.subjects = subjects.subjects;
-      if (!this.agenda.length && (agenda || homework)) {
+      if (!this.registerSubjects.length && subjects) this.registerSubjects = subjects.subjects;
+      if (!this.registerAgenda.length && (agenda || homework)) {
         this.updateAgenda({ events: agenda?.events ?? [], homework: (homework?.items ?? []).map(homeworkEvent) });
       }
       if (!this.absences.length && absences) this.absences = absences.events.sort((a, b) => b.date - a.date);
@@ -738,6 +851,7 @@ export class AppModel {
       if (!this.calendarDays.length && calendar) this.calendarDays = calendar.days;
     }
     this.changed();
+    this.smart.refresh();
   }
 
   async refreshAll() {
@@ -779,9 +893,10 @@ export class AppModel {
         this.loadThenNotify('notes', client), this.loadCalendar(),
       ]);
       if (client !== this.client) return;
-      this.lessonsByDay = new Map();
+      this.registerLessons = new Map();
       this.loadedLessonDays = new Set();
       this.lastUpdated = new Date();
+      this.smart.refresh();
     } finally {
       if (this.refreshingClient === client) {
         this.refreshingClient = null;
@@ -845,7 +960,7 @@ export class AppModel {
   loadGrades() {
     return Promise.all([
       this.run(parsePeriodsResponse, 'periods', (r) => { this.periods = r.periods; }),
-      this.run(parseSubjectsResponse, 'subjects', (r) => { this.subjects = r.subjects; }),
+      this.run(parseSubjectsResponse, 'subjects', (r) => { this.registerSubjects = r.subjects; }),
       this.loadGradeList(),
     ]);
   }
@@ -856,7 +971,7 @@ export class AppModel {
     try {
       const result = await client.fetchFirst(parseGradesResponse, gradePaths, (v) => v.grades.length > 0);
       if (client !== this.client) return;
-      this.grades = result.value.grades.sort((a, b) => b.date - a.date);
+      this.registerGrades = result.value.grades.sort((a, b) => b.date - a.date);
       if (result.fromCache) this.isOffline = true;
     } catch (error) {
       if (client !== this.client) return;
@@ -908,7 +1023,7 @@ export class AppModel {
   updateAgenda({ events, homework } = {}) {
     if (events) this.agendaSources.events = events;
     if (homework) this.agendaSources.homework = homework;
-    this.agenda = mergeAgenda(this.agendaSources.events, this.agendaSources.homework);
+    this.registerAgenda = mergeAgenda(this.agendaSources.events, this.agendaSources.homework);
   }
 
   loadAbsences() {
@@ -971,7 +1086,9 @@ export class AppModel {
 
   rescheduleReminders() {
     const p = this.preferences;
-    Reminders.reschedule(this.agenda, p.get('reminderHour'), p.get('homeworkReminders'), p.completed, p.notificationsHideDetails);
+    // Una circolare da ricordare l'ha scelta l'utente: il suo promemoria arriva anche con quelli dei compiti spenti.
+    const events = p.get('homeworkReminders') ? this.agenda : this.agenda.filter((e) => e.notice);
+    Reminders.reschedule(events, p.get('reminderHour'), p.completed, p.notificationsHideDetails);
   }
 
   // MARK: Lezioni
@@ -993,17 +1110,14 @@ export class AppModel {
     try {
       const result = await client.fetch(parseLessonsResponse, path);
       if (client !== this.client) return;
+      const days = new Map(this.registerLessons);
       for (let day = start; day <= end; day = addDays(day, 1)) {
         const key = dayKey(day);
         this.loadedLessonDays.add(key);
-        this.lessonsByDay.set(key, []);
+        days.set(key, []);
       }
-      for (const lesson of result.value.lessons) {
-        const key = dayKey(lesson.date);
-        if (!this.lessonsByDay.has(key)) this.lessonsByDay.set(key, []);
-        this.lessonsByDay.get(key).push(lesson);
-      }
-      for (const list of this.lessonsByDay.values()) list.sort((a, b) => a.hour - b.hour);
+      for (const [key, list] of groupBy(result.value.lessons, (l) => dayKey(l.date))) days.set(key, [...(days.get(key) ?? []), ...list].sort((a, b) => a.hour - b.hour));
+      this.registerLessons = days;
       this.changed();
     } catch {
       // Le lezioni non sono essenziali: in caso di errore restano vuote.
@@ -1014,7 +1128,7 @@ export class AppModel {
   async fetchLessons(from, to) {
     if (!this.client) return [];
     const path = `lessons/${apiString(from)}/${apiString(to)}`;
-    return (await this.client.fetch(parseLessonsResponse, path)).value.lessons;
+    return this.preferences.subjectNames.renamed((await this.client.fetch(parseLessonsResponse, path)).value.lessons);
   }
 
   // MARK: Bacheca
@@ -1126,10 +1240,7 @@ export class AppModel {
   // MARK: Dati derivati
 
   get gradeBook() {
-    if (!this._gradeBook) {
-      this._gradeBook = new GradeBook(this.grades, this.periods, this.preferences.averageMode, this.preferences.weightedAverage);
-    }
-    return this._gradeBook;
+    return this.memo('gradeBook', [this.grades, this.periods, this.preferences.averageMode, this.preferences.weightedAverage], (...values) => new GradeBook(...values));
   }
 
   get displayName() {

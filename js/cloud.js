@@ -11,6 +11,8 @@
 // dispositivi), l'orario non si carica né si scarica.
 
 import { BlobStore, fetchWithTimeout, loadConfig, normalizeProxyURL } from './api.js';
+import { isValidReadings, mergeReadings } from './smart/engine/readings.js';
+import { MAX_SUBJECT_NAME } from './smart/names.js';
 import { TimetableStore } from './timetable.js';
 
 const API_KEY = 'bcw.api';
@@ -175,6 +177,8 @@ export const SYNCED_PREFERENCES = [
   'averageMode', 'weightedAverage', 'targetAverage', 'dashboardMode', 'dashboardModeDesktop', 'hideCompletedHomework', 'showUpcomingDays',
   'completedHomework', 'collapsedSections', 'timetableMode', 'timetableShowsTests', 'timetableShowsNowCard',
   'titleAbbreviation', 'showsTimetableTab', 'plusAvatarStyle', 'absenceLimits',
+  'smartEvents', 'eventCorrections', 'subjectNames', 'smartSummary', 'smartStudy', 'smartForecast', 'smartSearch', 'smartNotices',
+  'studyDaysOff', 'studyLog', 'smartReadings',
   'appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText',
 ];
 
@@ -187,6 +191,7 @@ export const SyncCategory = {
   settings: { id: 'settings', title: 'Impostazioni', subtitle: 'Voti, Dashboard e Orario', icon: 'tune' },
   appearance: { id: 'appearance', title: 'Aspetto', subtitle: 'Colori, tema chiaro o scuro, angoli, animazioni e testo', icon: 'palette' },
   homework: { id: 'homework', title: 'Compiti fatti', subtitle: 'Compiti segnati come fatti', icon: 'checkCircle' },
+  smart: { id: 'smart', title: 'Risposte del modello', subtitle: 'Quello che ha capito degli avvisi, senza i loro testi', icon: 'sparkles' },
   timetable: { id: 'timetable', title: 'Orario', subtitle: 'Eventi, colori, note e file di ogni account abbinato', icon: 'timetable' },
 };
 
@@ -196,11 +201,15 @@ const APPEARANCE_KEYS = new Set(['appearance', 'accentColor', 'colorStyle', 'con
 export function syncCategoryOf(key) {
   if (APPEARANCE_KEYS.has(key)) return 'appearance';
   if (key === 'completedHomework') return 'homework';
+  if (key === 'smartReadings') return 'smart';
   return 'settings';
 }
 
 const oneOf = (...allowed) => (v) => allowed.includes(v);
 const isBool = (v) => typeof v === 'boolean';
+const isRecord = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+/** Un oggetto con al massimo `max` voci, tutte valide. */
+const recordOf = (max, isValue) => (v) => isRecord(v) && Object.keys(v).length <= max && Object.values(v).every(isValue);
 
 /** Valori accettati da questa versione (l'app iOS ne ha alcuni in più, es. la vista Calendario). */
 const validators = {
@@ -222,8 +231,19 @@ const validators = {
   // ma la scelta fatta nell'app resta e si sincronizza.
   plusAvatarStyle: oneOf('emblem', 'outline', 'plain'),
   // Assenze consentite per account (4.1.2): id dell'account → giorni.
-  absenceLimits: (v) => v != null && typeof v === 'object' && !Array.isArray(v)
-    && Object.values(v).every((n) => Number.isInteger(n) && n >= 0 && n <= 366),
+  absenceLimits: recordOf(Infinity, (n) => Number.isInteger(n) && n >= 0 && n <= 366),
+  // Funzioni intelligenti (4.2), con gli stessi nomi e formati dell'app e di BCW per Android.
+  smartEvents: isBool,
+  smartSummary: isBool,
+  smartStudy: isBool,
+  smartForecast: isBool,
+  smartSearch: isBool,
+  smartNotices: isBool,
+  studyDaysOff: (v) => Array.isArray(v) && v.length <= 7 && v.every((d) => Number.isInteger(d) && d >= 1 && d <= 7),
+  studyLog: recordOf(1000, Array.isArray),
+  eventCorrections: recordOf(1000, isRecord),
+  subjectNames: recordOf(200, (name) => typeof name === 'string' && name.length >= 1 && name.length <= MAX_SUBJECT_NAME),
+  smartReadings: isValidReadings,
   appearance: oneOf('system', 'light', 'dark'),
   accentColor: (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v),
   colorStyle: oneOf('tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'rainbow', 'fruitSalad'),
@@ -409,12 +429,15 @@ export class CloudSync {
   pullSettings() { return this.run('settings', () => this.syncSettings(true)); }
 
   applySettings(values) {
+    const { preferences } = this.model;
+    const readings = preferences.get('smartReadings');
     this.applying = true;
     try {
-      this.model.preferences.applyRemote(validSettings(pick(values, this.syncedKeys)));
+      preferences.applyRemote(validSettings(pick(values, this.syncedKeys)));
     } finally {
       this.applying = false;
     }
+    if (!same(readings, preferences.get('smartReadings'))) this.model.smart.refresh();
     this.model.settingsApplied?.();
   }
 
@@ -425,6 +448,7 @@ export class CloudSync {
    * sempre: vince il lato cambiato, e se sono cambiati entrambi questo browser.
    */
   categoryChanged(category, enabled) {
+    if (category === 'smart') this.model.smart.refresh();
     if (!this.enabled) return;
     if (category === 'timetable') {
       if (!enabled) return;
@@ -472,6 +496,8 @@ export class CloudSync {
         return;
       } else {
         merged = { ...remote.data, ...pick(local, changed) };
+        // Le risposte del modello si uniscono una per una: due dispositivi possono averne aggiunte di diverse.
+        if (changed.includes('smartReadings')) merged.smartReadings = mergeReadings(before.smartReadings, local.smartReadings, remote.data.smartReadings);
         if (!same(pick(merged, keys), local)) this.applySettings(merged);
         if (!changed.length) {
           this.finishSettings(remote.version, remote.data);

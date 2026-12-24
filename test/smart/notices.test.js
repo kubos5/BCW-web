@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { day } from './helpers.js';
+import { Reminders } from '../../js/reminders.js';
 import { isDeadline, noticeDateShort, noticeDateTitle, noticeDateWhen, readNotice } from '../../js/smart/notice-reader.js';
+import { reminderEvent } from '../../js/smart/notices.js';
 import { pdfText } from '../../js/smart/pdf-text.js';
 import { dayKey } from '../../js/util.js';
 
@@ -75,6 +77,19 @@ test('altre circolari', () => {
   check(['18/1 Da pagare € 14', '21/1 Spettacolo'], 'Le classi 3A e 3B si recheranno al Teatro Carcano il 21/01. Costo del biglietto 14 €. La quota va consegnata al rappresentante di classe entro lunedì.');
   check(['1/3-31/3 Prove Invalsi'], 'Le prove si svolgeranno dal 1° al 31 marzo 2027.', 'Prove INVALSI');
   check(['28/2 Da pagare'], 'Il termine per il versamento della quota assicurativa di € 7,50 e del contributo di € 80,00 è fissato al 28/02/2027.');
+});
+
+test('promemoria', () => {
+  const [handIn, , visit] = read(trip).dates;
+  const reminder = (date, noticeTitle = 'Circ. 45 – Uscita didattica') => reminderEvent({ noticeID: 5000, noticeTitle, date });
+  assert.deepEqual(Reminders.content([reminder(handIn)], false), { title: 'Entro domani: da consegnare', body: 'Circ. 45 – Uscita didattica' });
+  assert.equal(Reminders.content([reminder(handIn)], true).title, 'Domani: 1 promemoria della Bacheca');
+  assert.equal(Reminders.content([reminder(visit)], false).title, 'Domani: uscita didattica');
+  const homework = { kind: 'homework', title: 'Fisica', notes: 'Esercizi' };
+  assert.deepEqual(Reminders.content([homework, reminder(handIn, 'Circ. 45')], false), { title: 'Compiti per domani', body: 'Fisica: Esercizi\nDa consegnare: Circ. 45' });
+  assert.equal(Reminders.content([{ ...homework, kind: 'test' }, homework, reminder(handIn)], true).title, 'Domani: 1 verifica, 1 compito e 1 promemoria della Bacheca');
+  // Ogni data ha il suo promemoria, anche nella stessa circolare.
+  assert.equal(new Set(read(trip).dates.map((d) => reminder(d).id)).size, 3);
 });
 
 test('ora e frase lunga', () => {

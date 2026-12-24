@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { day, lesson as make, plus } from './helpers.js';
 import { effectiveSubjects, sharedSubjects } from '../../js/smart/effective.js';
+import { readAnswer, requestBody, serviceBase, serviceMessage } from '../../js/smart/engine/cloud.js';
 import { fingerprint } from '../../js/smart/engine/fingerprint.js';
 import * as prompts from '../../js/smart/engine/prompts.js';
 import { SmartDebug, SmartTask, slotsOf } from '../../js/smart/engine/tuning.js';
@@ -156,4 +157,22 @@ test('lezioni che restano come sono', () => {
   assert.deepEqual(timetable(long), { 1.1: 'Italiano', 1.2: 'Italiano', 1.3: 'Italiano' });
   // Un'ora sempre fatta in supplenza: la materia registrata è l'unica che si conosce.
   assert.deepEqual(timetable(weeks(6).map((w) => lesson(w, 1, 'Neri Carlo', 'Latino', { type: 'Supplenza' }))), { 1.1: 'Latino' });
+});
+
+test('indirizzo del servizio', () => {
+  assert.equal(serviceBase('https://api.esempio.com/v1/'), 'https://api.esempio.com/v1');
+  assert.equal(serviceBase(' api.esempio.com/v1/chat/completions '), 'https://api.esempio.com/v1');
+  // La chiave non viaggia in chiaro.
+  for (const wrong of ['http://api.esempio.com/v1', 'https://utente:password@api.esempio.com/v1', 'prova', '']) assert.equal(serviceBase(wrong), null, wrong);
+});
+
+test('risposte del servizio', () => {
+  const body = requestBody('modello', 'Domanda', 50, false);
+  assert.equal(body.model, 'modello');
+  assert.equal(body.max_tokens, 50);
+  assert.equal(requestBody('modello', 'Domanda', 50, true).max_tokens, undefined);
+  assert.equal(readAnswer('{"choices":[{"message":{"role":"assistant","content":"1 V"}}]}'), '1 V');
+  assert.equal(readAnswer('<html>'), null);
+  assert.ok(serviceMessage(401, 'api.esempio.com').includes('chiave'));
+  assert.ok(serviceMessage(429, 'api.esempio.com').includes('limite'));
 });

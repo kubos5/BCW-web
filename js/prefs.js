@@ -1,5 +1,8 @@
 // Impostazioni dell'app, salvate nel browser (`localStorage`).
 
+import { SubjectNaming } from './smart/names.js';
+import { dayKey, parseDate } from './util.js';
+
 const KEY = 'bcw.preferences';
 const IMPORTED_DONE_KEY = 'bcw.classevivaDoneHomework';
 /** Aggiornamenti dei valori di serie già fatti in questo browser (vedi `markDefaultsUpdate`). */
@@ -48,11 +51,40 @@ const defaults = {
   // browser, come le notifiche.
   notificationsHideDetails: false,
   unsyncedCategories: [],
+  // Funzioni intelligenti (4.2, le stesse chiavi di BCW per Android): interruttori, correzioni agli eventi,
+  // nomi delle materie, piano di studio e risposte del modello del telefono si sincronizzano.
+  smartEvents: true,
+  smartSummary: true,
+  smartStudy: true,
+  smartForecast: true,
+  smartSearch: true,
+  smartNotices: true,
+  eventCorrections: {},
+  subjectNames: {},
+  studyDaysOff: [],
+  studyLog: {},
+  // Ciò che ha capito un modello, senza i testi (`js/smart/engine/readings.js`); voce a parte in "Da sincronizzare".
+  smartReadings: {},
+  // Solo in questo browser: la proposta dei nomi brevi già chiusa e le scelte dell'ultima generazione dell'orario.
+  subjectProposalsHidden: false,
+  timetableUsesModel: true,
+  timetableShortNames: true,
   // BCW+ (4.0.1): banner in cima alle Impostazioni e avviso in cima all'Orario. Solo in questo
   // browser, come `showsPlusBanner` nell'app.
   showsPlusBanner: true,
   showsTimetablePlusNotice: true,
 };
+
+/** Quante correzioni e quante prove del piano di studio si tengono: le più vecchie riguardano mesi passati. */
+const MAX_SMART_ENTRIES = 300;
+const isRecord = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+/** Un oggetto delle preferenze con una chiave cambiata (`undefined` la toglie) e messa in fondo, senza le più vecchie. */
+function withEntry(record, key, value) {
+  const { [key]: _, ...rest } = isRecord(record) ? record : {};
+  const entries = Object.entries(rest);
+  if (value !== undefined) entries.push([key, value]);
+  return Object.fromEntries(entries.slice(-MAX_SMART_ENTRIES));
+}
 
 const APPEARANCE_KEYS = ['accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText', 'railDensity'];
 
@@ -225,6 +257,90 @@ export class Preferences {
    * matematica"), per la privacy o per non rovinarsi la sorpresa. Vale anche per i promemoria.
    */
   get notificationsHideDetails() { return this.values.notificationsHideDetails === true; }
+
+  // MARK: Funzioni intelligenti
+
+  // Nell'app fanno parte di BCW+; sul web, per ora, è tutto sbloccato.
+  get smartEvents() { return this.values.smartEvents !== false; }
+  get smartSummary() { return this.values.smartSummary !== false; }
+  get smartStudy() { return this.values.smartStudy !== false; }
+  get smartForecast() { return this.values.smartForecast !== false; }
+  /** La ricerca capisce le frasi e corregge gli errori di battitura. */
+  get smartSearch() { return this.values.smartSearch !== false; }
+  /** Le scadenze e gli appuntamenti nelle circolari aperte. */
+  get smartNotices() { return this.values.smartNotices !== false; }
+  /** La proposta dei nomi brevi delle materie è già stata accettata o chiusa. */
+  get subjectProposalsHidden() { return this.values.subjectProposalsHidden === true; }
+  get timetableUsesModel() { return this.values.timetableUsesModel !== false; }
+  get timetableShortNames() { return this.values.timetableShortNames !== false; }
+
+  /** Il valore letto da un oggetto delle preferenze, rifatto solo quando quell'oggetto cambia. */
+  parsed(key, read) {
+    this._parsed ??= new Map();
+    const raw = this.values[key];
+    const cached = this._parsed.get(key);
+    if (cached && cached.raw === raw) return cached.value;
+    const value = read(raw);
+    this._parsed.set(key, { raw, value });
+    return value;
+  }
+
+  /** I nomi scelti dall'utente per le materie (nome del registro, normalizzato → nome). */
+  get subjectNames() {
+    return this.parsed('subjectNames', (raw) => new SubjectNaming(Object.fromEntries(
+      Object.entries(isRecord(raw) ? raw : {}).filter(([, name]) => typeof name === 'string' && name.trim()))));
+  }
+
+  /** I giorni della settimana (1 = lunedì) in cui il piano di studio non mette niente, se può. */
+  get studyDaysOff() {
+    return this.parsed('studyDaysOff', (raw) => new Set((Array.isArray(raw) ? raw : []).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)));
+  }
+
+  toggleStudyDayOff(weekday) {
+    const days = new Set(this.studyDaysOff);
+    if (!days.delete(weekday)) days.add(weekday);
+    // Senza nemmeno un giorno per studiare non ci sarebbe un piano.
+    if (days.size < 7) this.set('studyDaysOff', [...days].sort((a, b) => a - b));
+  }
+
+  /** Le sessioni di studio fatte: id della verifica → giorni ("aaaa-mm-gg"). */
+  get studyLog() {
+    return this.parsed('studyLog', (raw) => new Map(Object.entries(isRecord(raw) ? raw : {})
+      .filter(([id, days]) => Number.isInteger(Number(id)) && Array.isArray(days))
+      .map(([id, days]) => [Number(id), new Set(days.filter((d) => typeof d === 'string' && parseDate(d)))])));
+  }
+
+  toggleStudySession(testID, day) {
+    const days = new Set(this.studyLog.get(testID) ?? []);
+    if (!days.delete(dayKey(day))) days.add(dayKey(day));
+    this.set('studyLog', withEntry(this.values.studyLog, String(testID), days.size ? [...days].sort() : undefined));
+  }
+
+  /** Le correzioni dell'utente agli eventi dell'agenda: id → `{ kind, day, asIs, subjectId }`. */
+  get eventCorrections() {
+    return this.parsed('eventCorrections', (raw) => new Map(Object.entries(isRecord(raw) ? raw : {}).flatMap(([key, value]) => {
+      const id = Number(key);
+      if (!Number.isInteger(id) || !isRecord(value)) return [];
+      const correction = {
+        kind: ['homework', 'test', 'event'].includes(value.kind) ? value.kind : null,
+        day: typeof value.day === 'string' ? parseDate(value.day) : null,
+        asIs: value.asIs === true,
+        subjectId: Number.isInteger(value.subject) ? value.subject : null,
+      };
+      return correction.kind || correction.day || correction.asIs || correction.subjectId != null ? [[id, correction]] : [];
+    })));
+  }
+
+  setEventCorrection(id, correction) {
+    const value = {};
+    if (correction?.kind) value.kind = correction.kind;
+    if (correction?.day) value.day = dayKey(correction.day);
+    if (correction?.asIs) value.asIs = true;
+    if (correction?.subjectId != null) value.subject = correction.subjectId;
+    this.set('eventCorrections', withEntry(this.values.eventCorrections, String(id), Object.keys(value).length ? value : undefined));
+  }
+
+  clearEventCorrections() { this.set('eventCorrections', {}); }
 
   newsEnabled(kind) { return this.values.newsNotifications.includes(kind); }
 

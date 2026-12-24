@@ -5,6 +5,9 @@
 // aperta (anche in una scheda in secondo piano o come app installata). Per promemoria
 // sempre affidabili si può esportare l'agenda nel calendario (.ics) con gli avvisi già impostati.
 
+import { isDeadline, noticeDateTitle } from './smart/notice-reader.js';
+import { subjectInSentence } from './smart/names.js';
+import { joined, lowerFirst } from './smart/text.js';
 import { addDays, dayKey, groupBy } from './util.js';
 
 const PLAN_KEY = 'bcw.reminders.plan';
@@ -33,25 +36,36 @@ export const Reminders = {
   },
 
   /**
-   * Titolo e testo di un promemoria per i compiti e le verifiche di un giorno. Senza dettagli
+   * Titolo e testo di un promemoria per i compiti, le verifiche e le scadenze delle circolari da
+   * ricordare (`notice`, 4.2) di un giorno. Senza dettagli
    * (`hidingDetails`, 4.1) solo quanti sono, senza materie né testi.
    */
   content(items, hidingDetails) {
     const tests = items.filter((e) => e.kind === 'test');
     const homework = items.filter((e) => e.kind === 'homework');
+    const notices = items.filter((e) => e.notice);
     if (hidingDetails) {
       const parts = [];
       if (tests.length) parts.push(tests.length === 1 ? '1 verifica' : `${tests.length} verifiche`);
       if (homework.length) parts.push(homework.length === 1 ? '1 compito' : `${homework.length} compiti`);
-      return { title: `Domani: ${parts.join(' e ')}`, body: 'Apri BCW per i dettagli' };
+      if (notices.length) parts.push(`${notices.length} promemoria della Bacheca`);
+      return { title: `Domani: ${joined(parts)}`, body: 'Apri BCW per i dettagli' };
     }
     let title;
-    if (tests.length) {
-      title = tests.length === 1 ? `Domani: verifica di ${tests[0].title.toLocaleLowerCase('it-IT')}` : `Domani: ${tests.length} verifiche`;
+    if (notices.length && !tests.length && !homework.length) {
+      const { date } = notices[0].notice;
+      if (notices.length > 1) title = `Domani: ${notices.length} promemoria della Bacheca`;
+      else title = `${isDeadline(date) ? 'Entro domani' : 'Domani'}: ${lowerFirst(noticeDateTitle(date))}`;
+    } else if (tests.length) {
+      title = tests.length === 1 ? `Domani: verifica di ${subjectInSentence(tests[0].title)}` : `Domani: ${tests.length} verifiche`;
     } else {
       title = homework.length === 1 ? 'Compiti per domani' : `${homework.length} compiti per domani`;
     }
-    return { title, body: items.map((e) => `${e.title}: ${e.notes}`).join('\n') };
+    const line = (e) => {
+      if (!e.notice) return `${e.title}: ${e.notes}`;
+      return items.length === 1 ? e.notice.noticeTitle : `${e.title}: ${e.notice.noticeTitle}`;
+    };
+    return { title, body: items.map(line).join('\n') };
   },
 
   /**
@@ -66,15 +80,11 @@ export const Reminders = {
     return short ? { ...text, body: text.body.split('\n')[0] } : text;
   },
 
-  reschedule(events, hour, enabled, completed, hidingDetails = false) {
-    if (!enabled) {
-      save(PLAN_KEY, []);
-      return;
-    }
+  reschedule(events, hour, completed, hidingDetails = false) {
     const now = new Date();
     const horizon = addDays(now, 14);
     const relevant = events
-      .filter((e) => e.kind !== 'event' && e.begin > now && e.begin < horizon && !completed.has(e.id))
+      .filter((e) => (e.kind !== 'event' || e.notice) && e.begin > now && e.begin < horizon && !completed.has(e.id))
       .sort((a, b) => a.begin - b.begin);
 
     const plan = [];
