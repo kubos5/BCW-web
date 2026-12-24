@@ -2003,32 +2003,35 @@ kbd {
 
 /* Il giorno in grande con i chip di stato. */
 .day-hero { display: flex; flex-direction: column; gap: 12px; padding: 4px 4px 0; }
-.day-hero-row { display: flex; align-items: center; gap: 12px; }
-.day-hero-text { flex: 1; min-width: 0; }
+.day-hero-text { min-width: 0; }
 .day-hero h2 { font-size: 40px; line-height: 48px; font-weight: 500; letter-spacing: -.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .day-hero p { font-size: 16px; line-height: 22px; font-weight: 500; color: var(--on-surface-variant); }
-.day-jump { flex: none; animation: fab-in var(--spring-dur) var(--spring); }
-/* Le frecce del giorno prima e dopo (4.2): fuori dalla pagina che scorre, quindi ferme mentre il
-   giorno cambia; la riga del giorno lascia libero il loro posto e "Domani" sta alla loro sinistra. */
+/* I pulsanti del giorno (4.2): fuori dalla pagina che scorre, quindi fermi mentre il giorno cambia. Il
+   nome del giorno e la data lasciano libero il loro posto (`--nav-w`, misurato da `fitDayTitles`). */
 .day-stage { position: relative; container: day-stage / inline-size; --day-line: 48px; }
-.day-nav, .day-stage .day-hero { --nav-s: 44px; --nav-gap: 4px; }
-.day-nav { position: absolute; z-index: 1; top: 4px; right: 4px; height: calc(var(--day-line) + 22px); display: flex; align-items: center; gap: var(--nav-gap); }
-.day-nav .icon-btn { width: var(--nav-s); height: 40px; border-radius: 20px; }
-.day-nav .icon-btn:active { border-radius: 10px; }
-.day-stage .day-hero-row { gap: 8px; padding-right: calc(2 * var(--nav-s) + var(--nav-gap) + 8px); }
-/* Dove c'è poco posto (i telefoni) la data va sotto, larga quanto la riga, e le frecce sono i pulsanti
-   a icona stretti di M3 Expressive: accanto restano il nome del giorno e "Domani". */
-@container day-stage (max-width: 440px) {
-  .day-nav, .day-stage .day-hero { --nav-s: 36px; }
-  .day-nav { height: var(--day-line); }
-  .day-stage .day-hero-row { display: grid; grid-template-columns: minmax(0, 1fr) auto calc(2 * var(--nav-s) + var(--nav-gap)); padding-right: 0; row-gap: 0; }
-  .day-stage .day-hero-text { display: contents; }
-  .day-stage .day-hero-row p { grid-column: 1 / -1; grid-row: 2; }
-  .day-stage .day-jump { grid-column: 2; grid-row: 1; }
-}
+.day-nav { position: absolute; z-index: 1; top: 4px; right: 4px; height: calc(var(--day-line) + 22px); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.day-nav button { pointer-events: auto; }
+.day-stage .day-hero-text { padding-right: var(--nav-w, 104px); }
+/* Le due frecce sono un gruppo di pulsanti collegati di M3 Expressive: pieni fuori, stretti all'interno. */
+.day-arrows { --arrow-w: 44px; flex: none; display: flex; gap: 2px; }
+.day-arrows .icon-btn { --outer: min(20px, var(--r-xl)); --inner: var(--r-s); width: var(--arrow-w); height: 40px; }
+.day-arrows .icon-btn:first-child { border-radius: var(--outer) var(--inner) var(--inner) var(--outer); }
+.day-arrows .icon-btn:last-child { border-radius: var(--inner) var(--outer) var(--outer) var(--inner); }
+.day-arrows .icon-btn:active { --outer: 12px; --inner: 4px; }
+/* "Domani" compare e sparisce al suo posto. */
+.day-jump { flex: none; transition: border-radius var(--spring-fast-dur) var(--spring-fast), opacity var(--effects-dur) var(--effects), transform var(--spring-dur) var(--spring), visibility 0s; }
+.day-jump.gone { opacity: 0; transform: scale(.6); visibility: hidden; transition: opacity var(--effects-fast-dur) var(--effects), transform var(--effects-dur) var(--effects), visibility 0s var(--effects-dur); }
 /* Un nome lungo accanto a "Mercoledì": del pulsante resta l'icona (`fitDayTitles` in `app.js`). */
 .day-jump.short { width: 40px; padding: 0; justify-content: center; }
 .day-jump.short span { display: none; }
+/* Dove c'è poco posto (i telefoni) la data va sotto, larga quanto la riga, e le frecce sono i pulsanti
+   a icona stretti di M3 Expressive: accanto restano il nome del giorno e "Domani". */
+@container day-stage (max-width: 440px) {
+  .day-nav { height: var(--day-line); }
+  .day-arrows { --arrow-w: 36px; }
+  .day-stage .day-hero-text { padding-right: 0; }
+  .day-stage .day-hero-text h2 { margin-right: var(--nav-w, 88px); }
+}
 .chip-flow { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-flow.center { justify-content: center; }
 

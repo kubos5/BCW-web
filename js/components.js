@@ -551,31 +551,37 @@ export function axisPage(name, dir, key, content, { cls = '', inPlace = false } 
 }
 
 /**
- * Il giorno in grande (Dashboard e Orario): "Domani" o il giorno della settimana, la data sotto,
- * a destra il pulsante per tornare al giorno predefinito (`jump`: `{ title, action, help, label }`),
- * accanto alle frecce di `dayStage`, e sotto i chip di stato. Il nome che non ci sta si rimpicciolisce (`fitDayTitles` in `app.js`).
+ * Il giorno in grande (Dashboard e Orario): "Domani" o il giorno della settimana, la data sotto e i chip
+ * di stato. A destra lascia il posto ai pulsanti di `dayStage`; il nome che non ci sta si rimpicciolisce
+ * (`fitDayTitles` in `app.js`).
  */
-export function dayHero(day, { jump = null, chips = [] } = {}) {
+export function dayHero(day, { chips = [] } = {}) {
   const relative = isTodayLike(day);
   const title = relative ? fmt.relativeDayName(day) : fmt.weekdayLong(day);
   const subtitle = relative ? fmt.longDay(day) : fmt.dayMonthYear(day);
-  const button = jump ? `<button class="btn s tonal day-jump" data-action="${jump.action}" title="${esc(jump.help ?? jump.title)}"${jump.label ? ` aria-label="${esc(jump.label)}"` : ''}>${icon('today')}<span>${esc(jump.title)}</span></button>` : '';
-  return `<div class="day-hero"><div class="day-hero-row"><div class="day-hero-text"><h2>${esc(title)}</h2><p>${esc(subtitle)}</p></div>${button}</div>
+  return `<div class="day-hero"><div class="day-hero-text"><h2>${esc(title)}</h2><p>${esc(subtitle)}</p></div>
     ${chips.length ? `<div class="chip-flow">${chips.join('')}</div>` : ''}</div>`;
 }
 
-/** Le frecce del giorno prima e dopo: `action` riceve `data-delta` (−1 o 1). */
-export const dayArrows = [[-1, 'chevronLeft', 'Giorno precedente', '←'], [1, 'chevronRight', 'Giorno successivo', '→']];
+/**
+ * Le frecce del giorno prima e dopo (4.2): un gruppo di pulsanti collegati di M3 Expressive, tondi fuori e
+ * con gli angoli stretti all'interno. `action` riceve `data-delta` (−1 o 1).
+ */
+export function dayArrows(action) {
+  const arrow = (delta, iconName, label, key) => `<button class="icon-btn tonal" data-action="${action}" data-delta="${delta}" aria-label="${label}" title="${label} (${key})">${icon(iconName)}</button>`;
+  return `<div class="day-arrows" role="group" aria-label="Cambia giorno">${arrow(-1, 'chevronLeft', 'Giorno precedente', '←')}${arrow(1, 'chevronRight', 'Giorno successivo', '→')}</div>`;
+}
 
 /**
- * Il giorno in grande con le frecce per passare a quello prima o dopo (4.2). Le frecce stanno fuori
- * dalla pagina che scorre (`page`, un `axisPage` con dentro un `dayHero`), in alto a destra: restano
- * ferme mentre il giorno cambia e non si spostano se compare "Domani", che sta alla loro sinistra
- * (`.day-stage .day-hero-row` lascia libero il loro posto).
+ * Il giorno in grande con i suoi pulsanti (4.2): le frecce del giorno prima e dopo e, alla loro sinistra,
+ * quello per tornare al giorno predefinito (`jump`: `{ title, action, help, label, hidden }`; `hidden` se
+ * quel giorno è già in vista). Stanno fuori dalla pagina che scorre (`page`, un `axisPage` con dentro un
+ * `dayHero`), in alto a destra: restano fermi mentre il giorno cambia, e "Domani" compare e sparisce al
+ * suo posto senza spostare le frecce.
  */
-export function dayStage(page, action) {
-  return `<div class="day-stage"><div class="day-nav" role="group" aria-label="Cambia giorno">${dayArrows.map(([delta, iconName, label, key]) =>
-    `<button class="icon-btn tonal" data-action="${action}" data-delta="${delta}" aria-label="${label}" title="${label} (${key})">${icon(iconName)}</button>`).join('')}</div>${page}</div>`;
+export function dayStage(page, action, jump) {
+  const button = `<button class="btn s tonal day-jump ${jump.hidden ? 'gone' : ''}" data-action="${jump.action}" title="${esc(jump.help ?? jump.title)}" aria-label="${esc(jump.label ?? jump.title)}"${jump.hidden ? ' inert' : ''}>${icon('today')}<span>${esc(jump.title)}</span></button>`;
+  return `<div class="day-stage"><div class="day-nav">${button}${dayArrows(action)}</div>${page}</div>`;
 }
 
 function isTodayLike(day) {

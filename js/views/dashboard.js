@@ -82,8 +82,8 @@ export const dashboard = {
       selected: day, month, action: 'day-select', shiftAction: month ? 'month-shift' : 'week-shift', pickAction: 'day-pick',
       dir: month ? s.monthDir : s.weekDir,
     });
-    const jump = isTomorrow(day) ? null : { title: 'Domani', action: 'day-tomorrow', help: withShortcut('Vai a domani', 'defaultDay') };
-    const detail = dayDetail(ctx, day, { jump });
+    const jump = { title: 'Domani', action: 'day-tomorrow', help: withShortcut('Vai a domani', 'defaultDay'), label: 'Vai a domani', hidden: isTomorrow(day) };
+    const detail = dayDetail(ctx, day);
     // "Nei prossimi giorni" come la vista Programma di Google Calendar (solo nella vista Lista
     // sui telefoni; sugli schermi larghi c'è spazio accanto al giorno anche con il mese).
     const showsUpcoming = ctx.prefs.showUpcomingDays && (mode === 'list' || ctx.wide);
@@ -95,8 +95,8 @@ export const dashboard = {
         title: 'Dashboard',
         actions,
         split: ctx.splitWide
-          ? { sideWidth: 380, side: bar + upcoming, main: banner + dayStage(axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail), 'day-shift') }
-          : { side: bar, main: banner + dayStage(axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail + upcoming), 'day-shift') },
+          ? { sideWidth: 380, side: bar + upcoming, main: banner + dayStage(axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail), 'day-shift', jump) }
+          : { side: bar, main: banner + dayStage(axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail + upcoming), 'day-shift', jump) },
         refresh: () => model.refreshAll(),
       };
     }
@@ -105,7 +105,7 @@ export const dashboard = {
       searchBar: { prompt: 'Cerca nel registro' },
       actions,
       fixed: bar,
-      body: `${banner ? `<div class="banner-slot">${banner}</div>` : ''}${dayStage(`<div class="day-swipe" data-day-swipe="day-shift">${axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, `<div class="stack gap-20">${detail}${upcoming}</div>`)}</div>`, 'day-shift')}`,
+      body: `${banner ? `<div class="banner-slot">${banner}</div>` : ''}${dayStage(`<div class="day-swipe" data-day-swipe="day-shift">${axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, `<div class="stack gap-20">${detail}${upcoming}</div>`)}</div>`, 'day-shift', jump)}`,
       refresh: () => model.refreshAll(),
     };
   },
@@ -193,7 +193,7 @@ function statusChips(ctx, day, { tests, homework, completed, absences, lessons, 
  * verifiche ed eventi, compiti, presenze e (per i giorni passati) le lezioni svolte, ognuno in
  * una sezione segmentata.
  */
-export function dayDetail(ctx, day, { jump = null } = {}) {
+export function dayDetail(ctx, day) {
   const model = ctx.model;
   const prefs = ctx.prefs;
   const events = model.events(day).filter((e) => !(prefs.hideCompletedHomework && prefs.isCompleted(e)));
@@ -240,7 +240,7 @@ export function dayDetail(ctx, day, { jump = null } = {}) {
     <h3>${weekend ? 'Goditi il weekend' : 'Niente in programma'}</h3><p>Nessun compito, verifica o evento per questo giorno.</p></div>`;
   const showEmpty = !hasAgenda && (!lessons.length || !isPastOrToday);
   const chips = statusChips(ctx, day, { tests: events.filter((e) => e.kind === 'test').length, homework: homework.length, completed, absences, lessons, isPastOrToday });
-  return `<div class="stack gap-20">${dayHero(day, { jump, chips })}${daySummaryCard(ctx, day)}${showEmpty ? empty : ''}${parts.join('')}</div>`;
+  return `<div class="stack gap-20">${dayHero(day, { chips })}${daySummaryCard(ctx, day)}${showEmpty ? empty : ''}${parts.join('')}</div>`;
 }
 
 // MARK: - Giorni successivi

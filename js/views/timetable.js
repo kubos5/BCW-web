@@ -62,12 +62,12 @@ function jumpTitle(day) {
   return isToday(day) || isTomorrow(day) ? fmt.relativeDayName(day) : fmt.weekdayLong(day);
 }
 
-/** Il pulsante del giorno predefinito, se il giorno scelto è un altro. */
+/** Il pulsante del giorno predefinito (`hidden` se è già quello scelto). */
 function jumpButton(ctx, selected) {
   const target = defaultDay(ctx);
-  if (isSameDay(selected, target)) return null;
   const title = jumpTitle(target);
-  return { title, action: 'tt-jump', help: withShortcut(`Vai a ${title.toLowerCase()}`, 'defaultDay'), label: `Vai a ${title.toLowerCase()}` };
+  const label = `Vai a ${title.toLowerCase()}`;
+  return { title, action: 'tt-jump', help: withShortcut(label, 'defaultDay'), label, hidden: isSameDay(selected, target) };
 }
 
 /**
@@ -198,12 +198,10 @@ export const timetable = {
     const actions = [];
     // Il pulsante del giorno predefinito sta accanto al giorno in grande; nella modifica e nella
     // vista Giorno degli schermi larghi, che non hanno il giorno in grande, nella barra.
-    const jump = s.editing || (ctx.wide && mode === 'day') ? jumpButton(ctx, day) : null;
-    if (jump) actions.push({ text: jump.title, action: jump.action, help: jump.help });
+    const jump = jumpButton(ctx, day);
+    if ((s.editing || (ctx.wide && mode === 'day')) && !jump.hidden) actions.push({ text: jump.title, action: jump.action, help: jump.help });
     // Anche le frecce del giorno prima e dopo, a destra di quel pulsante (sui telefoni si scorre di lato).
-    if (ctx.wide && mode === 'day') {
-      actions.push(...dayArrows.map(([delta, iconName, label, key]) => ({ icon: iconName, label, help: `${label} (${key})`, action: 'tt-day-step', params: { delta } })));
-    }
+    if (ctx.wide && mode === 'day') actions.push({ html: dayArrows('tt-day-step') });
     if (!s.editing) {
       // Passa all'altra vista: l'icona è quella della vista in cui si va.
       const dayLabel = ctx.wide ? 'Vista Settimana' : 'Vista Giorno';
@@ -247,7 +245,7 @@ export const timetable = {
       body = s.editing ? grid : `<div class="day-swipe" data-day-swipe="tt-day-shift">${axisPage('tt-grid', s.dir, `ttg-${dayKey(day)}`, grid)}</div>`;
       scheduleHourScroll(ctx, [day]);
     } else {
-      body = dayStage(`<div class="day-swipe" data-day-swipe="tt-day-shift">${axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content))}</div>`, 'tt-day-step');
+      body = dayStage(`<div class="day-swipe" data-day-swipe="tt-day-shift">${axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content))}</div>`, 'tt-day-step', jump);
     }
     body = `${notice}<div class="view-swap" data-key="tt-view-${mode}">${body}</div>`;
     return {
@@ -435,7 +433,7 @@ function wideLayout(ctx, mode, content, extras, bar) {
     split: {
       sideWidth: 380,
       side: bar + (ctx.splitWide ? weekOverview(ctx) : ''),
-      main: `${extras ? `<div class="tt-extras">${extras}</div>` : ''}${dayStage(axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content)), 'tt-day-step')}`,
+      main: `${extras ? `<div class="tt-extras">${extras}</div>` : ''}${dayStage(axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content)), 'tt-day-step', jumpButton(ctx, day))}`,
     },
   };
 }
@@ -527,7 +525,7 @@ export function dayList(ctx, content) {
   const store = ctx.model.timetable;
   const day = content.day;
   const showsTests = ctx.prefs.timetableShowsTests;
-  const header = dayHero(day, { jump: jumpButton(ctx, day), chips: dayChips(ctx, content) });
+  const header = dayHero(day, { chips: dayChips(ctx, content) });
   const now = isToday(day) && !content.isDraft && ctx.prefs.timetableShowsNowCard ? nowCard(content) : '';
   const unmatched = showsTests && content.unmatchedTests.length && !content.isDraft
     ? listGroup(content.unmatchedTests.map((t) => segCell(registerTestRow(store, t, { unmatched: true }))), { header: 'Verifiche senza lezione in orario', background: 'color-mix(in srgb, var(--fair-container) 45%, var(--surface-container))' })

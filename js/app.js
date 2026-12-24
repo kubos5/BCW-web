@@ -603,8 +603,6 @@ const SLIDE_CONTAINERS = '[data-axis], .cb-rows, .dp-days, .page-body';
 const SLIDING_PAGES = '.axis-in, .slide-1, .slide--1, .view-swap';
 /** Elementi che si animano quando cambia il loro stato: solo se c'erano già (la casella del compito). */
 const STATE_POPS = '.check';
-/** Pulsante per tornare al giorno predefinito ("Domani", "Oggi") nel giorno in grande. */
-const DAY_JUMP = '.day-jump';
 /** Parte ferma in alto (la settimana di Dashboard e Orario): sale con la pagina solo se è nuova. */
 const PAGE_FIXED = '.page-fixed';
 
@@ -629,8 +627,7 @@ function render() {
   }
   html += renderOverlays();
   const leaving = captureAxisPages();
-  const known = new Set(root.querySelectorAll(`${SLIDE_CONTAINERS}, ${STATE_POPS}, ${DAY_JUMP}, ${PAGE_FIXED}, .page`));
-  const jumpDays = new Set([...root.querySelectorAll(DAY_JUMP)].map((jump) => jump.closest('[data-axis]')));
+  const known = new Set(root.querySelectorAll(`${SLIDE_CONTAINERS}, ${STATE_POPS}, ${PAGE_FIXED}, .page`));
   const scrolls = captureScrolls();
   const navTabs = captureNavTabs();
   const flips = captureFlips();
@@ -638,7 +635,7 @@ function render() {
   morph(root, html);
   animateNavTabs(navTabs);
   animateAxisExits(leaving);
-  settleNewSlides(known, jumpDays);
+  settleNewSlides(known);
   swapReusedScrolls(scrolls);
   restoreScroll();
   drawCharts(root);
@@ -652,6 +649,7 @@ function render() {
   for (const fn of pending) {
     try { fn(root); } catch (error) { console.error(error); }
   }
+  clearDayNav();
   // Dopo le operazioni delle viste, che possono dare il fuoco a un campo.
   focusKeeper.after(openLayers());
   updateBarState();
@@ -852,14 +850,15 @@ function animateAxisExits(leaving) {
     const top = Math.max(clip.top, 0);
     const layer = document.createElement('div');
     layer.className = 'axis-exit-layer';
+    layer.toggleAttribute('data-day', container.closest('.day-stage') != null);
     layer.style.cssText = `left:${clip.left}px;top:${top}px;width:${clip.width}px;height:${Math.max(0, clip.bottom - top)}px`;
     node.classList.remove('axis-in');
     node.classList.add('axis-exit');
     node.style.cssText = `left:${rect.left - clip.left}px;top:${rect.top - top}px;width:${rect.width}px;--from:${swipeRelease}px;--to:${-dir * 48 + swipeRelease}px`;
     layer.appendChild(node);
     document.body.appendChild(layer);
-    // Rimessa nel documento, la pagina farebbe ripartire le animazioni dei suoi elementi (il
-    // pulsante "Domani" rispuntava, le caselle dei compiti fatti saltavano): esce ferma.
+    // Rimessa nel documento, la pagina farebbe ripartire le animazioni dei suoi elementi (le
+    // caselle dei compiti fatti saltavano): esce ferma.
     for (const animation of node.getAnimations({ subtree: true })) {
       if (animation.effect?.target !== node) animation.cancel();
     }
@@ -875,24 +874,18 @@ function animateAxisExits(leaving) {
  * contenitore appena creato (cambio di scheda, ritorno da un'altra pagina, prima apertura) la sua
  * animazione si annulla, così il contenuto compare con la pagina, dal basso, e non in diagonale
  * (prima, dopo un cambio di giorno, tornando sulla scheda la pagina saliva e scivolava di lato).
- * Allo stesso modo le caselle dei compiti fatti saltano solo quando le si tocca e il pulsante
- * "Domani"/"Oggi" spunta solo quando compare cambiando giorno, non se c'era già nel giorno prima
- * né in una pagina appena aperta (prima lo facevano a ogni cambio di scheda o di giorno); la parte
- * ferma in alto sale con la pagina solo quando la pagina è nuova.
+ * Allo stesso modo le caselle dei compiti fatti saltano solo quando le si tocca (prima lo facevano a
+ * ogni cambio di scheda o di giorno) e la parte ferma in alto sale con la pagina solo quando la pagina
+ * è nuova.
  * Una CSSAnimation annullata non riparte finché la classe resta la stessa.
  */
-function settleNewSlides(known, jumpDays) {
+function settleNewSlides(known) {
   const cancel = (node) => { for (const animation of node.getAnimations()) animation.cancel(); };
   for (const node of root.querySelectorAll(SLIDING_PAGES)) {
     if (!known.has(node.parentElement?.closest(SLIDE_CONTAINERS))) cancel(node);
   }
   for (const node of root.querySelectorAll(STATE_POPS)) {
     if (!known.has(node)) cancel(node);
-  }
-  for (const node of root.querySelectorAll(DAY_JUMP)) {
-    if (known.has(node)) continue;
-    const day = node.closest('[data-axis]');
-    if (!known.has(day) || jumpDays.has(day)) cancel(node);
   }
   // La settimana sale dal basso insieme al contenuto quando si apre la pagina; chiudendo la
   // ricerca della Dashboard la pagina resta e la settimana, ridisegnata, non sale da sola.
@@ -914,24 +907,55 @@ function fitTimeFields() {
 }
 
 /**
- * Il giorno in grande (Dashboard, Orario) che non ci sta si rimpicciolisce fino al 70%, come
- * `minimumScaleFactor(0.7)` nell'app, invece di finire subito con i puntini: accanto c'è il
- * pulsante del giorno predefinito. Sui telefoni, se non basta, del pulsante resta l'icona (4.2: lì
- * accanto ci sono anche le frecce). Il morph toglie la dimensione e la classe scritte qui, quindi si
- * rimisura a ogni disegno (prima che la pagina si veda).
+ * Il giorno in grande (Dashboard, Orario): il nome e la data lasciano libero il posto dei pulsanti fermi
+ * accanto (`--nav-w`) e il nome che non ci sta si rimpicciolisce fino al 70%, come `minimumScaleFactor(0.7)`
+ * nell'app, invece di finire subito con i puntini. Se non basta, di "Domani" resta l'icona (4.2). Il morph
+ * toglie le misure e la classe scritte qui, quindi si rimisura a ogni disegno (prima che la pagina si veda).
  */
 function fitDayTitles() {
-  for (const title of root.querySelectorAll('.day-hero h2')) {
-    const jump = title.closest('.day-hero').querySelector('.day-jump');
-    jump?.classList.remove('short');
+  for (const stage of root.querySelectorAll('.day-stage')) {
+    const title = stage.querySelector('.day-hero h2');
+    const jump = stage.querySelector('.day-jump');
+    const shown = !jump.classList.contains('gone');
+    const makeRoom = () => {
+      const nav = stage.querySelector('.day-arrows').offsetWidth + (shown ? jump.offsetWidth + 8 : 0);
+      stage.style.setProperty('--nav-w', `${nav + 8}px`);
+    };
+    // Mentre sparisce resta com'era.
+    if (shown) jump.classList.remove('short');
+    else jump.classList.toggle('short', shortJumps.has(jump));
+    makeRoom();
     title.style.removeProperty('font-size');
     const full = title.scrollWidth;
-    if (!title.clientWidth || full <= title.clientWidth) continue;
-    if (jump && title.clientWidth / full < 0.7) jump.classList.add('short');
+    const fits = () => !title.clientWidth || full <= title.clientWidth;
+    if (shown && !fits() && title.clientWidth / full < 0.7) {
+      jump.classList.add('short');
+      makeRoom();
+    }
+    if (shown) shortJumps[jump.classList.contains('short') ? 'add' : 'delete'](jump);
+    if (fits()) continue;
     // Un pixel in meno: le misure sono arrotondate e per una frazione tornavano i puntini.
-    const scale = Math.min(1, Math.max(0.7, (title.clientWidth - 1) / full));
+    const scale = Math.max(0.7, (title.clientWidth - 1) / full);
     title.style.fontSize = `${(scale * parseFloat(getComputedStyle(title).fontSize)).toFixed(2)}px`;
   }
+}
+
+/** I pulsanti "Domani" ridotti all'icona nell'ultimo disegno in cui si vedevano. */
+const shortJumps = new WeakSet();
+
+/**
+ * Il giorno che esce si ridisegna in un livello sopra la pagina (`animateAxisExits`): dove stanno i pulsanti
+ * fermi del giorno il livello ha un buco, così il nome che scivola via non ci passa sopra. Dopo gli
+ * scorrimenti, che possono spostarli.
+ */
+function clearDayNav() {
+  const layer = document.querySelector('.axis-exit-layer[data-day]:not([style*="clip-path"])');
+  const nav = root.querySelector('.day-nav');
+  if (!layer || !nav) return;
+  const box = layer.getBoundingClientRect();
+  const r = nav.getBoundingClientRect();
+  const [x, y, w, h] = [r.left - box.left - 4, r.top - box.top, r.width + 8, r.height].map(Math.round);
+  layer.style.clipPath = `path(evenodd, "M0 0H${Math.ceil(box.width)}V${Math.ceil(box.height)}H0ZM${x} ${y}h${w}v${h}h${-w}Z")`;
 }
 
 function renderSignedOut() {
