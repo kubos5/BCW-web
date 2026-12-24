@@ -19,7 +19,7 @@ import { esc } from './util.js';
 import { avatar, collapsible, fitWavyProgress, loadingIndicator, subjectColor } from './components.js';
 import { shape } from './shapes.js';
 import { logo } from './logo.js';
-import { routes, sections, sectionGroups, commonActions, sectionBadge } from './views/index.js';
+import { routes, sections, sectionGroups, commonActions, sectionBadge, visibleSections } from './views/index.js';
 import { renderLogin, loginActions } from './views/login.js';
 import { isFirstRun, newOnboarding, renderOnboarding, animateMorphShapes, onboardingActions } from './onboarding.js';
 import { Updates } from './updates.js';
@@ -155,10 +155,13 @@ function stackKeyFor(path) {
   const { name } = parsePath(path);
   if (app.wide) {
     if (name === 'settings' || name === 'account') return 'you';
+    if (name === 'study') return 'studyPlan';
+    if (name === 'forecast') return 'grades';
     return name;
   }
   if (tabs.includes(name)) return name;
   if (name === 'search') return 'dashboard';
+  if (name === 'forecast') return 'grades';
   return 'you';
 }
 
@@ -1180,7 +1183,7 @@ function renderRail() {
   const current = app.nav.current;
   const reduced = app.railIsCollapsed;
   const groups = sectionGroups.map((group, index) => {
-    const keys = index ? group.sections : group.sections.filter((key) => visibleTabs().includes(key));
+    const keys = index ? visibleSections(model, group) : group.sections.filter((key) => visibleTabs().includes(key));
     const rows = keys.map((key) => {
       const s = sections[key];
       const badge = sectionBadge(model, key);

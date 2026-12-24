@@ -11,6 +11,9 @@ import { icon } from '../icons.js';
 import { shape } from '../shapes.js';
 import { GradeBook, newHypothetical } from '../gradebook.js';
 import { esc, fmt, GradeFormat, byName, groupBy, startOfMonth } from '../util.js';
+import { overallForecast, subjectForecast } from '../smart/model.js';
+import { chartForecast, forecastLink } from './smart.js';
+import { openSubjectNames } from './subject-names.js';
 
 function bookState(ctx, key) {
   return ctx.state(key, () => ({ section: 'recent', period: null, subject: null, expanded: new Set() }));
@@ -51,7 +54,8 @@ export const grades = {
     const list = axisPage('grades-tab', s.tabDir ?? 0, `tab-${s.section}`,
       s.section === 'recent' ? recentList(ctx, book, s, 'grades') : subjectList(ctx, book, s));
     const hero = averageHero(book, s.period, { size: ctx.wide ? 168 : 188 });
-    const trend = trendCard(book, s.period, s.subject);
+    // Con il filtro su una materia la previsione è la sua, come l'andamento.
+    const trend = trendCard(book, s.period, s.subject, s.subject == null ? overallForecast(model, s.period) : subjectForecast(model, s.subject, s.period));
     // "E se prendessi…" (3.3), comprimibile: nei Voti starebbe sopra l'elenco.
     const simulator = gradeSimulator(ctx, book, { period: s.period, suggestedSubject: s.subject, collapsible: true });
     const lists = `<div class="stack gap-16">${tabs}${filters(book, s)}${list}</div>`;
@@ -114,6 +118,7 @@ export const grades = {
       if (s.expanded.has(id)) s.expanded.delete(id); else s.expanded.add(id);
     },
     'open-subject': (ctx, el) => ctx.navigate(`${ctx.route.name === 'subjects' ? 'subjects' : 'grades'}/${el.dataset.id}`),
+    'subject-rename': (ctx, el) => openSubjectNames(ctx, ctx.model.subjects.filter((x) => x.id === Number(el.dataset.id))),
     'goal-target': (ctx, el) => {
       const prefs = ctx.prefs;
       const value = Math.min(10, Math.max(4, prefs.targetAverage + Number(el.dataset.delta)));
@@ -187,9 +192,10 @@ function averageHero(book, period, { size = 188 } = {}) {
 /**
  * Andamento della media in stile Material 3 Expressive: linea spessa e arrotondata nel colore
  * primario con l'area tonale sotto, la fascia dell'insufficienza nel contenitore rosso e
- * l'ultimo valore segnato da un punto grande; in alto la media in grande e la variazione.
+ * l'ultimo valore segnato da un punto grande; in alto la media in grande e la variazione. Dopo l'ultimo voto il
+ * grafico continua con la previsione (4.2): toccandola la legge, e sotto si apre la pagina con i dettagli.
  */
-function trendCard(book, period, subjectId) {
+function trendCard(book, period, subjectId, forecast) {
   const points = book.runningAverage(subjectId, period);
   if (points.length < 2) return '';
   const last = points[points.length - 1];
@@ -206,14 +212,15 @@ function trendCard(book, period, subjectId) {
     band: true,
     lastDot: true,
     monthAxis: true,
+    forecast: chartForecast(forecast),
     label: 'Andamento della media',
     // Toccando o trascinando si legge la media di quel giorno (come nell'app).
     select: { value: '.trend-value strong', detail: '.trend-value span', format: (v) => GradeFormat.average(v), date: trendDays, lastLabel: 'ultimo voto' },
-    signature: `${period}|${subjectId}|${points.length}|${last.value}|${book.weighted}|${book.mode}`,
+    signature: `${period}|${subjectId}|${points.length}|${last.value}|${book.weighted}|${book.mode}|${forecast?.low}|${forecast?.high}|${forecast?.newGrades}`,
   });
   return `<div class="card trend-card"><div class="trend-head"><div><span class="trend-label">Andamento della media</span>
     <div class="trend-value"><strong class="numeral">${GradeFormat.average(last.value)}</strong><span>ultimo voto</span></div></div>
-    ${statusChip(`${delta >= 0 ? '+' : '−'}${GradeFormat.average(Math.abs(delta))}`, delta >= 0 ? 'trendingUp' : 'trendingDown', delta >= 0 ? 'good' : 'poor')}</div>${chart}</div>`;
+    ${statusChip(`${delta >= 0 ? '+' : '−'}${GradeFormat.average(Math.abs(delta))}`, delta >= 0 ? 'trendingUp' : 'trendingDown', delta >= 0 ? 'good' : 'poor')}</div>${chart}${forecastLink(forecast, subjectId, period)}</div>`;
 }
 
 /** Il giorno scelto sull'andamento, dalla forma più lunga alla più corta (sempre su una riga). */
@@ -293,6 +300,7 @@ export function subjectDetail(ctx, subjectId) {
 
   const sorted = list.filter((g) => g.countsTowardAverage).sort((a, b) => a.date - b.date);
   const running = book.runningAverage(subjectId, s.period);
+  const forecast = subjectForecast(model, subjectId, s.period);
   const chart = sorted.length >= 2 ? `<div class="card trend-card"><span class="card-title">Voti e media</span>${chartPlaceholder(`subject-${subjectId}`, {
     id: `subject-${subjectId}`,
     height: 170,
@@ -304,8 +312,10 @@ export function subjectDetail(ctx, subjectId) {
     color: subjectColor(subjectId),
     dots: sorted.map((g) => ({ date: g.date, value: g.value, color: gradeColor(g), title: `${g.displayValue} · ${fmt.shortDay(g.date)}` })),
     label: `Voti di ${name}`,
-    signature: `${s.period}|${sorted.length}|${running.at(-1)?.value}|${book.weighted}`,
-  })}</div>` : '';
+    monthAxis: forecast != null,
+    forecast: chartForecast(forecast),
+    signature: `${s.period}|${sorted.length}|${running.at(-1)?.value}|${book.weighted}|${forecast?.low}|${forecast?.high}`,
+  })}${forecastLink(forecast, subjectId, s.period)}</div>` : '';
 
   // "Obiettivo" ed "E se prendessi…" (4.0, come `SubjectGradeTools` nell'app): due card collegate,
   // comprimibili e chiuse all'inizio, a 2 px, con gli angoli ampi all'esterno e piccoli all'interno.
@@ -313,10 +323,11 @@ export function subjectDetail(ctx, subjectId) {
   const gradesHeader = sectionHeader('Voti', { subtitle: list.length === 1 ? '1 valutazione' : `${list.length} valutazioni` });
   const gradeList = listGroup(list.map((g) => gradeCard(g, book, s.expanded.has(g.id), `subject-${subjectId}`)));
 
+  const actions = model.subjects.some((x) => x.id === subjectId) ? [{ icon: 'edit', label: 'Rinomina la materia', action: 'subject-rename', params: { id: subjectId } }] : [];
   if (ctx.wide) {
-    return { title: name, split: { sideWidth: 380, side: header + periodPicker + chart + goal, main: gradesHeader + gradeList } };
+    return { title: name, actions, split: { sideWidth: 380, side: header + periodPicker + chart + goal, main: gradesHeader + gradeList } };
   }
-  return { title: name, body: `<div class="stack gap-20">${header}${periodPicker}${chart}${goal}<div class="stack gap-12">${gradesHeader}${gradeList}</div></div>` };
+  return { title: name, actions, body: `<div class="stack gap-20">${header}${periodPicker}${chart}${goal}<div class="stack gap-12">${gradesHeader}${gradeList}</div></div>` };
 }
 
 /**

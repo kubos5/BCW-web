@@ -64,7 +64,10 @@ function render(spec, width) {
   let t0 = Math.min(...times);
   let t1 = Math.max(...times);
   if (t0 === t1) { t0 -= 86_400_000; t1 += 86_400_000; }
-  const x = (date) => 4 + ((date.getTime() - t0) / (t1 - t0)) * (plotW - 8);
+  // Con una previsione (4.2) i voti si stringono a sinistra: dopo l'ultimo la linea continua fin dove potrà arrivare la media.
+  const { forecast } = spec;
+  const pastW = (plotW - 8) * (forecast ? 1 - FORECAST_SHARE : 1);
+  const x = (date) => 4 + ((date.getTime() - t0) / (t1 - t0)) * pastW;
   const y = (v) => top + (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * plotH;
 
   let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${spec.label ?? 'Grafico'}">`;
@@ -77,15 +80,17 @@ function render(spec, width) {
   if (spec.monthAxis) {
     for (let m = addMonths(startOfMonth(new Date(t0)), 1); m.getTime() <= t1; m = addMonths(m, 1)) {
       const mx = x(m);
-      if (mx < 10 || mx > plotW - 10) continue;
+      if (mx < 10 || mx > pastW - (forecast ? 14 : 2)) continue;
       svg += `<text x="${mx}" y="${height - 4}" class="chart-label" text-anchor="middle">${fmt.monthShort(m)}</text>`;
     }
   }
+  if (forecast) svg += `<text x="${4 + pastW + (plotW - 4 - pastW) / 2}" y="${height - 4}" class="chart-label" text-anchor="middle">Previsione</text>`;
   // Linea della sufficienza (con la fascia non serve).
   if (!spec.band) svg += `<line x1="0" x2="${plotW}" y1="${y(6)}" y2="${y(6)}" class="chart-rule"/>`;
   if (line.length) {
     const pts = line.map((p) => ({ x: x(p.date), y: y(p.value) }));
     const path = monotonePath(pts);
+    if (forecast) svg += forecastFan(spec, pts.at(-1), plotW - 4, y, color);
     if (area) {
       const base = y(lo);
       svg += `<path d="${path} L${pts[pts.length - 1].x.toFixed(1)},${base} L${pts[0].x.toFixed(1)},${base} Z" fill="${color}" fill-opacity=".1"/>`;
@@ -107,7 +112,32 @@ function render(spec, width) {
       svg += `<circle cx="${x(p.date)}" cy="${y(p.value)}" r="7" fill="${color}" class="chart-dot"/>`;
     }
   }
-  return { svg: svg + '</svg>', points: line.map((p) => ({ x: x(p.date), y: y(p.value), date: p.date, value: p.value })) };
+  const points = line.map((p) => ({ x: x(p.date), y: y(p.value), date: p.date, value: p.value }));
+  if (forecast) {
+    points.push({ x: plotW - 4, y: y(forecast.expected), forecast });
+    // L'intervallo scritto sopra al ventaglio, o sotto se in alto non c'è posto: è un dettaglio del grafico.
+    const above = y(forecast.high) - 10;
+    svg += `<text x="${plotW - 2}" y="${above >= 14 ? above : y(forecast.low) + 20}" class="chart-label chart-range" text-anchor="end">${forecast.label}</text>`;
+  }
+  return { svg: svg + '</svg>', points };
+}
+
+/** La parte del grafico che resta alla previsione. */
+const FORECAST_SHARE = 0.24;
+
+/** Il ventaglio della previsione: si apre dalla media di adesso all'intervallo, con la linea tratteggiata verso il valore più probabile. */
+function forecastFan({ forecast }, start, end, y, color) {
+  const center = y(forecast.expected);
+  // Un intervallo stretto si deve comunque vedere.
+  const top = Math.min(y(forecast.high), center - 5);
+  const bottom = Math.max(y(forecast.low), center + 5);
+  const middle = (start.x + end) / 2;
+  const to = (value) => `C${middle.toFixed(1)},${start.y.toFixed(1)} ${middle.toFixed(1)},${value.toFixed(1)} ${end.toFixed(1)},${value.toFixed(1)}`;
+  const from = `M${start.x.toFixed(1)},${start.y.toFixed(1)}`;
+  return `<defs><linearGradient id="chart-fan"><stop offset="0" stop-color="${color}" stop-opacity=".16"/><stop offset="1" stop-color="${color}" stop-opacity=".42"/></linearGradient></defs>
+    <path d="${from} ${to(top)} V${bottom.toFixed(1)} C${middle.toFixed(1)},${bottom.toFixed(1)} ${middle.toFixed(1)},${start.y.toFixed(1)} ${start.x.toFixed(1)},${start.y.toFixed(1)}Z" fill="url(#chart-fan)"/>
+    <g fill="none" stroke="${color}" stroke-linecap="round"><path d="M${end.toFixed(1)},${top.toFixed(1)}V${bottom.toFixed(1)}" stroke-width="4"/><path d="${from} ${to(center)}" stroke-width="3" stroke-dasharray="3 7"/></g>
+    <circle cx="${end.toFixed(1)}" cy="${center.toFixed(1)}" r="5" fill="${color}" class="chart-dot"/>`;
 }
 
 /**
@@ -130,18 +160,19 @@ function makeSelectable(el) {
     if (next != null && next >= points.length) next = null;
     if (next === index) return;
     index = next;
-    const point = points[index ?? points.length - 1];
+    // Senza scelta il segno sta sull'ultimo voto, non sulla previsione.
+    const point = points[index ?? points.findLastIndex((p) => !p.forecast)];
     const marker = el.querySelector('.chart-marker');
     if (marker) {
       marker.style.transform = `translate(${point.x.toFixed(1)}px,0)`;
-      marker.classList.toggle('active', index != null);
+      marker.classList.toggle('active', index != null && !point.forecast);
       marker.querySelector('.chart-sel-dot')?.style.setProperty('transform', `translateY(${point.y.toFixed(1)}px)`);
     }
     const card = el.closest('.card');
     const value = card?.querySelector(spec.select.value);
     const detail = card?.querySelector(spec.select.detail);
-    if (value) value.textContent = spec.select.format(point.value);
-    if (detail) fitText(detail, index == null ? spec.select.lastLabel : spec.select.date(point.date));
+    if (value) value.textContent = point.forecast?.label ?? spec.select.format(point.value);
+    if (detail) fitText(detail, point.forecast?.detail ?? (index == null ? spec.select.lastLabel : spec.select.date(point.date)));
     if (index != null) navigator.vibrate?.(5);
   };
   const nearest = (event) => {

@@ -14,12 +14,13 @@ import { addAccountSheet } from './login.js';
 import { addToCalendar } from '../calendar-export.js';
 import { fmt } from '../util.js';
 import { plusActions } from '../plus.js';
+import { correctionItems, forecast, smartActions, smartItems, study, studyPlan } from './smart.js';
 
-export { sections, sectionGroups, sectionBadge } from './sections-meta.js';
+export { sections, sectionGroups, sectionBadge, visibleSections } from './sections-meta.js';
 
 export const routes = {
   dashboard, timetable, grades, you, search, noticeboard, notes, reports, previous, absences, didactics, lessons, agenda,
-  subjects, schoolbooks, calendar, settings, account,
+  subjects, schoolbooks, calendar, settings, account, study, studyPlan, forecast,
 };
 
 function findEvent(ctx, el) {
@@ -49,6 +50,7 @@ async function copy(ctx, text, message = 'Copiato negli appunti.') {
 
 export const commonActions = {
   ...plusActions,
+  ...smartActions,
   'agenda-toggle': (ctx, el) => {
     const event = findEvent(ctx, el);
     if (!event) return;
@@ -65,7 +67,7 @@ export const commonActions = {
     const item = findEvent(ctx, el);
     if (!item) return;
     const done = ctx.prefs.isCompleted(item);
-    const items = [];
+    const items = smartItems(ctx, item);
     if (item.kind !== 'event') {
       items.push({
         label: done ? 'Segna come da fare' : 'Segna come fatto', icon: done ? 'arrowUturn' : 'checkCircle',
@@ -75,6 +77,7 @@ export const commonActions = {
     items.push({ label: 'Aggiungi al Calendario', icon: 'calendarPlus', run: () => addToCalendar(item) });
     items.push({ label: 'Condividi', icon: 'share', run: () => share(ctx, `${item.title} – ${fmt.longDay(item.begin)}\n${item.notes}`) });
     items.push({ label: 'Copia testo', icon: 'copy', run: () => copy(ctx, item.notes) });
+    items.push(...correctionItems(ctx, item));
     ctx.openMenu({ x: event?.clientX ?? 0, y: event?.clientY ?? 0 }, items, { align: 'start' });
   },
   'context-account': (ctx, el, event) => {

@@ -7,6 +7,8 @@ import { shape } from './shapes.js';
 import { data } from './dom.js';
 import { esc, fmt, GradeFormat } from './util.js';
 import { AbsenceKind } from './models.js';
+import { smartCaption } from './smart/agenda.js';
+import { NoticeAction, isDeadline } from './smart/notice-reader.js';
 
 // MARK: - Colori
 
@@ -380,30 +382,49 @@ export function lessonRow(lesson) {
     </div></div>`;
 }
 
+/** Una verifica annullata, rinviata o spostata altrove resta nel suo giorno, sbarrata (4.2). */
+const goneTests = { cancelled: 'Annullata', postponed: 'Rinviata', movedTo: 'Spostata' };
+
+/**
+ * A destra del titolo di un evento che BCW legge in modo diverso dal registro (4.2): una piccola
+ * icona, le stelline o la matita se l'ha corretto l'utente. Toccandola dice cos'è cambiato.
+ */
+function smartMark(event) {
+  const text = smartCaption(event);
+  return text ? `<button class="smart-mark" data-action="smart-mark"${data({ text })} aria-label="${esc(text)}">${icon(event.smart.source === 'user' ? 'edit' : 'sparkles')}</button>` : '';
+}
+
 /**
  * Riga di un compito, una verifica o un evento. Il cerchio a sinistra segna i compiti
  * come fatti; toccando il testo lo si apre (se è tagliato); tenendo premuto (o con il tasto
- * destro) si apre il menu con le altre azioni.
+ * destro) si apre il menu con le altre azioni. `extra`: HTML sotto il testo (domande di BCW, "Cosa
+ * studiare"). Un promemoria della Bacheca (`notice`, 4.2) apre la sua comunicazione.
  */
-export function agendaEventRow(event, { done = false, expanded = false, showsDate = false, scope = '' } = {}) {
-  const color = subjectColor(event.subjectId);
+export function agendaEventRow(event, { done = false, expanded = false, showsDate = false, scope = '', extra = '' } = {}) {
+  const { notice } = event;
+  const color = notice ? 'var(--tertiary)' : subjectColor(event.subjectId);
+  const gone = goneTests[event.smart?.change?.type];
   const leading = event.kind === 'event'
-    ? `<span class="agenda-lead event" style="${tint(color)}">${icon('calendar')}</span>`
+    ? `<span class="agenda-lead event" style="${tint(color)}">${icon(notice ? NoticeAction[notice.date.action].icon : 'calendar')}</span>`
     : `<button class="check ${done ? 'done' : ''}" style="${tint(done ? 'var(--good)' : color)}"
         data-action="agenda-toggle"${data({ id: event.id })} aria-label="${done ? 'Fatto' : 'Da fare'}" aria-pressed="${done}">
         ${icon(done ? 'checkCircleFill' : 'circle')}</button>`;
   const meta = [];
   if (showsDate) meta.push(fmt.relativeDayName(event.begin));
-  if (event.kind !== 'homework') meta.push(event.timeDescription);
-  if (event.authorName && event.subjectName != null) meta.push(event.authorName);
+  if (notice) {
+    if (isDeadline(notice.date)) meta.push(event.isFullDay ? 'Ultimo giorno' : `Entro le ${event.timeDescription}`);
+    else if (!event.isFullDay) meta.push(event.timeDescription);
+    meta.push('Dalla Bacheca');
+  } else if (event.kind !== 'homework') meta.push(event.timeDescription);
+  if (event.authorName && event.title !== event.authorName) meta.push(event.authorName);
   // I file e i link del docente di un compito del modulo Compiti si aprono dal sito di Classeviva.
   if (event.attachments > 0) meta.push(event.attachments === 1 ? '1 allegato su Classeviva' : `${event.attachments} allegati su Classeviva`);
   return `<div class="agenda-row ${expanded ? 'expanded' : ''}" data-key="ev-${scope}${event.id}" data-context="agenda"${data({ id: event.id })}>
     ${leading}
-    <div class="grow" data-action="agenda-expand"${data({ id: event.id, scope })}>
-      <div class="row-head">${subjectTag(event.title, event.subjectId)}${event.kind === 'test' ? pill('Verifica', { cls: 'bold' }) : ''}</div>
-      <div class="agenda-notes ${done ? 'done' : ''}">${esc(event.notes || 'Nessuna descrizione')}</div>
-      ${meta.length ? `<div class="row-caption">${esc(meta.join(' · '))}</div>` : ''}
+    <div class="grow" ${notice ? `data-action="navigate" data-to="noticeboard/${notice.noticeID}"` : `data-action="agenda-expand"${data({ id: event.id, scope })}`}>
+      <div class="row-head">${notice ? `<strong class="reminder-title">${esc(event.title)}</strong>` : subjectTag(event.title, event.subjectId)}${event.kind === 'test' ? pill('Verifica', { cls: 'bold' }) : ''}${gone ? pill(gone, { cls: 'bold', color: 'var(--on-surface-variant)' }) : ''}${smartMark(event)}</div>
+      <div class="agenda-notes ${done || gone ? 'done' : ''}">${esc(event.notes || 'Nessuna descrizione')}</div>
+      ${meta.length ? `<div class="row-caption">${esc(meta.join(' · '))}</div>` : ''}${extra}
     </div></div>`;
 }
 

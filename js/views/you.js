@@ -6,7 +6,7 @@ import { avatar, statTile, iconBadge, pill, listGroup, listItem, gradeColorValue
 import { icon } from '../icons.js';
 import { logo } from '../logo.js';
 import { esc, fmt, GradeFormat, nameCased } from '../util.js';
-import { sections, sectionGroups, sectionSubtitle, sectionBadge } from './sections-meta.js';
+import { sections, sectionGroups, sectionSubtitle, sectionBadge, visibleSections } from './sections-meta.js';
 import { isPlusSupporter, plusEmblem, plusRing, plusRingPad } from '../plus.js';
 
 export const you = {
@@ -17,7 +17,7 @@ export const you = {
     const footer = `<div class="page-footer">${logo()}<strong>Better ClasseViVa</strong>
       ${model.lastUpdated ? `<span>Aggiornato alle ${fmt.time(model.lastUpdated)}</span>` : ''}
       ${model.isDemo ? '<span>Modalità demo: i dati sono di esempio.</span>' : ''}</div>`;
-    const groups = sectionGroups.slice(1).map((group) => listGroup(group.sections.map((key) => menuRow(ctx, key)), { header: group.title }));
+    const groups = sectionGroups.slice(1).map((group) => listGroup(visibleSections(model, group).map((key) => menuRow(ctx, key)), { header: group.title }));
     // Sugli schermi larghi l'ingranaggio è già nella barra in alto.
     const actions = ctx.wide ? [] : [{ icon: 'gear', label: 'Impostazioni', action: 'open-settings' }];
 

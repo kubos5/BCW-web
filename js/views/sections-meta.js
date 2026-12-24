@@ -3,6 +3,8 @@
 // navigazione espansa degli schermi larghi). La ricerca non è una sezione: è la barra in cima
 // alla Dashboard sui telefoni e il campo nella barra in alto sugli schermi larghi.
 
+import { plural } from '../util.js';
+
 export const sections = {
   dashboard: { title: 'Dashboard', icon: 'dashboard', iconSelected: 'dashboardFill', tint: 'var(--primary)', shortcut: '1' },
   timetable: { title: 'Orario', icon: 'timetable', iconSelected: 'timetableFill', tint: 'var(--primary)', shortcut: '2' },
@@ -17,6 +19,7 @@ export const sections = {
   didactics: { title: 'Materiale didattico', icon: 'folder', tint: 'var(--subject-3)', shortcut: '9' },
   lessons: { title: 'Registro delle lezioni', icon: 'bookText', tint: 'var(--subject-1)' },
   agenda: { title: 'Agenda completa', icon: 'checklist', tint: 'var(--subject-5)', shortcut: '8' },
+  studyPlan: { title: 'Piano di studio', icon: 'target', tint: 'var(--subject-9)' },
   subjects: { title: 'Materie e docenti', icon: 'users', tint: 'var(--subject-2)' },
   schoolbooks: { title: 'Libri di testo', icon: 'library', tint: 'var(--subject-4)' },
   calendar: { title: 'Calendario scolastico', icon: 'calendarClock', tint: 'var(--subject-7)' },
@@ -32,8 +35,11 @@ export const sectionGroups = [
   { id: 'communications', title: 'Comunicazioni', sections: ['noticeboard', 'notes'] },
   { id: 'evaluations', title: 'Valutazioni', sections: ['reports', 'previous'] },
   { id: 'attendance', title: 'Frequenza', sections: ['absences'] },
-  { id: 'teaching', title: 'Didattica', sections: ['didactics', 'lessons', 'agenda', 'subjects', 'schoolbooks', 'calendar'] },
+  { id: 'teaching', title: 'Didattica', sections: ['didactics', 'lessons', 'agenda', 'studyPlan', 'subjects', 'schoolbooks', 'calendar'] },
 ];
+
+/** Le sezioni di un gruppo da mostrare: il piano di studio si può spegnere (Impostazioni › Funzioni intelligenti). */
+export const visibleSections = (model, group) => group.sections.filter((key) => key !== 'studyPlan' || model.preferences.smartStudy);
 
 export function sectionSubtitle(model, key) {
   switch (key) {
@@ -51,6 +57,7 @@ export function sectionSubtitle(model, key) {
     case 'didactics': return 'File condivisi dai docenti';
     case 'lessons': return 'Argomenti svolti in classe';
     case 'agenda': return 'Tutti i compiti e le verifiche';
+    case 'studyPlan': return model.studyPlan.tests.length ? plural(model.studyPlan.tests.length, '1 verifica in arrivo', '# verifiche in arrivo') : 'Nessuna verifica in arrivo';
     case 'subjects': return `${model.subjects.length} materie`;
     case 'schoolbooks': return "Adozioni dell'anno in corso";
     case 'calendar': return 'Vacanze e giorni di lezione';

@@ -5,7 +5,7 @@
 // giorno prima o dopo, con la transizione ad asse condiviso.
 
 import {
-  agendaEventRow, absenceRow, lessonRow, loadingCard, statusBanner, sectionHeader, collapsible, chevron,
+  absenceRow, lessonRow, loadingCard, statusBanner, sectionHeader, collapsible, chevron,
   segmentedSection, segCell, statusChip, dateBadge, axisPage, dayHero,
 } from '../components.js';
 import { calendarBar } from '../calendar-bar.js';
@@ -15,6 +15,7 @@ import {
   addDays, addMonths, esc, fmt, isToday, isTomorrow, isWeekend, startOfDay, startOfMonth, startOfWeek, groupBy, dayKey, plural,
 } from '../util.js';
 import { DashboardMode } from '../prefs.js';
+import { agendaCell, daySummaryCard } from './smart.js';
 import { AbsenceKind } from '../models.js';
 
 function dashState(ctx) {
@@ -205,16 +206,14 @@ export function dayDetail(ctx, day, { jump = null } = {}) {
     ctx.task(`lessons-${dayKey(week)}-${model.lastUpdated?.getTime() ?? 0}`, () => model.ensureLessons(week, addDays(week, 6)));
   }
 
-  const expanded = ctx.app.viewState.get('expanded');
-  const agendaCell = (e) => segCell(agendaEventRow(e, { done: prefs.isCompleted(e), expanded: expanded?.has(`${e.id}`) }));
   const parts = [];
   if (testsAndEvents.length) {
     parts.push(segmentedSection(ctx, { section: 'testsAndEvents', title: 'Verifiche ed eventi', iconName: 'test', color: 'var(--tertiary)',
-      trailing: String(testsAndEvents.length), cells: testsAndEvents.map(agendaCell) }));
+      trailing: String(testsAndEvents.length), cells: testsAndEvents.map((e) => agendaCell(ctx, e)) }));
   }
   if (homework.length) {
     parts.push(segmentedSection(ctx, { section: 'homework', title: 'Compiti', iconName: 'book',
-      trailing: `${completed}/${homework.length}`, progress: completed / homework.length, cells: homework.map(agendaCell) }));
+      trailing: `${completed}/${homework.length}`, progress: completed / homework.length, cells: homework.map((e) => agendaCell(ctx, e)) }));
   }
   if (absences.length) {
     parts.push(segmentedSection(ctx, { section: 'attendance', title: 'Presenze', iconName: 'userClock', color: 'var(--poor)',
@@ -235,7 +234,7 @@ export function dayDetail(ctx, day, { jump = null } = {}) {
     <h3>${weekend ? 'Goditi il weekend' : 'Niente in programma'}</h3><p>Nessun compito, verifica o evento per questo giorno.</p></div>`;
   const showEmpty = !hasAgenda && (!lessons.length || !isPastOrToday);
   const chips = statusChips(ctx, day, { tests: events.filter((e) => e.kind === 'test').length, homework: homework.length, completed, absences, lessons, isPastOrToday });
-  return `<div class="stack gap-20">${dayHero(day, { jump, chips })}${showEmpty ? empty : ''}${parts.join('')}</div>`;
+  return `<div class="stack gap-20">${dayHero(day, { jump, chips })}${daySummaryCard(ctx, day)}${showEmpty ? empty : ''}${parts.join('')}</div>`;
 }
 
 // MARK: - Giorni successivi
@@ -273,14 +272,11 @@ function upcomingDays(ctx, after) {
   const days = upcomingList(ctx, after);
   if (!days.length) return '';
   const collapsed = prefs.isCollapsed('upcoming');
-  const expanded = ctx.app.viewState.get('expanded');
   const list = days.map(([time, events]) => {
     const day = new Date(time);
     const closed = s.collapsedDays.has(time);
     const sorted = [...events].sort((a, b) => (a.kind === 'test' ? 0 : 1) - (b.kind === 'test' ? 0 : 1));
-    const cells = sorted.map((e) => segCell(agendaEventRow(e, {
-      done: prefs.isCompleted(e), scope: 'up', expanded: expanded?.has(`up${e.id}`),
-    })));
+    const cells = sorted.map((e) => agendaCell(ctx, e, { scope: 'up' }));
     return `<div class="upcoming-day" data-key="upd-${time}">
       <button class="date-badge-btn" data-action="day-select" data-time="${time}" aria-label="Vai a ${esc(fmt.relativeDayName(day))}" title="Vai a ${esc(fmt.relativeDayName(day))}">${dateBadge(day, { highlighted: events.some((e) => e.kind === 'test'), today: isToday(day) })}</button>
       <div class="upcoming-body">

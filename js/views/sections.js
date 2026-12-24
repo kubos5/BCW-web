@@ -3,7 +3,7 @@
 
 import {
   localSearchField, card, cardGrid, chipRow, filterChip, pill, eyebrow, iconBadge, loadingCard, statusBanner, emptyState, spinner,
-  statTile, absenceRow, agendaEventRow, lessonRow, subjectTag, segmented, sectionHeader, collapsible, chevron,
+  statTile, absenceRow, lessonRow, subjectTag, segmented, sectionHeader, collapsible, chevron,
   button, gradeColorValue, subjectColor, circleButton, wavyProgress, listGroup, segCell,
 } from '../components.js';
 import { icon } from '../icons.js';
@@ -13,6 +13,8 @@ import { subjectDetail } from './grades.js';
 import { NoteCategory, AgendaKind, AbsenceKind, justificationAllows, attendanceSummary, defaultAbsenceLimit } from '../models.js';
 import { ArchiveModel } from '../store.js';
 import { justificationActions, justificationSheet } from './justification.js';
+import { agendaCell } from './smart.js';
+import { subjectNamesActions, subjectNamesCard } from './subject-names.js';
 import {
   addDays, addMonths, byName, contains, daysBetween, esc, fmt, groupBy, GradeFormat, isToday, isWeekend, schoolYear,
   startOfDay, startOfMonth, startOfWeek, dayKey, StableID, plural,
@@ -80,6 +82,11 @@ export const absences = {
     const list = model.absences.filter((a) => (s.kind == null || a.kind === s.kind || (s.kind === 'late' && a.kind === 'shortLate')) &&
       (!s.onlyPending || !a.isJustified));
     const count = (kind) => model.absences.filter((a) => a.kind === kind).length;
+    // Quante assenze si possono ancora fare lo dicono i giorni di lezione del calendario (4.1.2; qui dalla 4.2,
+    // richiesta dell'utente: prima stava nel Calendario scolastico).
+    ctx.task('calendar', () => (model.calendarDays.length ? null : model.loadCalendar()));
+    const summary = attendanceSummary(model.calendarDays, model.absences, startOfDay(new Date()), ctx.prefs.absenceLimit(model.cacheOwner));
+    const attendance = summary ? attendanceCard(summary) : '';
     const counters = `<div class="stat-grid connected three">
       ${statTile('Assenze', String(count('absence')), AbsenceKind.absence.icon, 'var(--poor)', 'clover4Leaf', { corners: 'l', vertical: true })}
       ${statTile('Ritardi', String(count('late') + count('shortLate')), AbsenceKind.late.icon, 'var(--fair)', 'sunny', { corners: 'c', vertical: true })}
@@ -102,14 +109,39 @@ export const absences = {
       { header: fmt.monthYear(new Date(time)), attrs: ` data-key="am-${time}"` })).join('')}</div>`;
     }
     const refresh = async () => {
-      await model.loadAbsences();
+      await Promise.all([model.loadAbsences(), model.loadCalendar()]);
       if (model.isParentAccount) ctx.state('justification', { config: null }).config = await model.justificationConfig();
     };
-    return { title: 'Assenze e ritardi', body: `<div class="stack gap-18">${counters}${warning}${chips}${content}</div>`, refresh };
+    return { title: 'Assenze e ritardi', body: `<div class="stack gap-18">${attendance}${counters}${warning}${chips}${content}</div>`, refresh };
   },
 
   actions: {
     ...justificationActions,
+    'absence-limit': (ctx) => {
+      const model = ctx.model;
+      const summary = attendanceSummary(model.calendarDays, model.absences, startOfDay(new Date()), ctx.prefs.absenceLimit(model.cacheOwner));
+      // Ogni apertura riparte dal limite in uso.
+      ctx.app.viewState.delete('absence-limit');
+      if (summary) ctx.openSheet(absenceLimitSheet(model.cacheOwner, summary));
+    },
+    'absence-limit-input': (ctx, el) => {
+      const s = ctx.app.viewState.get('absence-limit');
+      if (s) s.value = el.value.replace(/\D/g, '').slice(0, 3);
+    },
+    'absence-limit-save': (ctx, el) => {
+      const s = ctx.app.viewState.get('absence-limit');
+      if (!s) return;
+      const reset = el.dataset.reset === '1';
+      const value = Number.parseInt(s.value, 10);
+      if (!reset && !(Number.isInteger(value) && value >= 0 && value <= 366)) {
+        s.error = 'Scrivi un numero di giorni da 0 a 366.';
+        ctx.update();
+        return;
+      }
+      ctx.prefs.setAbsenceLimit(s.owner, reset || value === s.defaultLimit ? null : value);
+      ctx.app.viewState.delete('absence-limit');
+      ctx.closeSheet();
+    },
     'absence-justify': (ctx, el) => {
       const config = ctx.state('justification', { config: null }).config;
       const event = ctx.model.absences.find((a) => String(a.id) === el.dataset.id);
@@ -147,10 +179,8 @@ export const agenda = {
     const chips = chipRow(filterChip('Da fare', { iconName: 'circle', selected: s.onlyPending, action: 'agenda-pending' }) +
       filterChip('Tutto', { selected: s.kind == null, action: 'agenda-kind', params: { value: '' } }) +
       Object.values(AgendaKind).map((k) => filterChip(k.title, { iconName: k.icon, selected: s.kind === k.id, action: 'agenda-kind', params: { value: k.id } })).join(''));
-    const expanded = ctx.app.viewState.get('expanded');
     const content = days.length
-      ? `<div class="list-columns">${days.slice(0, 120).map(([time, events]) => listGroup(events.map((e) =>
-        segCell(agendaEventRow(e, { done: prefs.isCompleted(e), scope: 'ag', expanded: expanded?.has(`ag${e.id}`) }))),
+      ? `<div class="list-columns">${days.slice(0, 120).map(([time, events]) => listGroup(events.map((e) => agendaCell(ctx, e, { scope: 'ag' })),
       { header: fmt.relativeDayName(new Date(time)), attrs: ` data-key="ad-${time}"` })).join('')}</div>`
       : emptyState('Niente da mostrare', 'checklist', 'Nessun elemento corrisponde ai filtri.');
     return {
@@ -584,9 +614,12 @@ export const subjects = {
     });
     const body = !sorted.length
       ? emptyState('Nessuna materia', 'library')
-      : `<div class="list-group readable">${rows.join('')}</div>`;
-    return { title: 'Materie', body, bottomInset: true, refresh: () => model.loadGrades() };
+      : `<div class="stack gap-16 readable">${subjectNamesCard(ctx)}<div class="list-group">${rows.join('')}</div></div>`;
+    const actions = sorted.length ? [{ icon: 'edit', label: 'Rinomina le materie', action: 'subject-names' }] : [];
+    return { title: 'Materie', actions, body, bottomInset: true, refresh: () => model.loadGrades() };
   },
+
+  actions: subjectNamesActions,
 };
 
 // MARK: - Libri di testo
@@ -608,13 +641,13 @@ export const schoolbooks = {
       body = s.loading ? loadingCard() : emptyState('Nessun libro', 'library', 'La scuola non ha pubblicato le adozioni.');
     } else {
       body = model.schoolbooks.map((course) => `<div class="stack gap-10">${sectionHeader(course.name)}
-        <div class="list-group readable">${course.books.map((b) => `<div class="list-item list-row">${bookRow(b)}</div>`).join('')}</div></div>`).join('');
+        <div class="list-group readable">${course.books.map((b) => `<div class="list-item list-row">${bookRow(b, ctx.prefs.subjectNames)}</div>`).join('')}</div></div>`).join('');
     }
     return { title: 'Libri di testo', body: `<div class="stack gap-22">${body}</div>`, bottomInset: true };
   },
 };
 
-function bookRow(book) {
+function bookRow(book, names) {
   const tags = [
     book.toBuy ? pill('Da acquistare', { color: 'var(--fair)', cls: 'small' }) : '',
     book.inUse ? pill('Già in uso', { color: 'var(--good)', cls: 'small' }) : '',
@@ -622,7 +655,7 @@ function bookRow(book) {
   ].join('');
   return `<div class="book stack gap-5">
     <div class="row-between baseline"><strong>${esc(book.title)}</strong>${book.price > 0 ? `<span class="secondary numeral-mono">${GradeFormat.euro(book.price)}</span>` : ''}</div>
-    <span class="caption" style="color:var(--accent)">${esc([book.subject, book.volume].filter(Boolean).join(' · '))}</span>
+    <span class="caption" style="color:var(--accent)">${esc([names.of(book.subject), book.volume].filter(Boolean).join(' · '))}</span>
     <span class="caption secondary">${esc([book.author, book.publisher].filter(Boolean).join(' · '))}</span>
     <div class="row gap-6">${tags}<span class="flex"></span>${book.isbn ? `<span class="isbn">ISBN ${esc(book.isbn)}</span>` : ''}</div></div>`;
 }
@@ -656,15 +689,6 @@ export const calendar = {
 
     const year = total ? card(`${eyebrow('Anno scolastico')}<div class="row baseline gap-8"><span class="numeral huge">${done}</span><span class="secondary">di ${total} giorni di lezione</span></div>
       ${wavyProgress(done, Math.max(total, 1), { label: 'Giorni di lezione' })}<p class="caption secondary">${plural(total - done, 'Manca 1 giorno di scuola', 'Mancano # giorni di scuola')}</p>`, { cls: 'stack gap-12' }) : '';
-    // Le assenze (4.1.2, come BCW per Android), collegate subito sotto l'anno scolastico come
-    // "Obiettivo" ed "E se prendessi…". Si mostrano quando le assenze sono arrivate.
-    ctx.task('calendar-absences', async () => {
-      if (!model.absences.length) await model.loadAbsences();
-      ctx.state('calendar', { absencesLoaded: false }).absencesLoaded = true;
-    });
-    const loaded = model.absences.length > 0 || model.lastUpdated != null || ctx.state('calendar', { absencesLoaded: false }).absencesLoaded;
-    const attendance = loaded ? attendanceSummary(days, model.absences, today, ctx.prefs.absenceLimit(model.cacheOwner)) : null;
-    const progress = year && attendance ? `<div class="connected-cards">${year}${attendanceCard(attendance)}</div>` : year;
     const next = holidays.find((h) => h.end >= today);
     const nextCard = next ? card(`${eyebrow('Prossima vacanza', 'var(--accent)')}<div class="next-holiday stack gap-8"><h3 class="title3">${esc(range(next))}</h3>
       <p class="secondary">${daysBetween(today, next.start) <= 0 ? 'Sei in vacanza!' : plural(daysBetween(today, next.start), 'Domani', 'Tra # giorni')}</p></div>`, { cls: 'stack gap-8' }) : '';
@@ -677,36 +701,8 @@ export const calendar = {
     const listCard = list.length ? listGroup(list, { cls: 'readable' }) : card('<p class="secondary">Il calendario non è ancora disponibile.</p>');
     // Su schermi larghi i due riepiloghi stanno affiancati; la prossima vacanza ha meno
     // contenuto, quindi la sua card è più stretta, con data e giorni al centro.
-    const top = ctx.wide && progress && nextCard ? `<div class="year-summary">${progress}${nextCard}</div>` : progress + nextCard;
+    const top = ctx.wide && year && nextCard ? `<div class="year-summary">${year}${nextCard}</div>` : year + nextCard;
     return { title: 'Calendario', body: `<div class="stack gap-18">${top}${sectionHeader('Vacanze e chiusure')}${listCard}</div>` };
-  },
-
-  actions: {
-    'absence-limit': (ctx) => {
-      const model = ctx.model;
-      const summary = attendanceSummary(model.calendarDays, model.absences, startOfDay(new Date()), ctx.prefs.absenceLimit(model.cacheOwner));
-      // Ogni apertura riparte dal limite in uso.
-      ctx.app.viewState.delete('absence-limit');
-      if (summary) ctx.openSheet(absenceLimitSheet(model.cacheOwner, summary));
-    },
-    'absence-limit-input': (ctx, el) => {
-      const s = ctx.app.viewState.get('absence-limit');
-      if (s) s.value = el.value.replace(/\D/g, '').slice(0, 3);
-    },
-    'absence-limit-save': (ctx, el) => {
-      const s = ctx.app.viewState.get('absence-limit');
-      if (!s) return;
-      const reset = el.dataset.reset === '1';
-      const value = Number.parseInt(s.value, 10);
-      if (!reset && !(Number.isInteger(value) && value >= 0 && value <= 366)) {
-        s.error = 'Scrivi un numero di giorni da 0 a 366.';
-        ctx.update();
-        return;
-      }
-      ctx.prefs.setAbsenceLimit(s.owner, reset || value === s.defaultLimit ? null : value);
-      ctx.app.viewState.delete('absence-limit');
-      ctx.closeSheet();
-    },
   },
 };
 
@@ -732,7 +728,7 @@ function attendanceCard(a) {
   const limit = a.isCustomLimit
     ? plural(a.limit, 'Limite della scuola: 1 giorno', 'Limite della scuola: # giorni')
     : plural(a.limit, 'Limite: 1 giorno, un quarto dei giorni di lezione', 'Limite: # giorni, un quarto dei giorni di lezione');
-  return card(`${eyebrow('Assenze')}<div class="row baseline gap-8"><span class="numeral huge">${a.absences}</span><span class="secondary">${a.absences === 1 ? 'giorno di assenza finora' : 'giorni di assenza finora'}</span></div>
+  return card(`${eyebrow('Frequenza')}<div class="row baseline gap-8"><span class="numeral huge">${a.absences}</span><span class="secondary">${a.absences === 1 ? 'giorno di assenza finora' : 'giorni di assenza finora'}</span></div>
     ${split}<hr class="divider">
     <div class="attendance-limit"><span class="grow"><strong class="${remaining > 0 ? '' : 'over'}">${esc(status)}</strong><small>${esc(limit)}</small></span>
       <button class="icon-btn" data-action="absence-limit" aria-label="Cambia le assenze consentite" title="Cambia le assenze consentite">${icon('edit')}</button></div>`,
