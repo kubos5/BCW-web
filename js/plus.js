@@ -1,5 +1,5 @@
 // BCW+ sul web (4.0.1). Nell'app per iPhone e iPad BCW+ è un acquisto unico che sblocca orario,
-// attività in diretta e widget; sul web per ora non si compra: come in BCW per Android tutte le
+// attività in diretta, widget e, dalla 4.2, funzioni intelligenti; sul web per ora non si compra: come in BCW per Android tutte le
 // funzioni sono sbloccate. Arriverà presto anche qui per l'orario (2,99 €), quindi:
 // - in cima alle Impostazioni un banner (come "Build GitHub" dell'app e il banner di Android) dice
 //   che le funzioni sono sbloccate ma che tra poco non sarà più così;

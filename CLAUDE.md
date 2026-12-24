@@ -202,7 +202,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   `bcw.onboardingCompleted`, account, account BCW né demo; chi aggiorna non la vede) e da Impostazioni › Generale ›
   Rivedi l'introduzione. Sta in `app.onboarding` (non nello stato delle viste, che si azzera cambiando sessione) e copre
   tutto: sotto non si disegna altro, fogli e dialoghi le stanno sopra. Passaggi (4.1, vedi sotto): accoglienza, colori,
-  tema e contrasto ("Com'è la tua app?"), vista della Dashboard, funzioni, notifiche, Classeviva, account BCW, orario
+  tema e contrasto ("Com'è la tua app?"), vista della Dashboard, funzioni, notifiche, funzioni intelligenti e modello (4.2), Classeviva, account BCW, orario
   dalle lezioni (con la scheda Orario e un account; bozza tenuta nella pagina, `weekGlance`), fine con i coriandoli di
   forme. Bianco e nero: `data-mono` su
   `<html>` (blocchi `:root[data-mono]` in fondo al CSS, che battono anche il tema generato), messo già da
@@ -382,7 +382,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     menu della Dashboard e introduzione cambiano quella del layout in vista). Aggiornando, il browser copia la vista
     salvata nella nuova chiave; dal server `upgradedSettings` (in `cloud.js`) la ricava da `dashboardMode` per i
     documenti senza (dispositivi non aggiornati). Sincronizzate tutte e due.
-  - Calendario (Tu › Calendario): sotto "Anno scolastico", collegata, la card delle assenze (`attendanceCard` in
+  - Assenze dell'anno (dalla 4.2 in cima ad Assenze e ritardi, prima in Tu › Calendario): la card (`attendanceCard` in
     `views/sections.js`, `attendanceSummary` in `models.js`: giorni di assenza, presenze e assenze in percentuale sui
     giorni di lezione passati, quante se ne possono ancora fare). Limite di serie un quarto dei giorni di lezione
     (`defaultAbsenceLimit`), oppure quello della scuola dal foglio "Assenze consentite" (matita, 0–366 giorni, "Usa il
@@ -404,6 +404,46 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     (`primaryTabs(…, { scrollable: true })`, `viewer-sheet`), lettere e numeri fermi (`position: sticky`). Provati con i
     file di prova di BCW-android (`app/src/test/resources/office`, stessi risultati dei test di Android) e con quelli
     scritti nei suoi test; non provati file veri dei docenti.
+- 4.2, funzioni intelligenti (branch `v4.2-ai`, in pari con BCW per Android `v4.2-ai`; il documento di riferimento è
+  `AGENTS.md` di BCW-android, sezioni 3.4 e 3.7). Versione in `js/updates.js`, cache `bcw-v23` in `sw.js` (con tutti i moduli
+  nuovi nella `SHELL`). Principi: le regole fanno tutto da sole e sono il valore di serie; un modello aggiunge soltanto,
+  mai voti né date; il registro non cambia; le correzioni dell'utente vincono; una circolare non letta non si apre da
+  sola; niente collegamenti inventati. Sul web è tutto sbloccato, come l'orario.
+  - Regole in `js/smart/` (stessi file e stessi casi di prova di `data/smart` di Android: una regola si cambia nelle tre
+    versioni con la sua prova): `text.js` (date, ore, parole), `event-reader.js` e `agenda.js` (che cos'è un evento,
+    materia, prove spostate; `event.smart`, descritto in cima ad `agenda.js`), `subjects.js`, `names.js`, `topic.js`, `summary.js`,
+    `study.js`, `forecast.js`, `query.js` e `search.js`, `notice-reader.js`, `notices.js`, `pdf-text.js` (con
+    `inflate.js`), `effective.js` ed `evidence.js` (orario). `model.js` li collega ad `AppModel`.
+    `model.registerAgenda` è l'agenda del registro, `model.agenda` quella letta. Prove: `npm test` (`test/smart`, Node,
+    senza dipendenze).
+  - Un evento diventa verifica solo se è scritto chiaramente; pagine ed esercizi sono compiti; mai il nome del docente al
+    posto della materia se si sa che cosa insegna. Un evento corretto ha solo l'icona accanto al titolo, che dice perché.
+    Nel riassunto solo verifiche, compiti, eventi e voti. Il piano di studio sta solo in Tu (scelte dell'utente).
+  - Schermate: `views/smart.js` (riassunto, Cosa studiare, Piano di studio, previsione), `views/subject-names.js`,
+    `views/smart-settings.js` (Impostazioni › Funzioni intelligenti, foglio del servizio, stato di Gemma),
+    `views/smart-previews.js` (introduzione), `views/debug-model.js` (Debug › Modello). Introduzione: passaggi `smart` e
+    `model` tra notifiche e Classeviva. Generatore dell'orario con la disposizione di Android (`generationFields`);
+    `fitTimeFields` rimpicciolisce l'ora in grande nei browser a 12 ore, dove c'è anche AM o PM.
+  - Motore (`js/smart/engine/`): `SmartAssistant` (`model.smart`) usa il motore scelto (`EngineKind`: regole, questo
+    computer, servizio), salva le risposte nella cache dell'account e non chiede due volte. Domande e limiti in
+    `tuning.js`: sono uguali nelle tre versioni; cambiandole si cambia anche `cache`. Motore, servizio e consenso stanno in
+    `bcw.smart.*`, solo in questo browser. Cresce l'elenco di ciò che esce dal browser: aumentare `SENT`, così il
+    consenso si chiede di nuovo.
+  - Servizio con la chiave (`cloud.js`): solo https, dal browser al servizio, mai dal proxy o da BCW-api. Un rifiuto CORS
+    non si distingue da un indirizzo sbagliato: il messaggio lo dice. "Ricorda la chiave" spento la tiene solo in
+    memoria.
+  - Gemma (`gemma.js`, `gemma-worker.js`): `@litert-lm/core` 0.21.0 da jsDelivr, dentro un worker (che non vede
+    `localStorage`), con lo stesso file alleggerito dei telefoni (960 MB, versione fissa su Hugging Face, SHA-256
+    controllato) in OPFS (`bcw-models`); il download riprende da dove era rimasto. Solo sui computer (`isComputer`).
+    `findGPU` cerca una scheda grafica vera: senza, lavora il processore (`bcw.smart.gemmaOnCPU`). Il service worker
+    tiene la libreria in `bcw-gemma-0.21.0`, a parte da `VERSION`: cambiando versione della libreria cambiare entrambi.
+    Provato in Chromium su Linux con il solo processore: 56-84 s a risposta. Non provati: una scheda grafica vera,
+    Safari, Firefox.
+  - Risposte sincronizzate (`readings.js`, chiave `smartReadings`): `"<impronta>|<giorno>|<risposta>"` per eventi, voti
+    vicini e circolari, mai i testi; voce "Risposte del modello" di Da sincronizzare. Ordine: correzione dell'utente,
+    regole, modello di questo browser, risposta sincronizzata. Con un testo cambiato l'impronta non torna e la risposta
+    non vale. Il formato è comune alle tre versioni: non cambiarlo da solo. Provato con il codice di BCW-api e due
+    browser (stesso scenario di `SmartSyncTest` di Android), non con un account vero.
 - Per provare usare "Prova la demo" (`js/demo.js`, dati deterministici generati nel browser); nell'Orario "Genera"
   crea la bozza dalle lezioni della demo. Per rivedere la prima apertura: cancellare `bcw.onboardingCompleted` (e gli
   account) dal `localStorage`; nelle prove automatiche impostarlo prima di aprire la pagina, con `bcw.lastRunVersion`

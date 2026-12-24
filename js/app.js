@@ -625,6 +625,7 @@ function render() {
   fitDayTitles();
   fitLoginTitles();
   fitWavyProgress(root);
+  fitTimeFields();
   animateMorphShapes(root);
   positionMenu();
   const pending = app.afterRender.splice(0);
@@ -875,6 +876,18 @@ function settleNewSlides(known, jumpDays) {
   // ricerca della Dashboard la pagina resta e la settimana, ridisegnata, non sale da sola.
   for (const node of root.querySelectorAll(PAGE_FIXED)) {
     if (!known.has(node) && known.has(node.closest('.page'))) cancel(node);
+  }
+}
+
+/** L'ora in grande del generatore: nei browser a 12 ore, con AM o PM, si rimpicciolisce finché ci sta. */
+function fitTimeFields() {
+  for (const field of document.querySelectorAll('.gen-time')) {
+    field.style.removeProperty('--fit');
+    const room = field.clientWidth;
+    field.style.width = 'max-content';
+    const wanted = field.offsetWidth;
+    field.style.removeProperty('width');
+    if (room && wanted > room) field.style.setProperty('--fit', (Math.floor((room / wanted) * 100) / 100).toString());
   }
 }
 

@@ -3401,8 +3401,8 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .gen-time::-webkit-calendar-picker-indicator { display: none; }
 .gen-time::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .gen-time::-webkit-datetime-edit { padding: 0; }
-/* Con il browser in una lingua a 12 ore. */
-.gen-time::-webkit-datetime-edit-ampm-field { padding: 0; font-size: 15px; }
+/* In un browser a 12 ore c'è anche AM o PM (Chrome non lascia rimpicciolire solo quello): la misura la dà `fitTimeFields`. */
+.gen-time { font-size: calc(clamp(30px, 9.4vw, 44px) * var(--fit, 1)); }
 .gen-tile.first:focus-within { box-shadow: inset 0 0 0 2px var(--primary); }
 .gen-minutes { display: flex; align-items: baseline; gap: 6px; }
 .gen-minutes small { font-size: 16px; }
