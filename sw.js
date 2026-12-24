@@ -1,7 +1,11 @@
 // Service worker: rende BCW installabile e la apre anche offline.
 // I dati del registro sono salvati a parte (IndexedDB) dall'app stessa.
 
-const VERSION = 'bcw-v22';
+const VERSION = 'bcw-v23';
+// La libreria di Gemma (`js/smart/engine/gemma-worker.js`), che arriva da jsDelivr: a versione fissa, quindi basta
+// scaricarla una volta e resta anche aggiornando BCW. Così il modello risponde anche offline.
+const GEMMA = 'bcw-gemma-0.21.0';
+const GEMMA_FROM = 'https://cdn.jsdelivr.net/npm/@litert';
 const SHELL = [
   './',
   'index.html',
@@ -66,6 +70,38 @@ const SHELL = [
   'js/views/login.js',
   'js/views/justification.js',
   'js/views/debug-menu.js',
+  'js/smart/agenda.js',
+  'js/smart/effective.js',
+  'js/smart/event-reader.js',
+  'js/smart/evidence.js',
+  'js/smart/forecast.js',
+  'js/smart/inflate.js',
+  'js/smart/model.js',
+  'js/smart/names.js',
+  'js/smart/notice-reader.js',
+  'js/smart/notices.js',
+  'js/smart/pdf-text.js',
+  'js/smart/query.js',
+  'js/smart/search.js',
+  'js/smart/study.js',
+  'js/smart/subjects.js',
+  'js/smart/summary.js',
+  'js/smart/text.js',
+  'js/smart/topic.js',
+  'js/smart/engine/assistant.js',
+  'js/smart/engine/cloud.js',
+  'js/smart/engine/fingerprint.js',
+  'js/smart/engine/gemma-worker.js',
+  'js/smart/engine/gemma.js',
+  'js/smart/engine/prompts.js',
+  'js/smart/engine/readings.js',
+  'js/smart/engine/sha256.js',
+  'js/smart/engine/tuning.js',
+  'js/views/smart.js',
+  'js/views/smart-settings.js',
+  'js/views/smart-previews.js',
+  'js/views/subject-names.js',
+  'js/views/debug-model.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -75,10 +111,21 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== GEMMA).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
+
+async function cacheFirst(request, name) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok || response.type === 'opaque') {
+    const copy = response.clone();
+    caches.open(name).then((cache) => cache.put(request, copy)).catch(() => {});
+  }
+  return response;
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -102,16 +149,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (url.href.startsWith(GEMMA_FROM)) event.respondWith(cacheFirst(request, GEMMA));
   // Font di Google: dalla cache se presenti.
-  if (url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com')) {
-    event.respondWith(
-      caches.match(request).then((cached) => cached ?? fetch(request).then((response) => {
-        const copy = response.clone();
-        caches.open(VERSION).then((cache) => cache.put(request, copy));
-        return response;
-      })),
-    );
-  }
+  else if (url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com')) event.respondWith(cacheFirst(request, VERSION));
 });
 
 self.addEventListener('notificationclick', (event) => {

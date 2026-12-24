@@ -135,6 +135,8 @@ export class Gemma {
     try {
       const dir = await folder();
       for (const end of ['ok', 'litertlm']) await dir.removeEntry(`${this.id}.${end}`).catch(() => {});
+      // La libreria che lo fa funzionare, tenuta dal service worker (`sw.js`).
+      for (const name of await caches.keys()) if (name.startsWith('bcw-gemma')) await caches.delete(name);
     } catch { /* non c'era */ }
   }
 
@@ -144,6 +146,18 @@ export class Gemma {
   forgetFailure() {
     write(SLOW, null);
     write(STARTS, null);
+  }
+
+  /** Se c'è una scheda grafica vera: si chiede solo quando serve saperlo, perché il browser deve accenderla. */
+  async findGPU() {
+    if (this.isSlow) return false;
+    const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+    const works = adapter != null && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter);
+    if (!works) {
+      write(SLOW, 1);
+      this.onChange();
+    }
+    return works;
   }
 
   get isLoaded() { return this.loaded != null; }
@@ -196,11 +210,11 @@ export class Gemma {
       this.worker = newWorker();
       await this.ask({ type: 'load', id: this.id, contextSize, usesGPU }, 'loaded', LOADING);
     };
-    const hasGPU = !this.isSlow && await navigator.gpu.requestAdapter().then((a) => a != null && !(a.info?.isFallbackAdapter ?? a.isFallbackAdapter), () => false);
+    const usesGPU = await this.findGPU();
     try {
-      await load(hasGPU);
+      await load(usesGPU);
     } catch (error) {
-      if (!hasGPU || error instanceof EngineError) throw error;
+      if (!usesGPU || error instanceof EngineError) throw error;
       // Una scheda grafica che non ce la fa: d'ora in poi il processore.
       this.worker.terminate();
       write(SLOW, 1);

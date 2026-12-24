@@ -83,7 +83,10 @@ export class SmartAssistant {
   changed() { this.model.onChange?.(); }
 
   choose(kind) {
-    if (kind === 'device') this.gemma.forgetFailure();
+    if (kind === 'device') {
+      this.gemma.forgetFailure();
+      this.gemma.findGPU();
+    }
     this.chosen = kind;
     save(KIND, kind === 'rules' ? null : kind);
     this.failure = null;

@@ -755,6 +755,7 @@ function modelPage(ctx) {
   const usesGemma = smart.chosen === 'device' && gemma.isSupported;
   const install = usesGemma ? gemmaInstall(gemma) : null;
   // Senza la scheda grafica il modello è troppo lento per consigliarlo.
+  if (offersGemma() && gemma.isSupported) ctx.task('gemma-gpu', () => gemma.findGPU());
   const recommended = offersGemma() && gemma.isSupported && !gemma.isSlow ? 'device' : 'rules';
   const choice = (kind, title, subtitle) => engineChoice(smart, kind, title, subtitle, kind === recommended ? pill('Consigliato', { color: 'var(--tertiary)' }) : '');
   const choices = [
