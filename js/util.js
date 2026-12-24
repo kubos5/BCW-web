@@ -187,6 +187,11 @@ export function contains(haystack, needle) {
   return (haystack || '').toLocaleLowerCase('it-IT').includes(needle.toLocaleLowerCase('it-IT'));
 }
 
+/** Testo senza spazi ai lati, senza maiuscole e senza accenti: per confrontare i nomi. */
+export function normalized(s) {
+  return String(s ?? '').trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('it-IT');
+}
+
 /** Escape per l'HTML: tutto il testo che arriva dal server passa da qui. */
 export function esc(value) {
   return String(value ?? '')

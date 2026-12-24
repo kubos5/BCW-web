@@ -7,7 +7,9 @@
 
 import { BlobStore } from './api.js';
 import { DebugOverrides } from './debug.js';
-import { addDays, dayKey, fmt, schoolYear, startOfDay, startOfWeek, StableID } from './util.js';
+import { addDays, dayKey, fmt, normalized, schoolYear, startOfDay, startOfWeek, StableID } from './util.js';
+
+export { normalized };
 
 // MARK: - Basi
 
@@ -53,11 +55,6 @@ export const TimeOfDay = {
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   },
 };
-
-/** Testo senza spazi ai lati, senza maiuscole e senza accenti: per confrontare i nomi. */
-export function normalized(s) {
-  return String(s ?? '').trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('it-IT');
-}
 
 export const newID = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -632,26 +629,46 @@ export function timetableLayout(entries, { splitAtBreaks = false } = {}) {
 export function subjectMatches(entry, event) {
   if (entry.subjectId != null && event.subjectId != null) return entry.subjectId === event.subjectId;
   const entryName = matchKey(entry);
-  const eventName = normalized(event.subjectName ?? '');
-  if (!entryName || !eventName) return false;
-  if (entryName === eventName) return true;
-  return (entryName.length >= 4 && eventName.includes(entryName)) || (eventName.length >= 4 && entryName.includes(eventName));
+  // La materia può avere un nome scelto dall'utente: vale anche quello del registro.
+  return [event.subjectName, event.registerSubject].some((name) => {
+    const eventName = normalized(name ?? '');
+    if (!entryName || !eventName) return false;
+    if (entryName === eventName) return true;
+    return (entryName.length >= 4 && eventName.includes(entryName)) || (eventName.length >= 4 && entryName.includes(eventName));
+  });
 }
 
-/** Associa le verifiche alla lezione di quell'ora o, altrimenti, alla prima della giornata. */
+/**
+ * Le lezioni a cui si riferisce "alla terza ora", "ultime due ore" o "ore 10" (`smartHours`). Le ore si contano sulle
+ * lezioni della giornata: un evento di due ore vale due.
+ */
+export function entriesAtHours(hours, entries) {
+  const lessons = entries.filter((e) => !isBreak(e)).sort(order);
+  const slots = [];
+  for (const e of lessons) if (!slots.some((x) => x.start === e.start)) for (let n = Math.max(1, roundHalfAway(duration(e) / 60)); n > 0; n -= 1) slots.push(e);
+  const picked = [...hours.fromStart.map((h) => slots[h - 1]).filter(Boolean), ...(hours.fromEnd ? slots.slice(-hours.fromEnd) : [])];
+  // Gli eventi contemporanei (gruppi, alternativa) cominciano alla stessa ora.
+  if (picked.length) return lessons.filter((e) => picked.some((p) => p.start === e.start));
+  return hours.minute == null ? [] : lessons.filter((e) => e.start <= hours.minute && hours.minute < e.end);
+}
+
+/** Associa le verifiche alla lezione dell'ora scritta nel testo, a quella di quell'ora o alla prima della giornata. */
 export function matchTests(tests, entries) {
   const lessons = entries.filter((e) => !isBreak(e)).sort(order);
   const matched = new Map();
   const unmatched = [];
   for (const test of tests) {
-    const candidates = lessons.filter((e) => subjectMatches(e, test));
+    const written = test.smart?.hours ? entriesAtHours(test.smart.hours, lessons) : [];
+    let candidates = lessons.filter((e) => subjectMatches(e, test));
+    // Una verifica senza materia a un'ora precisa è quella della lezione di quell'ora.
+    if (!candidates.length && test.subjectId == null && test.subjectName == null && written.length === 1) candidates = written;
     if (!candidates.length) {
       unmatched.push(test);
       continue;
     }
     const minute = TimeOfDay.of(test.begin);
     const timed = !test.isFullDay && minute > 0 ? candidates.find((e) => e.start <= minute && minute < e.end) : null;
-    const target = (timed ?? candidates[0]).id;
+    const target = (candidates.find((e) => written.includes(e)) ?? timed ?? candidates[0]).id;
     if (!matched.has(target)) matched.set(target, []);
     matched.get(target).push(test);
   }
@@ -667,15 +684,18 @@ export function generationRange(settings, today = new Date()) {
   return { from: startOfDay(from), to };
 }
 
+/** La materia di una lezione per il generatore: l'id del registro o, senza, il nome. */
+export const lessonKey = (l) => (l.subjectId != null ? `id:${l.subjectId}` : `name:${normalized(l.subjectName)}`);
+
 /**
  * Ricava una bozza dell'orario dalle lezioni registrate: per ogni giorno della settimana e ora
- * tiene le materie che si ripetono (le settimane recenti contano di più).
+ * tiene le materie che si ripetono (le settimane recenti contano di più). `choices` sono le ore decise da un modello
+ * (`TimetableEvidence`, 4.2): "giorno|ora" → materie, vuoto = nessuna lezione.
  */
-export function generateEntries(lessons, settings, today = new Date()) {
+export function generateEntries(lessons, settings, today = new Date(), choices = new Map()) {
   const threshold = 0.34;
   const parallelThreshold = 0.6;
   const halfLifeWeeks = 4;
-  const keyOf = (l) => (l.subjectId != null ? `id:${l.subjectId}` : `name:${normalized(l.subjectName)}`);
   const byDay = new Map();
   for (const lesson of lessons) {
     if (!(lesson.hour > 0)) continue;
@@ -701,7 +721,7 @@ export function generateEntries(lessons, settings, today = new Date()) {
     observed.set(weekday, (observed.get(weekday) ?? 0) + weight);
     const counted = new Set();
     for (const lesson of dayLessons) {
-      const key = keyOf(lesson);
+      const key = lessonKey(lesson);
       keyInfo.set(key, lesson.subjectId ?? null);
       bump(names, key, lesson.subjectName);
       if (lesson.authorName) bump(teachers, key, lesson.authorName);
@@ -735,8 +755,9 @@ export function generateEntries(lessons, settings, today = new Date()) {
       const ranked = [...candidates.entries()].sort((a, b) => (a[1] !== b[1] ? b[1] - a[1]
         : (mostCommon(names.get(a[0])) < mostCommon(names.get(b[0])) ? -1 : mostCommon(names.get(a[0])) > mostCommon(names.get(b[0])) ? 1 : 0)));
       const best = ranked[0];
-      if (!best || best[1] < threshold * total) continue;
-      const chosen = [best[0], ...ranked.slice(1).filter(([, v]) => v >= parallelThreshold * total).map(([k]) => k)];
+      if (!best) continue;
+      const chosen = choices.get(`${weekday}|${hour}`)?.filter((k) => candidates.has(k))
+        ?? (best[1] < threshold * total ? [] : [best[0], ...ranked.slice(1).filter(([, v]) => v >= parallelThreshold * total).map(([k]) => k)]);
       const start = settings.firstHourStart + (hour - 1) * settings.hourLength;
       const end = start + settings.hourLength;
       if (start < 0 || end > 1440) continue;
@@ -1222,7 +1243,8 @@ export class TimetableStore {
     const rules = this.timetable.testRules;
     if (!rulesCount(rules)) return null;
     if (test.authorName && rules.teachers.includes(test.authorName)) return `Docente: ${test.authorName}`;
-    if (test.subjectName && rules.subjects.includes(normalized(test.subjectName))) return `Materia: ${test.subjectName}`;
+    // Le regole tengono il nome del registro, anche se l'utente ha scelto un altro nome per la materia.
+    if (test.subjectName && rules.subjects.includes(normalized(test.registerSubject ?? test.subjectName))) return `Materia: ${test.subjectName}`;
     const w = Weekday.of(test.begin);
     if (rules.weekdays.includes(w)) return `Giorno: ${Weekday.lower(w)}`;
     const day = startOfDay(test.begin);

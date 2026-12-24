@@ -5,6 +5,7 @@
 // un campo inatteso non deve far fallire l'intera risposta.
 
 import { parseDate, dayKey, startOfDay, addDays, sentenceCased, nameCased, nilIfEmpty, StableID, fmt } from './util.js';
+import { eitherSubject } from './smart/names.js';
 
 // MARK: - Decodifica tollerante
 
@@ -232,6 +233,19 @@ export function parseAgendaEvent(c) {
   else if (e.begin.getTime() === e.end.getTime()) e.timeDescription = fmt.time(e.begin);
   else e.timeDescription = `${fmt.time(e.begin)} – ${fmt.time(e.end)}`;
   return e;
+}
+
+/** Una copia di un evento con altri valori: ciò che ne dipende (giorno, titolo, orario) si ricalcola. */
+export function copyEvent(e, changes) {
+  const c = { ...e, ...changes };
+  c.day = startOfDay(c.begin);
+  // Con più materie possibili si mostrano quelle, non il nome del docente.
+  const options = c.smart?.subjectOptions ?? [];
+  c.title = c.subjectName ?? (options.length ? eitherSubject(options) : c.authorName || (c.code === HOMEWORK_MODULE_CODE ? 'Compito' : 'Evento'));
+  if (c.isFullDay) c.timeDescription = 'Tutto il giorno';
+  else if (c.begin.getTime() === c.end.getTime()) c.timeDescription = fmt.time(c.begin);
+  else c.timeDescription = `${fmt.time(c.begin)} – ${fmt.time(c.end)}`;
+  return c;
 }
 
 export const parseAgendaResponse = (c) => ({ events: arr(c, 'agenda', parseAgendaEvent) });
