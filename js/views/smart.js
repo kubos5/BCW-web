@@ -250,7 +250,7 @@ function sessionRow({ test, day, step, number, total, isDone }) {
   const lead = day <= today()
     ? `<button class="check ${isDone ? 'done' : ''}" style="--tint:${isDone ? 'var(--good)' : color}" data-action="session-toggle"${data({ id: test.id, time: day.getTime() })} aria-label="${isDone ? 'Sessione fatta' : 'Sessione da fare'}" aria-pressed="${isDone}">${icon(isDone ? 'checkCircleFill' : 'circle')}</button>`
     : `<span class="agenda-lead" style="--tint:${color}">${icon('schedule')}</span>`;
-  return `<div class="list-item session-row" data-key="ses-${test.id}-${dayKey(day)}" data-action="navigate" data-to="study/${test.id}">${lead}
+  return `<div class="list-item session-row" data-key="ses-${test.id}-${dayKey(day)}" data-action="navigate" data-to="study/${test.id}" role="button" tabindex="0">${lead}
     <span class="li-text"><strong class="${isDone ? 'secondary' : ''}">${esc(shortSubject(test.title))}</strong><small>${StudyStep[step]}${total > 1 ? ` · ${number} di ${total}` : ''}</small></span>
     <span class="session-test"><small>Verifica</small><strong>${esc(fmt.relativeShortDayName(test.day))}</strong></span></div>`;
 }

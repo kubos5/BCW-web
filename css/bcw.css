@@ -242,6 +242,8 @@ p { margin: 0; }
 h1, h2, h3, h4 { margin: 0; font-weight: 500; font-variation-settings: "ROND" var(--rond); }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
 :focus-visible { outline: 3px solid var(--secondary); outline-offset: 2px; border-radius: var(--r-m); }
+/* Pagine, fogli e aree che scorrono prendono il fuoco per la tastiera, non per farlo vedere. */
+:is(.page, .sheet, [data-scroll]):focus-visible { outline: none; border-radius: revert-layer; }
 
 #app { height: 100%; }
 
@@ -1307,6 +1309,13 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .top-search { flex: 1 1 auto; min-width: 0; max-width: 720px; }
 .global-search { height: 52px; border-radius: 26px; padding: 0 8px 0 16px; background: var(--surface-container-highest); }
 .global-search:focus-within { background: var(--surface-container-lowest); box-shadow: var(--elev-1); }
+/* La scorciatoia della ricerca in fondo al campo, finché non si scrive. */
+.key-hint { flex: none; padding-right: 8px; }
+.global-search:focus-within .key-hint { display: none; }
+/* Il primo elemento con Tab: salta la barra in alto e le sezioni. */
+.skip-link { position: fixed; z-index: 60; top: 12px; left: 12px; }
+.skip-link:not(:focus) { opacity: 0; pointer-events: none; transform: translateY(-64px); }
+.skip-link { transition: transform var(--spring-dur) var(--spring); }
 .top-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
 
 .shell-body { flex: 1; min-height: 0; display: flex; position: relative; }
@@ -1489,6 +1498,33 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .dialog .btn.strong { font-weight: 700; }
 .dialog.stacked .dialog-actions { flex-direction: column; align-items: stretch; }
 .dialog.stacked .dialog-actions .btn { justify-content: flex-end; white-space: normal; height: auto; min-height: 40px; text-align: right; }
+
+/* MARK: Scorciatoie da tastiera (4.2) */
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--r-s);
+  background: var(--surface-container-highest);
+  box-shadow: inset 0 0 0 1px var(--outline-variant);
+  color: var(--on-surface-variant);
+  font: 600 12px/1 var(--font);
+}
+.keys { display: inline-flex; gap: 4px; }
+.shortcut-row { min-height: 44px; padding-block: 6px; }
+.shortcut-row .li-text strong { font-size: 14px; line-height: 20px; font-weight: 450; }
+.shortcut-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; flex: none; }
+.shortcut-keys .or { font-size: 12px; color: var(--on-surface-variant); }
+.shortcut-groups { display: flex; flex-direction: column; gap: 20px; }
+@media (min-width: 840px) {
+  .sheet-layer.centered .sheet.shortcuts { max-width: 920px; max-height: min(860px, 100%); }
+  /* Due colonne che si riempiono da sole: i gruppi sono di altezze diverse. */
+  .shortcut-groups { display: block; columns: 2; column-gap: 20px; }
+  .shortcut-groups > * { break-inside: avoid; margin-bottom: 20px; }
+}
 
 /* Menu espressivo: angoli 16, voci alte 44, voce scelta nel contenitore terziario. */
 .menu {
@@ -1972,6 +2008,27 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .day-hero h2 { font-size: 40px; line-height: 48px; font-weight: 500; letter-spacing: -.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .day-hero p { font-size: 16px; line-height: 22px; font-weight: 500; color: var(--on-surface-variant); }
 .day-jump { flex: none; animation: fab-in var(--spring-dur) var(--spring); }
+/* Le frecce del giorno prima e dopo (4.2): fuori dalla pagina che scorre, quindi ferme mentre il
+   giorno cambia; la riga del giorno lascia libero il loro posto e "Domani" sta alla loro sinistra. */
+.day-stage { position: relative; container: day-stage / inline-size; --day-line: 48px; }
+.day-nav, .day-stage .day-hero { --nav-s: 44px; --nav-gap: 4px; }
+.day-nav { position: absolute; z-index: 1; top: 4px; right: 4px; height: calc(var(--day-line) + 22px); display: flex; align-items: center; gap: var(--nav-gap); }
+.day-nav .icon-btn { width: var(--nav-s); height: 40px; border-radius: 20px; }
+.day-nav .icon-btn:active { border-radius: 10px; }
+.day-stage .day-hero-row { gap: 8px; padding-right: calc(2 * var(--nav-s) + var(--nav-gap) + 8px); }
+/* Dove c'è poco posto (i telefoni) la data va sotto, larga quanto la riga, e le frecce sono i pulsanti
+   a icona stretti di M3 Expressive: accanto restano il nome del giorno e "Domani". */
+@container day-stage (max-width: 440px) {
+  .day-nav, .day-stage .day-hero { --nav-s: 36px; }
+  .day-nav { height: var(--day-line); }
+  .day-stage .day-hero-row { display: grid; grid-template-columns: minmax(0, 1fr) auto calc(2 * var(--nav-s) + var(--nav-gap)); padding-right: 0; row-gap: 0; }
+  .day-stage .day-hero-text { display: contents; }
+  .day-stage .day-hero-row p { grid-column: 1 / -1; grid-row: 2; }
+  .day-stage .day-jump { grid-column: 2; grid-row: 1; }
+}
+/* Un nome lungo accanto a "Mercoledì": del pulsante resta l'icona (`fitDayTitles` in `app.js`). */
+.day-jump.short { width: 40px; padding: 0; justify-content: center; }
+.day-jump.short span { display: none; }
 .chip-flow { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-flow.center { justify-content: center; }
 
@@ -2771,6 +2828,7 @@ textarea.reply { width: 100%; }
 @media (max-width: 380px) {
   .nav-indicator { width: 48px; }
   .day-hero h2 { font-size: 34px; line-height: 42px; }
+  .day-stage { --day-line: 42px; }
   .app-bar.large .app-bar-title h1 { font-size: 30px; }
 }
 

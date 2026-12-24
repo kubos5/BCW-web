@@ -11,7 +11,10 @@ import { drawCharts } from './charts.js';
 import { Lock } from './lock.js';
 import { Theme } from './theme.js';
 import { viewerState, renderViewer, viewerActions, viewerKey, installViewerGestures, loadOffice, releaseViewer } from './viewer.js';
-import { datePickerState, renderDatePicker, datePickerActions } from './date-picker.js';
+import { datePickerState, renderDatePicker, datePickerActions, datePickerKey } from './date-picker.js';
+import {
+  digitOf, FocusKeeper, focusables, hasKeyboard, isTextField, keyText, listItemsAround, menuKey, moveFocus, scrollWithKey, shortcutFor, trapTab, withShortcut,
+} from './keyboard.js';
 import { Reminders } from './reminders.js';
 import { Proxy } from './api.js';
 import { BCWServer } from './cloud.js';
@@ -21,6 +24,7 @@ import { shape } from './shapes.js';
 import { logo } from './logo.js';
 import { routes, sections, sectionGroups, commonActions, sectionBadge, visibleSections } from './views/index.js';
 import { renderLogin, loginActions } from './views/login.js';
+import { keyHint, SHORTCUTS_SHEET, shortcutsSheet } from './views/shortcuts.js';
 import { isFirstRun, newOnboarding, renderOnboarding, animateMorphShapes, onboardingActions } from './onboarding.js';
 import { Updates } from './updates.js';
 import { isPlusSupporter, plusRing } from './plus.js';
@@ -572,6 +576,21 @@ export function showToast(message, iconName = 'checkCircle') {
 // MARK: - Rendering
 
 const root = document.getElementById('app');
+/** Il fuoco nei menu, nei dialoghi e nei fogli, e il ritorno a ciò che li ha aperti (`js/keyboard.js`). */
+const focusKeeper = new FocusKeeper(root);
+
+/** I livelli aperti sopra la pagina, dal più basso al più alto. */
+function openLayers() {
+  const layers = [];
+  const add = (key, type, selector) => layers.push({ key, type, selector });
+  if (app.fabOpen) add('fab', 'fab', '.fab-menu.open .fab-stack');
+  for (const sheet of [...app.sheetStack, app.sheet]) if (sheet) add(sheet, 'sheet', '.sheet-layer:not(.viewer-layer) .sheet');
+  if (app.viewer) add(`viewer-${app.viewer.id}`, 'sheet', '.viewer-layer .sheet');
+  if (app.datePicker) add(app.datePicker.id, 'datePicker', '.date-picker');
+  if (app.dialog) add(app.dialog, 'dialog', '.dialog-layer:not(.date-picker-layer) .dialog');
+  if (app.menu) add(`menu-${app.menu.id}`, 'menu', '.menu');
+  return layers;
+}
 
 /**
  * Elementi che entrano con un'animazione propria solo quando cambiano dentro un contenitore già
@@ -615,6 +634,7 @@ function render() {
   const scrolls = captureScrolls();
   const navTabs = captureNavTabs();
   const flips = captureFlips();
+  focusKeeper.before();
   morph(root, html);
   animateNavTabs(navTabs);
   animateAxisExits(leaving);
@@ -632,6 +652,8 @@ function render() {
   for (const fn of pending) {
     try { fn(root); } catch (error) { console.error(error); }
   }
+  // Dopo le operazioni delle viste, che possono dare il fuoco a un campo.
+  focusKeeper.after(openLayers());
   updateBarState();
   fitKeyboard();
   playFlips(flips);
@@ -894,17 +916,21 @@ function fitTimeFields() {
 /**
  * Il giorno in grande (Dashboard, Orario) che non ci sta si rimpicciolisce fino al 70%, come
  * `minimumScaleFactor(0.7)` nell'app, invece di finire subito con i puntini: accanto c'è il
- * pulsante del giorno predefinito. Il morph toglie la
- * dimensione scritta qui, quindi si rimisura a ogni disegno (prima che la pagina si veda).
+ * pulsante del giorno predefinito. Sui telefoni, se non basta, del pulsante resta l'icona (4.2: lì
+ * accanto ci sono anche le frecce). Il morph toglie la dimensione e la classe scritte qui, quindi si
+ * rimisura a ogni disegno (prima che la pagina si veda).
  */
 function fitDayTitles() {
   for (const title of root.querySelectorAll('.day-hero h2')) {
+    const jump = title.closest('.day-hero').querySelector('.day-jump');
+    jump?.classList.remove('short');
     title.style.removeProperty('font-size');
     const full = title.scrollWidth;
-    const room = title.clientWidth;
-    if (!room || full <= room) continue;
-    const size = parseFloat(getComputedStyle(title).fontSize);
-    title.style.fontSize = `${(Math.max(0.7, room / full) * size).toFixed(2)}px`;
+    if (!title.clientWidth || full <= title.clientWidth) continue;
+    if (jump && title.clientWidth / full < 0.7) jump.classList.add('short');
+    // Un pixel in meno: le misure sono arrotondate e per una frazione tornavano i puntini.
+    const scale = Math.min(1, Math.max(0.7, (title.clientWidth - 1) / full));
+    title.style.fontSize = `${(scale * parseFloat(getComputedStyle(title).fontSize)).toFixed(2)}px`;
   }
 }
 
@@ -947,7 +973,7 @@ function barItem(item) {
 /** Campo della ricerca generale, nella barra in alto su schermi larghi (come Gmail e Drive). */
 function globalSearchField() {
   const query = app.viewState.get('search')?.query ?? '';
-  return `<label class="search-bar global-search" title="Cerca (Ctrl+F)">${icon('search')}<input type="search" value="${esc(query)}" placeholder="Cerca nel registro" data-input="global-search" data-focus="global-search-focus" data-blur="global-search-blur" data-keydown="global-search-key" autocomplete="off" enterkeyhint="search" aria-label="Cerca">${query ? `<button class="icon-btn small" data-action="global-search" data-clear="1" aria-label="Cancella">${icon('x')}</button>` : ''}</label>`;
+  return `<label class="search-bar global-search" title="${withShortcut('Cerca', 'search')}">${icon('search')}<input type="search" value="${esc(query)}" placeholder="Cerca nel registro" data-input="global-search" data-focus="global-search-focus" data-blur="global-search-blur" data-keydown="global-search-key" autocomplete="off" enterkeyhint="search" aria-label="Cerca">${query ? `<button class="icon-btn small" data-action="global-search" data-clear="1" aria-label="Cancella">${icon('x')}</button>` : keyHint('search')}</label>`;
 }
 
 /** Torna dalla ricerca generale all'ultima sezione aperta. */
@@ -1072,7 +1098,7 @@ function renderMobile(ctx, page) {
       </div>`;
   }
   const hidesNav = searching || page.hidesNav;
-  const pageHTML = `<section class="page active mobile" data-key="page-${esc(path)}" data-path="${esc(path)}">${bar}${content}</section>`;
+  const pageHTML = `<section class="page active mobile" role="main" aria-label="${esc(page.title)}" tabindex="-1" data-key="page-${esc(path)}" data-path="${esc(path)}">${bar}${content}</section>`;
   return `<div class="shell mobile ${app.medium ? 'medium' : 'compact'} ${hidesNav ? 'nav-hidden' : ''} ${model.isChangingSession ? 'changing' : ''}">${pageHTML}${renderNavBar()}</div>`;
 }
 
@@ -1169,19 +1195,20 @@ function renderDesktop(ctx, page) {
     const body = page.split ? `${page.split.side}${page.split.main}` : page.body;
     content = `<div class="page-scroll" data-scroll="main"><div class="page-body ${page.narrow ? 'narrow' : ''} ${page.fabMenu || page.toolbar ? 'fab-inset' : ''}">${body}</div></div>`;
   }
-  const refresh = `<button class="icon-btn" data-action="refresh-all" ${model.isRefreshing ? 'disabled' : ''} aria-label="Aggiorna" title="Aggiorna i dati da Classeviva (Alt+R)">${model.isRefreshing ? loadingIndicator({ size: 'small' }) : icon('refresh')}</button>`;
-  const settings = `<button class="icon-btn" data-action="open-settings" aria-label="Impostazioni" title="Impostazioni">${icon('gear')}</button>`;
+  const refresh = `<button class="icon-btn" data-action="refresh-all" ${model.isRefreshing ? 'disabled' : ''} aria-label="Aggiorna" title="${withShortcut('Aggiorna i dati da Classeviva', 'refresh')}">${model.isRefreshing ? loadingIndicator({ size: 'small' }) : icon('refresh')}</button>`;
+  const settings = `<button class="icon-btn" data-action="open-settings" aria-label="Impostazioni" title="${withShortcut('Impostazioni', 'settings')}">${icon('gear')}</button>`;
   return `<div class="shell desktop ${app.railIsCollapsed ? 'rail-collapsed' : ''} ${app.railOverlays ? 'rail-overlays' : ''} ${app.railOpen ? 'rail-open' : ''} ${model.isChangingSession ? 'changing' : ''}">
+    <button class="btn filled skip-link" data-action="skip-to-content">Vai al contenuto</button>
     <header class="top-bar">
       <div class="top-lead">
-        <button class="icon-btn" data-action="toggle-rail" aria-label="${app.railIsCollapsed ? 'Espandi la barra di navigazione' : 'Riduci la barra di navigazione'}" title="${app.railIsCollapsed ? 'Espandi' : 'Riduci'}">${icon('menuOpen', { cls: app.railIsCollapsed ? 'flipped' : '' })}</button>
+        <button class="icon-btn" data-action="toggle-rail" aria-label="${app.railIsCollapsed ? 'Espandi la barra di navigazione' : 'Riduci la barra di navigazione'}" title="${withShortcut(app.railIsCollapsed ? 'Espandi' : 'Riduci', 'rail')}">${icon('menuOpen', { cls: app.railIsCollapsed ? 'flipped' : '' })}</button>
         <a class="top-home" href="${esc(homeURL())}" data-action="go-home" data-spa aria-label="BCW, vai alla Dashboard" title="Dashboard">${logo('top-logo')}</a></div>
       <div class="top-search" data-key="global-search">${globalSearchField()}</div>
       <div class="top-actions">${refresh}${settings}${accountAvatar('account-menu', 36, { ring: true })}</div>
     </header>
     <div class="shell-body">
       ${renderRail()}
-      <section class="page active desktop" data-key="page-${esc(path)}" data-path="${esc(path)}">${toolbar}<div class="page-content">${content}${pageExtras(page)}</div></section>
+      <section class="page active desktop" role="main" aria-label="${esc(page.title)}" tabindex="-1" data-key="page-${esc(path)}" data-path="${esc(path)}">${toolbar}<div class="page-content">${content}${pageExtras(page)}</div></section>
     </div>
   </div>`;
 }
@@ -1202,7 +1229,7 @@ function renderRail() {
       const badge = sectionBadge(model, key);
       const selected = current === key;
       const shortcut = sectionShortcut(key);
-      return `<button class="rail-item ${selected ? 'selected' : ''}" data-action="select-section" data-key-name="${key}" title="${shortcut ? `${s.title} (Alt+${shortcut})` : s.title}" aria-current="${selected ? 'page' : 'false'}">
+      return `<button class="rail-item ${selected ? 'selected' : ''}" data-action="select-section" data-key-name="${key}" title="${shortcut ? `${s.title} (${keyText(`alt+${shortcut}`)})` : s.title}" aria-current="${selected ? 'page' : 'false'}">
         <span class="rail-indicator">${icon(selected && s.iconSelected ? s.iconSelected : s.icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span><span class="rail-label">${esc(s.title)}</span>${badge ? `<span class="rail-count">${badge}</span>` : ''}</button>`;
     }).join('');
     if (!index) return `<div class="rail-group main" data-key="rail-${group.id}">${rows}</div>`;
@@ -1228,7 +1255,7 @@ function renderOverlays() {
     const leading = sheet.leading ?? `<button class="icon-btn" data-action="sheet-close" aria-label="${closeLabel}" title="${closeLabel}">${icon(app.sheetStack.length ? 'arrowBack' : 'x')}</button>`;
     html += `<div class="sheet-layer ${app.wide ? 'centered' : 'bottom'}" data-key="sheet-${esc(app.sheet.id)}">
       <div class="scrim" data-action="${sheet.locked ? 'noop' : 'sheet-close'}"></div>
-      <div class="sheet ${sheet.size ?? ''}" role="dialog" aria-modal="true" aria-label="${esc(sheet.title ?? '')}">
+      <div class="sheet ${sheet.size ?? ''}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(sheet.title ?? '')}">
         ${app.wide ? '' : '<span class="sheet-handle" aria-hidden="true"></span>'}
         <header class="sheet-bar"><div class="sheet-lead">${leading}</div><h2>${esc(sheet.title ?? '')}</h2><div class="sheet-trail">${sheet.trailing ?? ''}</div></header>
         <div class="sheet-body" data-scroll="sheet">${sheet.body}</div>
@@ -1255,7 +1282,7 @@ function renderOverlays() {
     const items = app.menu.items.map((item, index) => {
       if (item.divider) return '<hr>';
       if (item.section) return `<h3>${esc(item.section)}</h3>`;
-      return `<button class="menu-item ${item.destructive ? 'destructive' : ''} ${item.checked ? 'checked' : ''}" role="menuitem" data-action="menu-run" data-index="${index}"${item.disabled ? ' disabled' : ''}>
+      return `<button class="menu-item ${item.destructive ? 'destructive' : ''} ${item.checked ? 'checked' : ''}" role="menuitem" data-action="menu-run" data-index="${index}"${item.submenu ? ' data-submenu="open" aria-haspopup="menu"' : (item.back ? ' data-submenu="back"' : '')}${item.disabled ? ' disabled' : ''}>
         ${hasLead ? `<span class="menu-lead">${item.checked ? icon('check') : (item.icon ? icon(item.icon) : '')}</span>` : ''}
         <span class="grow"><span>${esc(item.label)}</span>${item.subtitle ? `<small>${esc(item.subtitle)}</small>` : ''}</span>
         ${item.trailing ? `<span class="menu-trail">${esc(item.trailing)}</span>` : ''}${item.submenu ? `<span class="menu-trail">${icon('chevronRight')}</span>` : ''}</button>`;
@@ -1283,7 +1310,11 @@ function positionMenu() {
   app.menu.top = top;
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
-  menu.style.transformOrigin = `${align === 'start' ? 'left' : 'right'} ${top < rect.top ? 'bottom' : 'top'}`;
+  // Il menu si apre dall'angolo più vicino a ciò che lo ha aperto, anche quando il bordo della finestra
+  // lo ha spostato (prima contava solo `align`: il menu dell'account, in alto a destra, si apriva dal
+  // suo angolo in alto a sinistra).
+  const anchor = (align === 'start' ? rect.left : rect.right) - left;
+  menu.style.transformOrigin = `${Math.max(0, Math.min(anchor, width))}px ${top < rect.top ? 'bottom' : 'top'}`;
   // Un menu lungo (es. gli orari dell'editor) si apre sulla voce scelta, non in cima.
   if (!app.menu.revealed) {
     app.menu.revealed = true;
@@ -1344,6 +1375,8 @@ const shellActions = {
     app.fabOpen = false;
     dispatch(el.dataset.run, el, null);
   },
+  'skip-to-content': () => focusPage(),
+  'shortcuts': () => toggleShortcuts(),
   'open-settings': () => {
     selectSection('you');
     if (currentPath() !== 'settings') navigate('settings');
@@ -1405,8 +1438,9 @@ const shellActions = {
       // Sottomenu: le sue voci prendono il posto del menu (stesso riquadro, si riposiziona).
       const items = item.back ?? [{ label: item.label, icon: 'chevronLeft', back: app.menu.items }, { divider: true }, ...item.submenu];
       app.menu = { ...app.menu, items };
+      // Il fuoco sulla prima voce del sottomenu, dopo quella per tornare indietro.
+      app.afterRender.push((r) => r.querySelectorAll('.menu .menu-item')[item.back ? 0 : 1]?.focus({ preventScroll: true }));
       app.update();
-      root.querySelector('.menu .menu-item')?.focus({ preventScroll: true });
       return;
     }
     app.menu = null;
@@ -1432,7 +1466,7 @@ const shellActions = {
     }
     app.update();
   },
-  'account-menu': (ctx, el) => openMenu(el, accountMenuItems(ctx), { align: 'start' }),
+  'account-menu': (ctx, el) => openMenu(el, accountMenuItems(ctx)),
   'global-search': (ctx, el) => {
     const search = ctx.state('search', { query: '' });
     if (el.dataset.clear) {
@@ -1450,7 +1484,8 @@ const shellActions = {
     // Uscendo dal campo vuoto si torna alla sezione di prima.
     if (!(app.viewState.get('search')?.query) && app.nav.current === 'search') {
       setTimeout(() => {
-        if (!document.activeElement?.matches?.('.global-search input')) endSearch();
+        // I suggerimenti si raggiungono anche con Tab e ↓.
+        if (!document.activeElement?.matches?.('.global-search input, .search-suggestions *')) endSearch();
       }, 150);
     }
   },
@@ -1474,7 +1509,7 @@ const shellActions = {
   },
 };
 
-/** Menu dell'account attivo in fondo alla barra laterale. */
+/** Menu dell'account attivo, dall'avatar in alto a destra (schermi larghi): allineato al suo bordo destro. */
 function accountMenuItems(ctx) {
   const items = [{ section: model.isCloud ? `Account BCW · ${model.cloudUser?.username ?? ''}` : 'Account' }];
   for (const account of model.accounts) {
@@ -1487,6 +1522,7 @@ function accountMenuItems(ctx) {
   items.push({ divider: true });
   items.push({ label: 'Gestisci account', icon: 'manageAccounts', run: () => { selectSection('you'); if (currentPath() !== 'account') navigate('account'); } });
   items.push({ label: 'Impostazioni', icon: 'gear', run: () => shellActions['open-settings']() });
+  if (hasKeyboard()) items.push({ label: 'Scorciatoie da tastiera', icon: 'keyboard', trailing: '?', run: () => toggleShortcuts() });
   items.push({ divider: true });
   let signOutLabel = 'Esci da questo account…';
   if (model.isDemo) signOutLabel = 'Esci dalla demo…';
@@ -1499,6 +1535,7 @@ const allActions = { ...shellActions, ...viewerActions(app), ...datePickerAction
 for (const view of Object.values(routes)) Object.assign(allActions, view.actions ?? {});
 
 function dispatch(name, el, event) {
+  if (el instanceof Element && el !== document.body) focusKeeper.trigger = el;
   const handler = allActions[name];
   if (!handler) {
     console.warn('Azione sconosciuta:', name);
@@ -1839,64 +1876,186 @@ installViewerGestures(root, app);
 
 // MARK: - Tastiera
 
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    if (app.menu) app.menu = null;
-    else if (app.datePicker) app.datePicker = null;
-    else if (app.dialog) app.dialog = null;
-    else if (app.viewer) { releaseViewer(app.viewer); app.viewer = null; }
-    else if (app.sheet) closeSheet();
-    else if (app.railOpen) app.railOpen = false;
-    else if (app.fabOpen) app.fabOpen = false;
-    else if (app.searching) closeSearch();
-    app.update();
-    return;
+/** L'area della pagina toccata per ultima: i tasti la scorrono, come fa il browser. */
+let lastScroller = null;
+root.addEventListener('pointerdown', (event) => { lastScroller = event.target.closest('.page [data-scroll]'); }, { passive: true });
+
+/** L'area che scorre con i tasti: quella toccata per ultima o la principale della pagina. */
+function keyScroller() {
+  const page = root.querySelector('.page.active');
+  if (lastScroller?.isConnected && page?.contains(lastScroller)) return lastScroller;
+  return ['main', 'timeline', 'list'].map((name) => page?.querySelector(`[data-scroll="${name}"]`)).find(Boolean);
+}
+
+/** Il fuoco alla pagina: da lì Tab passa ai suoi comandi, senza rifare la barra in alto e le sezioni. */
+const focusPage = () => root.querySelector('.page.active')?.focus({ preventScroll: true });
+
+/** Niente ha il fuoco, tranne al più la pagina intera. */
+const nothingFocused = () => !document.activeElement || document.activeElement === document.body || document.activeElement.matches('.page, .page [data-scroll]');
+
+/** Il foglio delle scorciatoie: `?` lo apre, anche sopra un altro foglio, e lo chiude. */
+function toggleShortcuts() {
+  if (app.sheet?.id === SHORTCUTS_SHEET) closeSheet();
+  else if (app.sheet) pushSheet(shortcutsSheet(shortcutSections()));
+  else openSheet(shortcutsSheet(shortcutSections()));
+}
+
+/** Le sezioni con il loro numero, nell'ordine dei numeri. */
+function shortcutSections() {
+  return Object.keys(sections).map((key) => ({ number: sectionShortcut(key), title: sections[key].title }))
+    .filter(({ number }) => number).sort((a, b) => a.number - b.number);
+}
+
+/** Che cosa chiude Esc, dal livello più alto alla pagina: dopo menu, fogli e ricerca si torna alla pagina di prima. */
+function escape() {
+  if (app.menu) app.menu = null;
+  else if (app.datePicker) app.datePicker = null;
+  else if (app.dialog) shellActions['dialog-cancel']();
+  else if (app.viewer) { releaseViewer(app.viewer); app.viewer = null; }
+  else if (app.sheet) closeSheet();
+  else if (app.railOpen) app.railOpen = false;
+  else if (app.fabOpen) app.fabOpen = false;
+  else if (app.searching) closeSearch();
+  else if (model.phase !== 'signedIn' || Lock.isLocked || app.onboarding) return;
+  else if (app.wide && app.nav.current === 'search') endSearch();
+  else if (isTextField(document.activeElement)) document.activeElement.blur();
+  else if (app.viewState.get('timetable')?.editing && parsePath(currentPath()).name === 'timetable') dispatch('tt-done', document.body);
+  else if (app.wide && parsePath(currentPath()).name === 'settings' && app.viewState.get('settings')?.sub) dispatch('settings-sub-back', document.body);
+  else back();
+  app.update();
+}
+
+/** Cambia giorno con la tastiera; se il fuoco è sulla settimana o sul mese lo segue. */
+function shiftDay(action, delta) {
+  if (document.activeElement?.closest('.calendar-bar')) {
+    app.afterRender.push((r) => {
+      if (document.activeElement === document.body || document.activeElement?.closest('.cb-rows')) r.querySelector('.page.active .cb-day.selected')?.focus({ preventScroll: true });
+    });
   }
-  if (!app.dialog && !app.menu && viewerKey(event, app)) {
-    app.update();
-    return;
-  }
-  if (model.phase !== 'signedIn' || Lock.isLocked || app.sheet || app.dialog || app.datePicker || app.onboarding) return;
-  const typing = event.target.closest?.('input, textarea, select');
-  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
-    // Ctrl+F (⌘F): mette il cursore nel campo di ricerca.
-    event.preventDefault();
-    if (app.wide) root.querySelector('.global-search input')?.focus();
-    else openSearch();
-    return;
-  }
-  const route = parsePath(currentPath()).name;
-  if (event.key === 'Enter' && !typing && route === 'timetable' && app.viewState.get('timetable')?.editing) {
-    event.preventDefault();
-    dispatch('tt-done', document.body, event);
-    return;
-  }
-  if (!event.altKey || event.metaKey || event.ctrlKey) return;
-  const digit = event.code.startsWith('Digit') ? event.code.slice(5) : null;
-  if (digit) {
-    const match = Object.keys(sections).find((key) => sectionShortcut(key) === digit);
-    if (match) {
-      event.preventDefault();
-      selectSection(app.wide ? match : stackKeyFor(match));
-      if (!app.wide && !tabs.includes(match)) navigate(match);
+  dispatch(action, { dataset: { delta: String(delta) } });
+}
+
+/** Che cosa fanno le scorciatoie (`Shortcuts`); `false` se il tasto non era per loro. */
+const shortcutActions = {
+  search() {
+    const input = root.querySelector('.global-search input');
+    if (!app.wide) openSearch();
+    else {
+      input?.focus();
+      input?.select();
     }
+  },
+  help: () => toggleShortcuts(),
+  refresh: () => { model.refreshAll(); },
+  account: () => dispatch(app.wide ? 'account-menu' : 'account-switcher', root.querySelector('.account-avatar') ?? document.body),
+  settings() {
+    dispatch('open-settings', document.body);
+    app.afterRender.push(focusPage);
+  },
+  rail: () => (app.wide ? dispatch('toggle-rail', document.body) : false),
+  section(event) {
+    const match = Object.keys(sections).find((key) => sectionShortcut(key) === digitOf(event));
+    if (!match) return false;
+    selectSection(app.wide ? match : stackKeyFor(match));
+    if (!app.wide && !tabs.includes(match)) navigate(match);
+    app.afterRender.push(focusPage);
+  },
+  content: () => focusPage(),
+  itemMenu() {
+    const el = document.activeElement?.closest('[data-context], [data-longpress]');
+    if (!el) return false;
+    const rect = document.activeElement.getBoundingClientRect();
+    dispatch(el.dataset.longpress || `context-${el.dataset.context}`, el, { clientX: rect.left + 16, clientY: Math.min(rect.bottom, window.innerHeight - 8) });
+  },
+  previousDay: (event, route) => shiftDay(route === 'timetable' ? 'tt-day-step' : 'day-shift', -1),
+  nextDay: (event, route) => shiftDay(route === 'timetable' ? 'tt-day-step' : 'day-shift', 1),
+  previousWeek: (event, route) => shiftDay(route === 'timetable' ? 'tt-week-shift' : 'week-shift', -1),
+  nextWeek: (event, route) => shiftDay(route === 'timetable' ? 'tt-week-shift' : 'week-shift', 1),
+  defaultDay: (event, route) => dispatch(route === 'timetable' ? 'tt-jump' : 'day-tomorrow', document.body),
+  pickDate: (event, route) => dispatch(route === 'timetable' ? 'tt-pick' : 'day-pick', document.body),
+  view: (event, route) => dispatch(route === 'timetable' ? 'tt-other-mode' : 'dashboard-other-mode', document.body),
+  newEvent: () => dispatch('tt-new', document.body),
+  editTimetable: () => dispatch(app.viewState.get('timetable')?.editing ? 'tt-done' : 'tt-edit', document.body),
+  // Invio su un pulsante o su un evento preme quello.
+  endEditing: () => (app.viewState.get('timetable')?.editing && nothingFocused() ? dispatch('tt-done', document.body) : false),
+};
+
+/** ↑ e ↓ negli elenchi e nei risultati della ricerca, ← e → nelle schede. Vero se il tasto era per loro. */
+function arrowKey(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+  const delta = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+  if (!delta) return false;
+  const active = document.activeElement;
+  const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+  let moved = false;
+  if (!vertical) {
+    const tablist = active?.closest('[role="tablist"]');
+    if (tablist) moved = moveFocus(focusables(tablist), delta, { wraps: true });
+  } else {
+    const field = root.querySelector('.global-search input, .search-app-bar input');
+    const results = root.querySelector('.page.active .search-results, .page.active .search-suggestions');
+    if (active === field && field) moved = delta > 0 && results != null && moveFocus(focusables(results), 1);
+    else if (active?.matches('.cb-day') && active.closest('.calendar-bar.month')) {
+      shiftDay(parsePath(currentPath()).name === 'timetable' ? 'tt-week-shift' : 'week-shift', delta);
+      moved = true;
+    } else if (!isTextField(active)) {
+      moved = moveFocus(listItemsAround(active), delta);
+      // Dal primo risultato ↑ torna al campo.
+      if (!moved && delta < 0 && results?.contains(active)) { field?.focus(); moved = true; }
+    }
+  }
+  if (moved) event.preventDefault();
+  return moved;
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.isComposing) return;
+  if (event.key === 'Escape') {
+    escape();
     return;
   }
-  if (event.code === 'KeyR') {
-    event.preventDefault();
-    model.refreshAll();
+  const layer = Lock.isLocked ? { selector: '.lock-screen' } : openLayers().pop();
+  const container = layer && root.querySelector(layer.selector);
+  if (event.key === 'Tab' && container && layer.type !== 'fab') {
+    if (layer.type === 'menu') {
+      event.preventDefault();
+      app.menu = null;
+      app.update();
+    } else trapTab(event, container);
     return;
   }
-  if (typing) return;
-  // Alt+Maiusc+T: domani nella Dashboard; Alt+T: il giorno predefinito e Alt+N: nuovo evento nell'Orario.
-  let shortcut = null;
-  if (route === 'dashboard' && event.code === 'KeyT' && event.shiftKey) shortcut = 'day-tomorrow';
-  if (route === 'timetable' && event.code === 'KeyT' && !event.shiftKey) shortcut = 'tt-jump';
-  if (route === 'timetable' && event.code === 'KeyN' && !event.shiftKey) shortcut = 'tt-new';
-  if (shortcut) {
-    event.preventDefault();
-    dispatch(shortcut, document.body, event);
+  if (app.menu) {
+    if (container) menuKey(event, container);
+    return;
   }
+  if (app.datePicker) {
+    if (datePickerKey(event, app)) app.update();
+    return;
+  }
+  if (!app.dialog && viewerKey(event, app)) {
+    app.update();
+    return;
+  }
+  const active = document.activeElement;
+  // Le righe che si aprono senza essere pulsanti (gli eventi dell'agenda).
+  if ((event.key === 'Enter' || event.key === ' ') && event.target === active && active.matches('[role="button"]:not(button)')) {
+    event.preventDefault();
+    active.click();
+    return;
+  }
+  if (arrowKey(event)) return;
+  if (model.phase !== 'signedIn' || Lock.isLocked || app.onboarding || app.dialog || app.viewer) return;
+  const typing = isTextField(active);
+  const route = parsePath(currentPath()).name;
+  const id = shortcutFor(event, { route, typing, overlay: Boolean(app.sheet) });
+  if (id) {
+    // Con del testo selezionato Maiusc e le frecce cambiano la selezione; le frecce sono del comando che le usa.
+    const arrows = event.key.startsWith('Arrow');
+    if (arrows && (app.searching || active?.matches('input[type="range"]') || (event.shiftKey && !getSelection()?.isCollapsed))) return;
+    if (shortcutActions[id](event, route) !== false) event.preventDefault();
+    return;
+  }
+  if (!app.sheet && nothingFocused()) scrollWithKey(event, keyScroller());
 });
 
 // MARK: - Avvio

@@ -6,7 +6,7 @@
 
 import {
   absenceRow, lessonRow, loadingCard, statusBanner, sectionHeader, collapsible, chevron,
-  segmentedSection, segCell, statusChip, dateBadge, axisPage, dayHero,
+  segmentedSection, segCell, statusChip, dateBadge, axisPage, dayHero, dayStage,
 } from '../components.js';
 import { calendarBar } from '../calendar-bar.js';
 import { icon } from '../icons.js';
@@ -15,6 +15,7 @@ import {
   addDays, addMonths, esc, fmt, isToday, isTomorrow, isWeekend, startOfDay, startOfMonth, startOfWeek, groupBy, dayKey, plural,
 } from '../util.js';
 import { DashboardMode } from '../prefs.js';
+import { withShortcut } from '../keyboard.js';
 import { agendaCell, daySummaryCard } from './smart.js';
 import { AbsenceKind } from '../models.js';
 
@@ -81,21 +82,21 @@ export const dashboard = {
       selected: day, month, action: 'day-select', shiftAction: month ? 'month-shift' : 'week-shift', pickAction: 'day-pick',
       dir: month ? s.monthDir : s.weekDir,
     });
-    const jump = isTomorrow(day) ? null : { title: 'Domani', action: 'day-tomorrow', help: 'Vai a domani (Alt+Maiusc+T)' };
+    const jump = isTomorrow(day) ? null : { title: 'Domani', action: 'day-tomorrow', help: withShortcut('Vai a domani', 'defaultDay') };
     const detail = dayDetail(ctx, day, { jump });
     // "Nei prossimi giorni" come la vista Programma di Google Calendar (solo nella vista Lista
     // sui telefoni; sugli schermi larghi c'è spazio accanto al giorno anche con il mese).
     const showsUpcoming = ctx.prefs.showUpcomingDays && (mode === 'list' || ctx.wide);
     const upcoming = showsUpcoming ? upcomingDays(ctx, day) : '';
-    const actions = [{ icon: DashboardMode[mode].icon, label: 'Vista e filtri', action: 'dashboard-menu' }];
+    const actions = [{ icon: DashboardMode[mode].icon, label: 'Vista e filtri', help: withShortcut('Vista e filtri', 'view'), action: 'dashboard-menu' }];
 
     if (ctx.wide) {
       return {
         title: 'Dashboard',
         actions,
         split: ctx.splitWide
-          ? { sideWidth: 380, side: bar + upcoming, main: banner + axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail) }
-          : { side: bar, main: banner + axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail + upcoming) },
+          ? { sideWidth: 380, side: bar + upcoming, main: banner + dayStage(axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail), 'day-shift') }
+          : { side: bar, main: banner + dayStage(axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, detail + upcoming), 'day-shift') },
         refresh: () => model.refreshAll(),
       };
     }
@@ -104,7 +105,7 @@ export const dashboard = {
       searchBar: { prompt: 'Cerca nel registro' },
       actions,
       fixed: bar,
-      body: `${banner ? `<div class="banner-slot">${banner}</div>` : ''}<div class="day-swipe" data-day-swipe="day-shift">${axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, `<div class="stack gap-20">${detail}${upcoming}</div>`)}</div>`,
+      body: `${banner ? `<div class="banner-slot">${banner}</div>` : ''}${dayStage(`<div class="day-swipe" data-day-swipe="day-shift">${axisPage('dashboard-day', s.dir, `day-${dayKey(day)}`, `<div class="stack gap-20">${detail}${upcoming}</div>`)}</div>`, 'day-shift')}`,
       refresh: () => model.refreshAll(),
     };
   },
@@ -149,6 +150,11 @@ export const dashboard = {
           run: () => prefs.set('showUpcomingDays', !prefs.showUpcomingDays) });
       }
       ctx.openMenu(el, items);
+    },
+    // Con la tastiera (Alt+V): dalla Lista al Calendario e ritorno.
+    'dashboard-other-mode': ({ prefs, wide }) => {
+      const modes = Object.keys(DashboardMode);
+      prefs.set(prefs.dashboardModeKey(wide), modes[(modes.indexOf(prefs.dashboardModeFor(wide)) + 1) % modes.length]);
     },
     'upcoming-day-toggle': (ctx, el) => {
       const s = dashState(ctx);

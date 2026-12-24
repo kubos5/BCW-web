@@ -4,7 +4,7 @@
 // flottante, il menu del pulsante +, la bozza generata dalle lezioni e i colori delle palette.
 
 import {
-  pill, emptyState, button, statusBanner, listGroup, segCell, statusChip, axisPage, dayHero, wavyProgress,
+  pill, emptyState, button, statusBanner, listGroup, segCell, statusChip, axisPage, dayArrows, dayHero, dayStage, wavyProgress,
   floatingToolbar, smartMark, toolbarButton, toolbarSeparator,
 } from '../components.js';
 import { calendarBar } from '../calendar-bar.js';
@@ -21,6 +21,7 @@ import {
 import {
   detailSheet, editorSheet, generatorSheet, hiddenTestsSheet, seriesSheet, shiftSheet, deleteEntryDialog, timetableSheetActions,
 } from './timetable-sheets.js';
+import { withShortcut } from '../keyboard.js';
 import { plusTimetableNotice } from '../plus.js';
 import { smartQuestion } from './smart.js';
 
@@ -66,7 +67,7 @@ function jumpButton(ctx, selected) {
   const target = defaultDay(ctx);
   if (isSameDay(selected, target)) return null;
   const title = jumpTitle(target);
-  return { title, action: 'tt-jump', help: `Vai a ${title.toLowerCase()} (Alt+T)`, label: `Vai a ${title.toLowerCase()}` };
+  return { title, action: 'tt-jump', help: withShortcut(`Vai a ${title.toLowerCase()}`, 'defaultDay'), label: `Vai a ${title.toLowerCase()}` };
 }
 
 /**
@@ -199,12 +200,16 @@ export const timetable = {
     // vista Giorno degli schermi larghi, che non hanno il giorno in grande, nella barra.
     const jump = s.editing || (ctx.wide && mode === 'day') ? jumpButton(ctx, day) : null;
     if (jump) actions.push({ text: jump.title, action: jump.action, help: jump.help });
+    // Anche le frecce del giorno prima e dopo, a destra di quel pulsante (sui telefoni si scorre di lato).
+    if (ctx.wide && mode === 'day') {
+      actions.push(...dayArrows.map(([delta, iconName, label, key]) => ({ icon: iconName, label, help: `${label} (${key})`, action: 'tt-day-step', params: { delta } })));
+    }
     if (!s.editing) {
       // Passa all'altra vista: l'icona è quella della vista in cui si va.
       const dayLabel = ctx.wide ? 'Vista Settimana' : 'Vista Giorno';
       actions.push(mode === 'day'
-        ? { icon: 'viewAgenda', label: 'Vista Lista', action: 'tt-mode', params: { value: 'list' } }
-        : { icon: 'dayView', label: dayLabel, action: 'tt-mode', params: { value: 'day' } });
+        ? { icon: 'viewAgenda', label: 'Vista Lista', help: withShortcut('Vista Lista', 'view'), action: 'tt-mode', params: { value: 'list' } }
+        : { icon: 'dayView', label: dayLabel, help: withShortcut(dayLabel, 'view'), action: 'tt-mode', params: { value: 'day' } });
       actions.push({ icon: 'moreH', label: "Opzioni dell'orario", help: 'Verifiche e colori', action: 'tt-menu' });
     }
     const fabMenu = s.editing || isDraft ? null : {
@@ -242,7 +247,7 @@ export const timetable = {
       body = s.editing ? grid : `<div class="day-swipe" data-day-swipe="tt-day-shift">${axisPage('tt-grid', s.dir, `ttg-${dayKey(day)}`, grid)}</div>`;
       scheduleHourScroll(ctx, [day]);
     } else {
-      body = `<div class="day-swipe" data-day-swipe="tt-day-shift">${axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content))}</div>`;
+      body = dayStage(`<div class="day-swipe" data-day-swipe="tt-day-shift">${axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content))}</div>`, 'tt-day-step');
     }
     body = `${notice}<div class="view-swap" data-key="tt-view-${mode}">${body}</div>`;
     return {
@@ -271,10 +276,13 @@ export const timetable = {
     'tt-select': (ctx, el) => select(ctx, new Date(Number(el.dataset.time))),
     'tt-jump': (ctx) => select(ctx, defaultDay(ctx)),
     'tt-pick': (ctx) => ctx.openDatePicker({ selection: ttState(ctx).selected, onPick: (day) => select(ctx, day) }),
+    // Scorrendo di lato: non nella modifica, dove il dito sposta gli eventi.
     'tt-day-shift': (ctx, el) => {
       if (ttState(ctx).editing) return;
       select(ctx, addDays(ttState(ctx).selected, Number(el.dataset.delta)));
     },
+    // Con le frecce accanto al giorno o quelle della tastiera.
+    'tt-day-step': (ctx, el) => select(ctx, addDays(ttState(ctx).selected, Number(el.dataset.delta))),
     'tt-week-shift': (ctx, el) => select(ctx, addDays(ttState(ctx).selected, 7 * Number(el.dataset.delta))),
     'tt-month-shift': (ctx, el) => {
       const s = ttState(ctx);
@@ -294,6 +302,10 @@ export const timetable = {
           if (scroller) ctx.scrollQuietly(scroller, 0);
         });
       }
+    },
+    // Con la tastiera (Alt+V): dalla Lista al Giorno (la settimana, sugli schermi larghi) e ritorno.
+    'tt-other-mode': (ctx) => {
+      if (!ttState(ctx).editing) ctx.run('tt-mode', { value: effectiveMode(ctx) === 'day' ? 'list' : 'day', dataset: {} });
     },
     'tt-new': (ctx) => {
       if (ctx.model.timetable.draft) return;
@@ -423,7 +435,7 @@ function wideLayout(ctx, mode, content, extras, bar) {
     split: {
       sideWidth: 380,
       side: bar + (ctx.splitWide ? weekOverview(ctx) : ''),
-      main: `${extras ? `<div class="tt-extras">${extras}</div>` : ''}${axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content))}`,
+      main: `${extras ? `<div class="tt-extras">${extras}</div>` : ''}${dayStage(axisPage('tt-day', s.dir, `ttd-${dayKey(day)}`, dayList(ctx, content)), 'tt-day-step')}`,
     },
   };
 }

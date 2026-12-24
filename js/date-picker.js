@@ -4,7 +4,8 @@
 // scorrendo di lato si cambia mese. Lo aprono la settimana e il mese di Dashboard e Orario.
 
 import { icon } from './icons.js';
-import { addMonths, esc, fmt, isSameDay, isToday, startOfDay, startOfMonth } from './util.js';
+import { moveInGrid } from './keyboard.js';
+import { addDays, addMonths, esc, fmt, isSameDay, isToday, startOfDay, startOfMonth } from './util.js';
 
 const weekdaySymbols = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 const monthSymbols = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
@@ -68,13 +69,60 @@ export function renderDatePicker(s) {
     </div></div>`;
 }
 
+function showMonth(s, month) {
+  const start = startOfMonth(month);
+  s.dir = Math.sign(start - s.month);
+  s.month = start;
+}
+
+/**
+ * Con la tastiera (4.2): le frecce scelgono il giorno accanto o la settimana, Pagina su e giù il mese (con
+ * Maiusc l'anno), Inizio e Fine lunedì e domenica, Invio conferma. Vero se il tasto era per il selettore.
+ */
+export function datePickerKey(event, app) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return false;
+  const s = app.datePicker;
+  const active = document.activeElement;
+  const isArrow = event.key.startsWith('Arrow');
+  if (s.choosingMonth) {
+    if (!isArrow) return false;
+    event.preventDefault();
+    return moveInGrid([...document.querySelectorAll('.date-picker .dp-month')], event.key);
+  }
+  // Le frecce sui pulsanti (Oggi, OK) non cambiano il giorno.
+  if (active !== document.body && !active.matches('.date-picker .dp-day')) return false;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    datePickerActions(app)['dp-ok']();
+    return true;
+  }
+  const day = s.selection;
+  const weekday = (day.getDay() + 6) % 7;
+  const months = event.shiftKey ? 12 : 1;
+  let target = {
+    ArrowLeft: addDays(day, -1), ArrowRight: addDays(day, 1), ArrowUp: addDays(day, -7), ArrowDown: addDays(day, 7),
+    Home: addDays(day, -weekday), End: addDays(day, 6 - weekday),
+    PageUp: monthsFrom(day, -months), PageDown: monthsFrom(day, months),
+  }[event.key];
+  if (!target) return false;
+  event.preventDefault();
+  if (s.min && target < startOfDay(s.min)) target = startOfDay(s.min);
+  if (s.max && target > startOfDay(s.max)) target = startOfDay(s.max);
+  s.selection = target;
+  showMonth(s, target);
+  app.afterRender.push((root) => root.querySelector('.date-picker .dp-day.selected')?.focus({ preventScroll: true }));
+  return true;
+}
+
+/** Lo stesso giorno di un altro mese, o l'ultimo se quel mese è più corto. */
+function monthsFrom(day, count) {
+  const month = addMonths(startOfMonth(day), count);
+  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  return new Date(month.getFullYear(), month.getMonth(), Math.min(day.getDate(), last));
+}
+
 export function datePickerActions(app) {
-  const change = (month) => {
-    const s = app.datePicker;
-    const start = startOfMonth(month);
-    s.dir = Math.sign(start - s.month);
-    s.month = start;
-  };
+  const change = (month) => showMonth(app.datePicker, month);
   return {
     'dp-day': (ctx, el) => { app.datePicker.selection = startOfDay(new Date(Number(el.dataset.time))); navigator.vibrate?.(4); },
     'dp-shift': (ctx, el) => change(addMonths(app.datePicker.month, Number(el.dataset.delta))),

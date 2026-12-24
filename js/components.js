@@ -421,7 +421,7 @@ export function agendaEventRow(event, { done = false, expanded = false, showsDat
   if (event.attachments > 0) meta.push(event.attachments === 1 ? '1 allegato su Classeviva' : `${event.attachments} allegati su Classeviva`);
   return `<div class="agenda-row ${expanded ? 'expanded' : ''}" data-key="ev-${scope}${event.id}" data-context="agenda"${data({ id: event.id })}>
     ${leading}
-    <div class="grow" ${notice ? `data-action="navigate" data-to="noticeboard/${notice.noticeID}"` : `data-action="agenda-expand"${data({ id: event.id, scope })}`}>
+    <div class="grow" role="button" tabindex="0" ${notice ? `data-action="navigate" data-to="noticeboard/${notice.noticeID}"` : `aria-expanded="${expanded}" data-action="agenda-expand"${data({ id: event.id, scope })}`}>
       <div class="row-head">${notice ? `<strong class="reminder-title">${esc(event.title)}</strong>` : subjectTag(event.title, event.subjectId)}${event.kind === 'test' ? pill('Verifica', { cls: 'bold' }) : ''}${gone ? pill(gone, { cls: 'bold', color: 'var(--on-surface-variant)' }) : ''}${smartMark(event)}</div>
       <div class="agenda-notes ${done || gone ? 'done' : ''}">${esc(event.notes || 'Nessuna descrizione')}</div>
       ${meta.length ? `<div class="row-caption">${esc(meta.join(' · '))}</div>` : ''}${extra}
@@ -552,8 +552,8 @@ export function axisPage(name, dir, key, content, { cls = '', inPlace = false } 
 
 /**
  * Il giorno in grande (Dashboard e Orario): "Domani" o il giorno della settimana, la data sotto,
- * a destra il pulsante per tornare al giorno predefinito (`jump`: `{ title, action, help, label }`)
- * e sotto i chip di stato. Il nome che non ci sta si rimpicciolisce (`fitDayTitles` in `app.js`).
+ * a destra il pulsante per tornare al giorno predefinito (`jump`: `{ title, action, help, label }`),
+ * accanto alle frecce di `dayStage`, e sotto i chip di stato. Il nome che non ci sta si rimpicciolisce (`fitDayTitles` in `app.js`).
  */
 export function dayHero(day, { jump = null, chips = [] } = {}) {
   const relative = isTodayLike(day);
@@ -562,6 +562,20 @@ export function dayHero(day, { jump = null, chips = [] } = {}) {
   const button = jump ? `<button class="btn s tonal day-jump" data-action="${jump.action}" title="${esc(jump.help ?? jump.title)}"${jump.label ? ` aria-label="${esc(jump.label)}"` : ''}>${icon('today')}<span>${esc(jump.title)}</span></button>` : '';
   return `<div class="day-hero"><div class="day-hero-row"><div class="day-hero-text"><h2>${esc(title)}</h2><p>${esc(subtitle)}</p></div>${button}</div>
     ${chips.length ? `<div class="chip-flow">${chips.join('')}</div>` : ''}</div>`;
+}
+
+/** Le frecce del giorno prima e dopo: `action` riceve `data-delta` (−1 o 1). */
+export const dayArrows = [[-1, 'chevronLeft', 'Giorno precedente', '←'], [1, 'chevronRight', 'Giorno successivo', '→']];
+
+/**
+ * Il giorno in grande con le frecce per passare a quello prima o dopo (4.2). Le frecce stanno fuori
+ * dalla pagina che scorre (`page`, un `axisPage` con dentro un `dayHero`), in alto a destra: restano
+ * ferme mentre il giorno cambia e non si spostano se compare "Domani", che sta alla loro sinistra
+ * (`.day-stage .day-hero-row` lascia libero il loro posto).
+ */
+export function dayStage(page, action) {
+  return `<div class="day-stage"><div class="day-nav" role="group" aria-label="Cambia giorno">${dayArrows.map(([delta, iconName, label, key]) =>
+    `<button class="icon-btn tonal" data-action="${action}" data-delta="${delta}" aria-label="${label}" title="${label} (${key})">${icon(iconName)}</button>`).join('')}</div>${page}</div>`;
 }
 
 function isTodayLike(day) {
