@@ -3468,6 +3468,23 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .smart-consent h3 { font-size: 20px; line-height: 28px; font-weight: 500; overflow-wrap: anywhere; font-variation-settings: "ROND" var(--rond); }
 .smart-consent p { font-size: 14px; line-height: 21px; }
 
+/* Impostazioni › Debug › Modello: domande e risposte così come sono. */
+.debug-cell { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.debug-cell textarea { width: 100%; font-size: 14px; line-height: 20px; }
+.debug-cell h4 { font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
+.debug-cell p { display: flex; flex-direction: column; }
+.debug-cell p small { font-size: 13px; color: var(--on-surface-variant); }
+.debug-cell p strong { font-size: 15px; font-weight: 550; }
+.debug-cell > .btn { align-self: flex-start; }
+.debug-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.debug-raw { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.debug-error { color: var(--error) !important; }
+.debug-open { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; }
+.debug-open .li-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.debug-open strong { font-size: 16px; font-weight: 500; }
+.debug-open small { font-size: 14px; color: var(--on-surface-variant); }
+.debug-open .icon { flex: none; width: 20px; height: 20px; color: var(--on-surface-variant); }
+
 /* I nomi delle materie: la proposta in cima a Materie e il foglio. */
 .names-card { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 12px; border-radius: var(--r-xl); background: var(--secondary-container); color: var(--on-secondary-container); }
 .names-card .shaped { flex: none; width: 44px; height: 44px; --shape-fill: var(--secondary); color: var(--on-secondary); }

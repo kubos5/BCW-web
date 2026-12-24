@@ -1,7 +1,8 @@
 // Impostazioni › Debug (4.1, come il menu di debug dell'app e di BCW per Android), di serie nascosto:
 // si mostra da Impostazioni › Generale › BCW+ › "Mostra il menu di debug" o con 7 tocchi su "Versione".
 // Prove dell'interfaccia (BCW+ simulata, ora simulata, rete lenta o assente), schermate da aprire
-// (introduzione da un passaggio, note di rilascio, errore in cima alla pagina), notifiche di prova e
+// (introduzione da un passaggio, note di rilascio, errore in cima alla pagina), modello delle funzioni
+// intelligenti (`debug-model.js`), notifiche di prova e
 // diagnostica da copiare. Le prove sono in `js/debug.js` e cambiano solo come BCW si mostra: niente
 // arriva a Classeviva o al server BCW. Rispetto all'app mancano ciò che il web non ha (widget,
 // attività in diretta, aggiornamento in background, avviso delle versioni nuove) e le animazioni lente
@@ -16,12 +17,15 @@ import { TimeOfDay } from '../timetable.js';
 import { Proxy } from '../api.js';
 import { BCWServer } from '../cloud.js';
 import { VERSION } from '../updates.js';
+import { SmartDebug } from '../smart/engine/tuning.js';
+import { EngineKind } from '../smart/engine/assistant.js';
+import { debugModelActions, modelSection } from './debug-model.js';
 
 /** I passaggi dell'introduzione, nello stesso ordine dell'app (`ORDER` in `js/onboarding.js`). */
 const ONBOARDING_STEPS = [
   ['welcome', 'Benvenuto'], ['colors', 'Colori'], ['interface', 'Interfaccia'], ['dashboard', 'Dashboard'],
-  ['features', 'Funzioni'], ['notifications', 'Notifiche'], ['classeviva', 'Classeviva'], ['bcw', 'Account BCW'],
-  ['timetable', 'Orario'], ['done', 'Fine'],
+  ['features', 'Funzioni'], ['notifications', 'Notifiche'], ['smart', 'Funzioni intelligenti'], ['model', 'Modello'],
+  ['classeviva', 'Classeviva'], ['bcw', 'Account BCW'], ['timetable', 'Orario'], ['done', 'Fine'],
 ];
 
 const TEST_NOTIFICATIONS = [...Object.values(NewsKind).map((k) => [k.id, k.title]), ['reminder', 'Promemoria']];
@@ -77,7 +81,7 @@ export function debugPane(ctx, h) {
   const s = debugState(ctx);
   const minute = d.nowMinute;
   const parts = [];
-  if (d.isActive) {
+  if (d.isActive || !SmartDebug.isDefault) {
     parts.push(section([buttonRow('Togli tutte le prove', 'debug-reset', 'x')], {
       footer: 'Alcune prove sono attive: BCW non si comporta come al solito.',
     }));
@@ -108,6 +112,7 @@ export function debugPane(ctx, h) {
     header: 'Interfaccia',
     footer: "L'ora simulata vale per l'orario (evento in corso, card \"Adesso\", linea dell'ora e giorno predefinito). Vale finché la pagina resta aperta.",
   }));
+  parts.push(modelSection());
   parts.push(section([
     row('Rete', select(Object.entries(DebugNetwork), d.network, 'debug-network', { label: 'Rete' }), { iconName: 'wifiOff' }),
     buttonRow('Aggiorna tutto', 'debug-refresh', 'refresh', { disabled: model.isRefreshing }),
@@ -143,6 +148,12 @@ export function debugPane(ctx, h) {
   return parts.join('');
 }
 
+/** Chi risponde, senza dire quale servizio online. */
+function smartAtWork(smart) {
+  const generator = smart.generator();
+  return generator ? `al lavoro ${generator.isRemote ? 'il servizio online' : generator.id}` : 'al lavoro solo le regole';
+}
+
 function diagnostics(ctx) {
   const model = ctx.model;
   const p = ctx.prefs;
@@ -155,15 +166,26 @@ function diagnostics(ctx) {
     `Accesso: ${accountKind(model)}`,
     `Proxy: ${proxy}, server BCW ${BCWServer.isOfficial ? 'ufficiale' : 'personalizzato'}`,
     `Compiti da: ${homeworkRoute(model)}`,
+    `Funzioni intelligenti: ${EngineKind[model.smart.chosen].title}, ${smartAtWork(model.smart)}${SmartDebug.isDefault ? '' : ', domande o parametri cambiati'}`,
     `Scheda Orario: ${p.showsTimetableTab ? 'sì' : 'no'}, tema ${p.get('appearance')}`,
     `Notifiche: permesso ${permissionLabel().toLowerCase()}, novità ${news} tipi, promemoria ${Reminders.scheduledCount()}`,
   ].join('\n');
+}
+
+async function copy(ctx, text, message) {
+  try {
+    await navigator.clipboard.writeText(text);
+    ctx.toast(message, 'copy');
+  } catch {
+    ctx.toast('Impossibile copiare il testo.', 'alertTriangle');
+  }
 }
 
 /** Tocchi di fila su "Versione" (entro 2 secondi l'uno dall'altro). */
 let versionTaps = { count: 0, last: 0 };
 
 export const debugActions = {
+  ...debugModelActions,
   // Via di riserva per il menu nascosto: 7 tocchi su "Versione", come le opzioni sviluppatore di Android.
   'version-tap': (ctx) => {
     const now = Date.now();
@@ -188,6 +210,10 @@ export const debugActions = {
   'debug-reset': (ctx) => {
     const parent = DebugOverrides.demoParent;
     DebugOverrides.reset();
+    if (!SmartDebug.isDefault) {
+      SmartDebug.reset();
+      ctx.model.smart.refresh();
+    }
     if (parent && ctx.model.isDemo) ctx.model.refreshAll();
   },
   // La demo cambia tessera (e codice dell'account): si ricarica tutto.
@@ -238,12 +264,6 @@ export const debugActions = {
     ctx.model.rescheduleReminders();
     ctx.toast('Promemoria ripianificati', 'repeat');
   },
-  'debug-copy': async (ctx) => {
-    try {
-      await navigator.clipboard.writeText(diagnostics(ctx));
-      ctx.toast('Diagnostica copiata', 'copy');
-    } catch {
-      ctx.toast('Impossibile copiare il testo.', 'alertTriangle');
-    }
-  },
+  'debug-copy': (ctx) => copy(ctx, diagnostics(ctx), 'Diagnostica copiata'),
+  'debug-copy-text': (ctx, el) => copy(ctx, el.dataset.text, 'Testo copiato'),
 };

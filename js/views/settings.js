@@ -26,6 +26,7 @@ import { reminderPreview } from '../notification-previews.js';
 import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
 import { DebugOverrides } from '../debug.js';
 import { debugPane, debugActions } from './debug-menu.js';
+import { modelSubpanes } from './debug-model.js';
 import { smartPane, smartSettingsActions } from './smart-settings.js';
 
 import { VERSION, Updates } from '../updates.js';
@@ -556,11 +557,13 @@ const paneVisible = (key) => key !== 'debug' || DebugOverrides.menuVisible;
 /**
  * Sottopagine di una sottopagina (4.1: Notifiche › Promemoria). Sui telefoni sono pagine aperte con
  * `settings/<nome>`; sugli schermi larghi stanno nel dettaglio, con la loro sottopagina scelta
- * nell'elenco e la freccia per tornarci.
+ * nell'elenco e la freccia per tornarci, o per tornare alla sottopagina `back` da cui si è arrivati.
  */
 const subpanes = {
   reminders: { title: 'Promemoria', parent: 'notifications', render: remindersPane },
+  ...modelSubpanes({ row, toggleRow, valueRow }),
 };
+const subpane = (key) => (Object.hasOwn(subpanes, key ?? '') && paneVisible(subpanes[key].parent) ? subpanes[key] : null);
 
 export const settings = {
   title: 'Impostazioni',
@@ -569,7 +572,7 @@ export const settings = {
     const param = ctx.route.param;
     if (ctx.wide) {
       const s = ctx.state('settings', { pane: 'general' });
-      if (param && ((panes[param] && paneVisible(param)) || subpanes[param]) && s.routedPane !== param) {
+      if (param && ((panes[param] && paneVisible(param)) || subpane(param)) && s.routedPane !== param) {
         s.pane = subpanes[param]?.parent ?? param;
         s.sub = subpanes[param] ? param : null;
         s.routedPane = param;
@@ -577,7 +580,8 @@ export const settings = {
       // Il menu di debug nascosto mentre è aperto: si torna a Generale.
       if (!paneVisible(s.pane)) s.pane = 'general';
       const pane = panes[s.pane] ?? panes.general;
-      const sub = subpanes[s.sub]?.parent === s.pane ? subpanes[s.sub] : null;
+      const sub = subpane(s.sub)?.parent === s.pane ? subpanes[s.sub] : null;
+      const back = subpanes[sub?.back] ?? pane;
       // Elenco e dettaglio affiancati (layout elenco-dettaglio di Material 3).
       // In cima all'elenco il banner di BCW+ (come nell'app, sopra le sottopagine).
       const paneItem = ([key, p]) => listItem({
@@ -586,11 +590,11 @@ export const settings = {
       const list = plusBanner(ctx) + listGroup(Object.entries(panes).filter(([key]) => key !== 'debug').map(paneItem))
         + (paneVisible('debug') ? listGroup([paneItem(['debug', panes.debug])]) : '');
       const main = sub
-        ? `<div class="form readable" data-key="sub-${s.sub}"><div class="settings-sub-head"><button class="icon-btn" data-action="settings-sub-back" aria-label="${esc(pane.title)}" title="${esc(pane.title)}">${icon('arrowBack')}</button><h2>${esc(sub.title)}</h2></div>${sub.render(ctx)}</div>`
+        ? `<div class="form readable" data-key="sub-${s.sub}"><div class="settings-sub-head"><button class="icon-btn" data-action="settings-sub-back" aria-label="${esc(back.title)}" title="${esc(back.title)}">${icon('arrowBack')}</button><h2>${esc(sub.title)}</h2></div>${sub.render(ctx)}</div>`
         : `<div class="form readable" data-key="pane-${s.pane}">${pane.render(ctx)}</div>`;
       return { title: 'Impostazioni', split: { sideWidth: 320, side: list, main } };
     }
-    const page = (paneVisible(param) ? panes[param] : null) ?? subpanes[param];
+    const page = (paneVisible(param) ? panes[param] : null) ?? subpane(param);
     if (page) {
       return { title: page.title, body: `<div class="form">${page.render(ctx)}</div>`, bottomInset: true };
     }
@@ -628,7 +632,10 @@ export const settings = {
         if (scroller) ctx.scrollQuietly(scroller, 0);
       });
     },
-    'settings-sub-back': (ctx) => { ctx.state('settings', {}).sub = null; },
+    'settings-sub-back': (ctx) => {
+      const s = ctx.state('settings', {});
+      s.sub = subpanes[s.sub]?.back ?? null;
+    },
     'pref-hide-details': (ctx, el) => {
       ctx.prefs.set('notificationsHideDetails', el.checked);
       // I promemoria già in programma vanno riscritti.
