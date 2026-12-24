@@ -1390,6 +1390,9 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .rail-item.selected .rail-label { font-weight: 750; }
 .rail-count { font-size: 12px; font-weight: 650; padding: 0 8px; font-variant-numeric: tabular-nums; }
 .rail-scrim { display: none; }
+/* "Personalizza" in fondo alla barra (4.2), più discreto delle sezioni. */
+.rail-foot { margin-top: auto; padding-top: 12px; }
+.rail-foot .rail-label { font-weight: 500; }
 
 /* Barra ridotta: solo icone, con le etichette sotto. */
 .shell.rail-collapsed .rail { padding: 8px 8px 12px; }
@@ -3367,6 +3370,22 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 /* Sottopagina di una sottopagina sugli schermi larghi (Notifiche › Promemoria): freccia e titolo. */
 .settings-sub-head { display: flex; align-items: center; gap: 8px; margin: -8px 0 -8px -8px; }
 .settings-sub-head h2 { font-size: 22px; line-height: 28px; font-weight: 500; font-variation-settings: "ROND" var(--rond); }
+
+/* Personalizza la barra laterale (4.2, `views/sidebar-settings.js`). */
+.sidebar-intro { padding: 0 16px; font-size: 14px; line-height: 20px; color: var(--on-surface-variant); }
+.sidebar-editor { position: relative; display: flex; flex-direction: column; gap: 20px; }
+.sidebar-group-head { display: flex; align-items: center; min-height: 32px; padding: 0 12px 4px 0; }
+.sidebar-group-head .list-header { flex: 1; padding-bottom: 0; }
+.sidebar-group-arrows { display: flex; gap: 4px; }
+.sidebar-row { padding-left: 4px; user-select: none; -webkit-user-select: none; }
+.sidebar-row :is(.icon-badge, .li-text strong) { transition: opacity var(--effects-dur) var(--effects); }
+.sidebar-row.off :is(.icon-badge, .li-text strong) { opacity: .5; }
+.sidebar-handle { flex: none; width: 40px; height: 48px; margin-right: -8px; display: grid; place-items: center; border-radius: var(--r-m); color: var(--on-surface-variant); cursor: grab; touch-action: none; }
+.sidebar-handle:focus-visible { outline: 2px solid var(--secondary); outline-offset: -2px; }
+.sidebar-row.dragging { position: relative; z-index: 5; border-radius: var(--r-li) !important; background: var(--surface-container-highest); box-shadow: var(--elev-3); }
+.sidebar-dragging, .sidebar-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.sidebar-empty { min-height: 64px; justify-content: center; color: var(--on-surface-variant); font-size: 14px; }
+.sidebar-reset { align-self: flex-start; }
 
 /* MARK: - Funzioni intelligenti (4.2) */
 

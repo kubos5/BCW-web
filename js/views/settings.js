@@ -28,6 +28,7 @@ import { DebugOverrides } from '../debug.js';
 import { hasKeyboard } from '../keyboard.js';
 import { debugPane, debugActions } from './debug-menu.js';
 import { modelSubpanes } from './debug-model.js';
+import { sidebarPane, sidebarSettingsActions } from './sidebar-settings.js';
 import { smartPane, smartSettingsActions, smartSubpanes } from './smart-settings.js';
 
 import { VERSION, Updates } from '../updates.js';
@@ -118,7 +119,7 @@ function appearancePane(ctx) {
   ], {
     header: "Colore d'accento",
     footer: 'Tutti i colori di BCW nascono da quello scelto, con i colori dinamici di Material 3. Materie, voti e assenze tengono i loro colori.',
-  }) + railDensitySection(ctx) + section([
+  }) + sidebarSection(ctx) + section([
     row('Angoli', select(Object.entries(Corners), p.get('corners'), 'pref-corners', { label: 'Angoli' }), { iconName: 'corners' }),
     row('Animazioni', select(Object.entries(Motion), p.get('motion'), 'pref-motion', { label: 'Animazioni' }), { iconName: 'motion' }),
     row('Caratteri arrotondati', select(Object.entries(RoundedText), p.get('roundedText'), 'pref-rounded-text', { label: 'Caratteri arrotondati' }), { iconName: 'textStyle' }),
@@ -130,14 +131,19 @@ function appearancePane(ctx) {
 }
 
 /**
- * Spaziatura delle voci della barra laterale (solo web, 4.0.1): c'è solo sugli schermi larghi, dove
- * la barra si vede accanto alle Impostazioni e cambia subito.
+ * Barra laterale (solo web): la spaziatura delle voci (4.0.1) e quali sezioni ci sono, in che ordine (4.2,
+ * `sidebar-settings.js`). C'è solo sugli schermi larghi, dove la barra si vede accanto alle Impostazioni e
+ * cambia subito.
  */
-function railDensitySection(ctx) {
+function sidebarSection(ctx) {
   if (!ctx.wide) return '';
   return section([
     row('Spaziatura', select(Object.entries(RailDensity), ctx.prefs.get('railDensity'), 'pref-rail-density', { label: 'Spaziatura della barra laterale' }), { iconName: 'densityMedium' }),
-  ], { header: 'Barra laterale', footer: 'Quanto sono vicine le sezioni nella barra a sinistra. Vale solo per questo browser.' });
+    listItem({
+      title: 'Personalizza', subtitle: 'Sposta e nascondi le sezioni', action: 'settings-sub', params: { pane: 'sidebar' }, cls: 'form-row',
+      leading: `<span class="form-icon">${icon('sideNavigation')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }),
+    }),
+  ], { header: 'Barra laterale', footer: 'La spaziatura vale solo per questo browser.' });
 }
 
 function dataSection() {
@@ -562,6 +568,7 @@ const paneVisible = (key) => key !== 'debug' || DebugOverrides.menuVisible;
  */
 const subpanes = {
   reminders: { title: 'Promemoria', parent: 'notifications', render: remindersPane },
+  sidebar: { title: 'Barra laterale', parent: 'appearance', render: sidebarPane },
   ...smartSubpanes,
   ...modelSubpanes({ row, toggleRow, valueRow }),
 };
@@ -616,6 +623,7 @@ export const settings = {
   actions: {
     ...debugActions,
     ...smartSettingsActions,
+    ...sidebarSettingsActions,
     'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },
     'settings-pane': (ctx, el) => {
       const s = ctx.state('settings', {});

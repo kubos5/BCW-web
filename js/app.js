@@ -22,7 +22,8 @@ import { esc } from './util.js';
 import { avatar, collapsible, fitWavyProgress, loadingIndicator, subjectColor } from './components.js';
 import { shape } from './shapes.js';
 import { logo } from './logo.js';
-import { routes, sections, sectionGroups, commonActions, sectionBadge, visibleSections } from './views/index.js';
+import { routes, sections, commonActions, sectionBadge } from './views/index.js';
+import { sidebarGroups, sidebarSections } from './sidebar.js';
 import { renderLogin, loginActions } from './views/login.js';
 import { keyHint, SHORTCUTS_SHEET, shortcutsSheet } from './views/shortcuts.js';
 import { isFirstRun, newOnboarding, renderOnboarding, animateMorphShapes, onboardingActions } from './onboarding.js';
@@ -125,26 +126,66 @@ function visibleTabs() {
   return model.preferences.showsTimetableTab ? tabs : tabs.filter((tab) => tab !== 'timetable');
 }
 
+/** La sezione ha una voce nella barra laterale (4.2: si possono spostare e nascondere, `js/sidebar.js`). */
+const inRail = (key) => app.wide && sidebarSections(model.preferences).includes(key);
+
+/** Le schede principali nell'ordine in cui compaiono: sugli schermi larghi quello della barra laterale. */
+const shownTabs = () => (app.wide ? sidebarSections(model.preferences).filter((key) => tabs.includes(key)) : visibleTabs());
+
 /**
  * Scorciatoia Alt+N di una sezione: le destinazioni principali sono numerate come compaiono (con
  * l'Orario nascosto 1 Dashboard, 2 Voti, 3 Tu, come ⌘1–⌘3 nell'app), le altre hanno la loro.
  */
 function sectionShortcut(key) {
-  const index = visibleTabs().indexOf(key);
+  const index = shownTabs().indexOf(key);
   if (index >= 0) return String(index + 1);
   return tabs.includes(key) ? null : sections[key]?.shortcut ?? null;
 }
 
 /**
- * Con la scheda Orario nascosta l'Orario non si apre (un indirizzo `#/timetable`, l'ultima sezione
- * aperta) e, se è nascosta mentre è aperta, si passa alla Dashboard, come nell'app.
+ * Pagine con cui si apre una sezione: una scheda principale da sola, tutte le altre dentro Tu (4.2), con la
+ * freccia che ci riporta. Sta dentro Tu anche una scheda principale nascosta dalla barra laterale.
  */
-function leaveHiddenTimetable() {
-  if (model.preferences.showsTimetableTab || app.nav.current !== 'timetable') return;
-  delete app.nav.stacks.timetable;
-  app.nav.current = 'dashboard';
-  app.nav.stacks.dashboard ??= ['dashboard'];
+const rootStack = (key) => (key === 'search' || (app.wide ? tabs.includes(key) && inRail(key) : tabs.includes(key)) ? [key] : ['you', key]);
+
+/** La voce scelta nella barra quando si apre una sezione: la sua, o Tu se nella barra non c'è. */
+const railEntry = (key) => (key === 'search' || inRail(key) ? key : rootStack(key)[0]);
+
+/**
+ * Con la scheda Orario nascosta l'Orario non si apre (un indirizzo `#/timetable`, l'ultima sezione
+ * aperta) e, se è nascosta mentre è aperta, si passa alla Dashboard, come nell'app. Una sezione tolta
+ * dalla barra laterale mentre è aperta (da un altro dispositivo) resta aperta dentro Tu.
+ */
+function leaveHiddenSections() {
+  const { current, stacks } = app.nav;
+  if (!model.preferences.showsTimetableTab && stacks[current]?.includes('timetable')) {
+    delete stacks[current];
+    app.nav.current = 'dashboard';
+    stacks.dashboard ??= ['dashboard'];
+  } else if (app.wide && current !== 'search' && !inRail(current)) {
+    const pages = stacks[current] ?? [current];
+    delete stacks[current];
+    app.nav.current = 'you';
+    stacks.you = pages[0] === 'you' ? pages : ['you', ...pages];
+  } else return;
   syncHash(true);
+}
+
+/** Dalla prima pagina di una sezione della barra si torna a Tu: la voce scelta diventa Tu. */
+function returnToYou() {
+  const { current, stacks } = app.nav;
+  if (current === 'you' || stacks[current]?.length !== 1 || stacks[current][0] !== 'you') return;
+  delete stacks[current];
+  forgetPages(stacks.you?.slice(1) ?? []);
+  stacks.you = ['you'];
+  rememberSection('you');
+}
+
+/** La voce scelta, anche per la prossima apertura di BCW e per quando si chiude la ricerca generale. */
+function rememberSection(key) {
+  app.nav.current = key;
+  if (app.wide && key !== 'search') app.nav.lastSection = key;
+  try { localStorage.setItem('bcw.section', key); } catch { /* ignorato */ }
 }
 
 function parsePath(path) {
@@ -154,19 +195,23 @@ function parsePath(path) {
   return { name, param: parts[1] ?? null, path: [name, parts[1]].filter(Boolean).join('/') };
 }
 
-/** Scheda (telefono) o sezione (barra laterale) a cui appartiene un percorso. */
-function stackKeyFor(path) {
+/** Le pagine che stanno dentro una sezione con un altro nome. */
+const PAGE_SECTIONS = { study: 'studyPlan', forecast: 'grades' };
+
+/** La sezione di una pagina: `noticeboard/12` è della Bacheca. */
+function sectionOf(path) {
   const { name } = parsePath(path);
-  if (app.wide) {
-    if (name === 'settings' || name === 'account') return 'you';
-    if (name === 'study') return 'studyPlan';
-    if (name === 'forecast') return 'grades';
-    return name;
-  }
-  if (tabs.includes(name)) return name;
-  if (name === 'search') return 'dashboard';
-  if (name === 'forecast') return 'grades';
-  return 'you';
+  return PAGE_SECTIONS[name] ?? name;
+}
+
+/**
+ * Scheda (telefono) o voce della barra laterale a cui appartiene un percorso. `from`: la voce scelta quando
+ * la pagina era aperta (`history.state`), così una sezione aperta da Tu ci resta anche ricaricando.
+ */
+function stackKeyFor(path, from = null) {
+  const section = sectionOf(path);
+  if (!app.wide && section === 'search') return 'dashboard';
+  return from === 'you' && !tabs.includes(section) ? 'you' : railEntry(section);
 }
 
 function currentPath() {
@@ -176,9 +221,9 @@ function currentPath() {
 
 function syncHash(replace = false) {
   const hash = `#/${currentPath()}`;
-  if (location.hash === hash) return;
-  if (replace) history.replaceState(null, '', hash);
-  else history.pushState(null, '', hash);
+  const state = { section: app.nav.current };
+  if (replace || location.hash === hash) history.replaceState(state, '', hash);
+  else history.pushState(state, '', hash);
 }
 
 function saveScroll() {
@@ -285,26 +330,27 @@ export function selectSection(key) {
     // Scegliere una sezione chiude la ricerca generale.
     const search = app.viewState.get('search');
     if (search) search.query = '';
-    app.nav.lastSection = key;
   }
-  if (app.nav.current === key) {
+  const pages = rootStack(key);
+  const entry = railEntry(key);
+  const opened = app.nav.stacks[entry];
+  if (app.nav.current === entry && pages.every((path, index) => opened?.[index] === path)) {
     // Nuovo tocco sulla scheda aperta (3.3, come nell'app): il primo porta in cima la pagina in
     // vista, anche una aperta dentro la scheda; il successivo, già in cima, torna alla pagina
     // principale e poi fa l'azione della scheda (Dashboard: domani; Orario: il giorno con il
     // prossimo evento; Voti: la media dell'anno). Una pagina può saltare il primo passo
     // (`reselectSkipsTop`: la vista Giorno dell'Orario parte già scorsa alla prima ora).
-    const stack = app.nav.stacks[key] ?? [key];
     const view = routes[parsePath(currentPath()).name];
     const ctx = makeContext();
     const scroller = root.querySelector('.page.active .page-scroll, .page.active .split-main');
-    const skipsTop = stack.length === 1 && view?.reselectSkipsTop?.(ctx);
+    const skipsTop = opened.length === 1 && view?.reselectSkipsTop?.(ctx);
     if (scroller && scroller.scrollTop > 2 && !skipsTop) {
       scroller.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (stack.length > 1) {
-      forgetPages(stack.slice(1));
-      app.nav.stacks[key] = [key];
+    if (opened.length > pages.length) {
+      forgetPages(opened.slice(pages.length));
+      app.nav.stacks[entry] = pages;
       syncHash();
       app.update();
       return;
@@ -313,9 +359,12 @@ export function selectSection(key) {
     app.update();
     return;
   }
-  app.nav.current = key;
-  app.nav.stacks[key] ??= [key];
-  try { localStorage.setItem('bcw.section', key); } catch { /* ignorato */ }
+  // Una voce della barra ritrova le pagine che aveva aperte; una sezione senza voce si apre dentro Tu.
+  if (entry !== key || !opened) {
+    forgetPages(opened?.slice(1) ?? []);
+    app.nav.stacks[entry] = pages;
+  }
+  rememberSection(entry);
   syncHash();
   app.update();
 }
@@ -341,8 +390,7 @@ export function goHome() {
   const search = app.viewState.get('search');
   if (search) search.query = '';
   resetNavigation('dashboard');
-  app.nav.lastSection = 'dashboard';
-  try { localStorage.setItem('bcw.section', 'dashboard'); } catch { /* ignorato */ }
+  rememberSection('dashboard');
   if (location.hash) history.pushState(null, '', homeURL());
   app.update();
 }
@@ -352,20 +400,25 @@ export function back() {
   if (!stack || stack.length < 2) return;
   saveScroll();
   forgetPages([stack.pop()]);
+  returnToYou();
   syncHash(true);
   app.update();
 }
 
-function resetNavigation(path) {
+/** Riparte da una pagina sola, con sotto quelle a cui torna la freccia (`from`: vedi `stackKeyFor`). */
+function resetNavigation(path, from = null) {
   if (!app.wide && parsePath(path).name === 'search') {
     app.searching = true;
     path = 'dashboard';
   }
-  const key = stackKeyFor(path);
+  const key = stackKeyFor(path, from);
+  const stack = rootStack(sectionOf(path));
+  if (stack.at(-1) !== path) stack.push(path);
   // La pagina che resta aperta (es. passando da schermo stretto a largo) tiene il suo stato.
-  forgetPages(Object.values(app.nav.stacks).flatMap((stack) => stack.slice(1)).filter((p) => p !== path));
+  forgetPages(Object.values(app.nav.stacks).flatMap((pages) => pages.slice(1)).filter((p) => p !== path));
   app.nav.current = key;
-  app.nav.stacks = { [key]: path === key ? [key] : [key, path] };
+  if (key !== 'search') app.nav.lastSection = key;
+  app.nav.stacks = { [key]: stack };
 }
 
 // MARK: - Collegamenti (4.1)
@@ -402,14 +455,12 @@ export function openLink(raw) {
   const link = normalizeLink(raw);
   if (!link) return;
   const tab = link.tab;
-  const stack = app.nav.stacks[tab];
-  const onScreen = app.nav.current === tab && (stack?.length ?? 1) === 1 && !app.searching;
-  app.link = { ...link, animated: onScreen };
-  if (stack && stack.length > 1) {
-    forgetPages(stack.slice(1));
-    app.nav.stacks[tab] = [tab];
-  }
-  if (app.nav.current !== tab || app.searching) {
+  app.link = { ...link, animated: currentPath() === tab && !app.searching };
+  const entry = railEntry(tab);
+  const pages = rootStack(tab);
+  forgetPages(app.nav.stacks[entry]?.slice(pages.length) ?? []);
+  app.nav.stacks[entry] = pages;
+  if (app.nav.current !== entry || app.searching) {
     selectSection(tab);
     return;
   }
@@ -417,22 +468,26 @@ export function openLink(raw) {
   app.update();
 }
 
-window.addEventListener('popstate', () => {
+window.addEventListener('popstate', (event) => {
   // Un indirizzo scritto a mano con un collegamento: lo prende la scheda, l'indirizzo resta pulito.
   const link = parseLink(location.hash);
   if (link) {
     app.link = { ...link, animated: false };
-    history.replaceState(null, '', `#/${parsePath(location.hash).path}`);
+    history.replaceState(event.state, '', `#/${parsePath(location.hash).path}`);
   }
   const path = parsePath(location.hash).path;
+  const from = event.state?.section;
   const stack = app.nav.stacks[app.nav.current];
-  const index = stack?.lastIndexOf(path) ?? -1;
+  const index = !from || from === app.nav.current ? stack?.lastIndexOf(path) ?? -1 : -1;
   if (index >= 0) {
     forgetPages(stack.slice(index + 1));
     stack.length = index + 1;
+    returnToYou();
   } else {
-    resetNavigation(path);
+    resetNavigation(path, from);
   }
+  // Un indirizzo scritto a mano non sa ancora quale voce era scelta.
+  if (!from && location.hash) syncHash(true);
   app.update();
 });
 
@@ -622,7 +677,7 @@ function render() {
   else if (app.onboarding) html = renderOnboarding(makeContext());
   else if (model.phase === 'signedOut') html = renderSignedOut();
   else {
-    leaveHiddenTimetable();
+    leaveHiddenSections();
     html = renderSignedIn();
   }
   html += renderOverlays();
@@ -631,6 +686,7 @@ function render() {
   const scrolls = captureScrolls();
   const navTabs = captureNavTabs();
   const flips = captureFlips();
+  const moves = captureMoves();
   focusKeeper.before();
   morph(root, html);
   animateNavTabs(navTabs);
@@ -655,6 +711,7 @@ function render() {
   updateBarState();
   fitKeyboard();
   playFlips(flips);
+  playMoves(moves);
   presentReleaseNotesIfNeeded();
 }
 
@@ -782,6 +839,35 @@ function playFlips(before) {
     const dy = old.top + old.height / 2 - (now.top + now.height / 2);
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
     el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], timing);
+  }
+}
+
+/** La disposizione della barra laterale nell'ultimo disegno. */
+let drawnSidebar;
+
+/**
+ * Dove stanno le voci della barra laterale, e le righe di "Personalizza", prima di un disegno che ne cambia
+ * l'ordine (`data-move="id"`): solo allora scivolano al posto nuovo, non quando la barra si riduce o un
+ * gruppo si chiude. Una voce ancora in movimento riparte da dove si vede.
+ */
+function captureMoves() {
+  const sidebar = JSON.stringify([model.preferences.get('sidebarLayout'), sidebarSections(model.preferences)]);
+  const changed = drawnSidebar !== undefined && drawnSidebar !== sidebar;
+  drawnSidebar = sidebar;
+  return changed ? new Map([...root.querySelectorAll('[data-move]')].map((el) => [el.dataset.move, el.getBoundingClientRect()])) : null;
+}
+
+function playMoves(before) {
+  if (!before?.size || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced') return;
+  const style = getComputedStyle(document.documentElement);
+  const timing = { id: 'move', duration: parseFloat(style.getPropertyValue('--spring-dur')) || 435, easing: style.getPropertyValue('--spring').trim() || 'ease-out' };
+  const items = [...root.querySelectorAll('[data-move]:not(.dragging)')];
+  for (const el of items) for (const animation of el.getAnimations()) if (animation.id === 'move') animation.cancel();
+  const moves = items.map((el) => [el, before.get(el.dataset.move), el.getBoundingClientRect()]);
+  for (const [el, old, now] of moves) {
+    // Una voce tornata nella barra compare al suo posto.
+    if (!old) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], timing);
+    else if (Math.abs(old.top - now.top) >= 0.5) el.animate([{ transform: `translateY(${old.top - now.top}px)` }, { transform: 'none' }], timing);
   }
 }
 
@@ -1238,34 +1324,36 @@ function renderDesktop(ctx, page) {
 }
 
 /**
- * Barra di navigazione espansa: le quattro schede principali sempre in vista, poi i gruppi
- * (Comunicazioni, Valutazioni, Frequenza, Didattica) che si chiudono toccandone il titolo; da
+ * Barra di navigazione espansa: in cima le sezioni sempre in vista (di serie le quattro schede principali),
+ * poi i gruppi (Comunicazioni, Valutazioni, Frequenza, Didattica) che si chiudono toccandone il titolo; da
  * chiuso il titolo porta la somma dei contatori e, se dentro c'è la sezione aperta, il suo colore.
- * Ridotta alle icone, i titoli non ci sono e si vedono tutte le sezioni.
+ * Ridotta alle icone, i titoli non ci sono e si vedono tutte le sezioni. Ordine e sezioni sono quelli
+ * scelti dall'utente (4.2, `js/sidebar.js`): dal menu di una voce o da "Personalizza".
  */
 function renderRail() {
   const current = app.nav.current;
   const reduced = app.railIsCollapsed;
-  const groups = sectionGroups.map((group, index) => {
-    const keys = index ? visibleSections(model, group) : group.sections.filter((key) => visibleTabs().includes(key));
-    const rows = keys.map((key) => {
+  const groups = sidebarGroups(model.preferences).map((group) => {
+    const rows = group.items.map((key) => {
       const s = sections[key];
       const badge = sectionBadge(model, key);
       const selected = current === key;
       const shortcut = sectionShortcut(key);
-      return `<button class="rail-item ${selected ? 'selected' : ''}" data-action="select-section" data-key-name="${key}" title="${shortcut ? `${s.title} (${keyText(`alt+${shortcut}`)})` : s.title}" aria-current="${selected ? 'page' : 'false'}">
+      return `<button class="rail-item ${selected ? 'selected' : ''}" data-key="rail-item-${key}" data-move="rail-${key}" data-action="select-section" data-key-name="${key}" data-context="rail" title="${shortcut ? `${s.title} (${keyText(`alt+${shortcut}`)})` : s.title}" aria-current="${selected ? 'page' : 'false'}">
         <span class="rail-indicator">${icon(selected && s.iconSelected ? s.iconSelected : s.icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span><span class="rail-label">${esc(s.title)}</span>${badge ? `<span class="rail-count">${badge}</span>` : ''}</button>`;
     }).join('');
-    if (!index) return `<div class="rail-group main" data-key="rail-${group.id}">${rows}</div>`;
+    if (!group.title) return `<div class="rail-group main" data-key="rail-${group.id}">${rows}</div>`;
     const closed = app.railGroupsCollapsed.has(group.id);
     const open = !closed || reduced;
-    const count = keys.reduce((sum, key) => sum + (sectionBadge(model, key) || 0), 0);
-    const holdsCurrent = closed && keys.includes(current);
-    const head = `<button class="rail-group-head ${holdsCurrent ? 'current' : ''}" data-action="rail-group-toggle" data-group="${group.id}" aria-expanded="${!closed}" title="${closed ? `Mostra ${esc(group.title)}` : `Nascondi ${esc(group.title)}`}">
+    const count = group.items.reduce((sum, key) => sum + (sectionBadge(model, key) || 0), 0);
+    const holdsCurrent = closed && group.items.includes(current);
+    const head = `<button class="rail-group-head ${holdsCurrent ? 'current' : ''}" data-move="rail-group-${group.id}" data-action="rail-group-toggle" data-group="${group.id}" data-context="rail" aria-expanded="${!closed}" title="${closed ? `Mostra ${esc(group.title)}` : `Nascondi ${esc(group.title)}`}">
       <span class="rail-group-title">${esc(group.title)}</span>${closed && count ? `<span class="rail-count">${count}</span>` : ''}${icon('chevronDown', { cls: 'rail-group-chev' })}</button>`;
     return `<div class="rail-group" data-key="rail-${group.id}">${head}<hr>${collapsible(open, `<div class="rail-items">${rows}</div>`)}</div>`;
   }).join('');
-  return `<aside class="rail"><nav class="rail-scroll" data-scroll="rail" aria-label="Sezioni">${groups}</nav></aside><div class="rail-scrim" data-action="toggle-rail"></div>`;
+  const customize = `<div class="rail-group rail-foot" data-key="rail-foot"><hr><button class="rail-item" data-action="sidebar-customize" title="Sposta e nascondi le sezioni della barra laterale">
+    <span class="rail-indicator">${icon('edit')}</span><span class="rail-label">Personalizza</span></button></div>`;
+  return `<aside class="rail"><nav class="rail-scroll" data-scroll="rail" aria-label="Sezioni">${groups}${customize}</nav></aside><div class="rail-scrim" data-action="toggle-rail"></div>`;
 }
 
 // MARK: Sovrapposizioni
@@ -1401,10 +1489,7 @@ const shellActions = {
   },
   'skip-to-content': () => focusPage(),
   'shortcuts': () => toggleShortcuts(),
-  'open-settings': () => {
-    selectSection('you');
-    if (currentPath() !== 'settings') navigate('settings');
-  },
+  'open-settings': () => selectSection('settings'),
   'toggle-section': (ctx, el) => {
     ctx.prefs.toggleCollapsed(el.dataset.section);
     navigator.vibrate?.(4);
@@ -1544,7 +1629,7 @@ function accountMenuItems(ctx) {
   items.push({ label: model.isCloud ? 'Abbina un account…' : 'Aggiungi account…', icon: 'userPlus', run: () => commonActions['add-account'](ctx) });
   if (!model.isDemo) items.push({ label: 'Prova la demo', icon: 'sparkles', run: () => model.startDemo() });
   items.push({ divider: true });
-  items.push({ label: 'Gestisci account', icon: 'manageAccounts', run: () => { selectSection('you'); if (currentPath() !== 'account') navigate('account'); } });
+  items.push({ label: 'Gestisci account', icon: 'manageAccounts', run: () => selectSection('account') });
   items.push({ label: 'Impostazioni', icon: 'gear', run: () => shellActions['open-settings']() });
   if (hasKeyboard()) items.push({ label: 'Scorciatoie da tastiera', icon: 'keyboard', trailing: '?', run: () => toggleShortcuts() });
   items.push({ divider: true });
@@ -1980,8 +2065,7 @@ const shortcutActions = {
   section(event) {
     const match = Object.keys(sections).find((key) => sectionShortcut(key) === digitOf(event));
     if (!match) return false;
-    selectSection(app.wide ? match : stackKeyFor(match));
-    if (!app.wide && !tabs.includes(match)) navigate(match);
+    selectSection(match);
     app.afterRender.push(focusPage);
   },
   content: () => focusPage(),
@@ -2092,7 +2176,7 @@ window.addEventListener('resize', () => {
     app.width = window.innerWidth;
     if (wasWide !== app.wide) {
       // Cambiando disposizione, le schede del telefono e le sezioni dello schermo largo non coincidono.
-      resetNavigation(currentPath());
+      resetNavigation(currentPath(), history.state?.section);
       app.railOpen = false;
     }
     app.update();
@@ -2127,7 +2211,8 @@ async function start() {
   let saved = null;
   try { saved = localStorage.getItem('bcw.section'); } catch { /* ignorato */ }
   // L'app riapre l'ultima sezione visitata (su schermi larghi) o parte dalla Dashboard.
-  resetNavigation(initial ?? (app.wide && saved && sections[saved] ? saved : 'dashboard'));
+  if (initial) resetNavigation(initial, history.state?.section);
+  else resetNavigation(app.wide && saved && sections[saved] ? saved : 'dashboard');
   syncHash(true);
   model.bootstrap();
   // Prima apertura: l'introduzione, in bianco e nero finché non si sceglie un colore (il bianco e
