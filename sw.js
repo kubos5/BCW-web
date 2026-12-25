@@ -32,6 +32,7 @@ const SHELL = [
   'js/debug.js',
   'js/demo.js',
   'js/dom.js',
+  'js/edition.js',
   'js/gradebook.js',
   'js/icons.js',
   'js/keyboard.js',

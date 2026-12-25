@@ -66,7 +66,7 @@ function assistant(battery) {
   const today = startOfDay(new Date());
   const files = new Map();
   const model = {
-    preferences: { smartEvents: true, smartSummary: false, smartSearch: true, eventCorrections: new Map(), syncs: () => false, get: () => null },
+    preferences: { isPlusUnlocked: () => true, smartEvents: true, smartSummary: false, smartSearch: true, eventCorrections: new Map(), syncs: () => false, get: () => null },
     registerAgenda: [agendaEvent({ id: 5, on: plus(today, 2), text: 'Orale sui Promessi sposi, ultimi quattro', author: 'Verdi Marco', hour: 9 })],
     agenda: [], grades: [], subjects: [{ id: 1, name: 'Italiano', registerName: 'Italiano', teachers: ['Verdi Marco'] }], lessonsByDay: new Map(),
     client: { cache: { load: async (path) => files.get(path) ?? null, store: async (text, path) => { files.set(path, text); } } },

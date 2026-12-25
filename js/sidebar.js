@@ -70,6 +70,7 @@ export const groupTitle = (id) => sectionGroups.find((group) => group.id === id)
  */
 export function turnedOffIn(prefs, key) {
   if (key === 'timetable' && !prefs.showsTimetableTab) return 'Orario';
+  // Anche senza BCW+, dove serve: in quella pagina c'è come averla.
   if (key === 'studyPlan' && !prefs.smartStudy) return 'Funzioni intelligenti';
   return null;
 }

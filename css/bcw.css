@@ -3313,10 +3313,18 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .plus-notice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .plus-notice-text strong { font-size: 14px; line-height: 20px; font-weight: 650; }
 .plus-notice-text small { font-size: 12.5px; line-height: 17px; opacity: .85; }
-button.plus-notice-text { color: inherit; text-align: start; border-radius: var(--r-s); }
-.plus-notice-text u { font-weight: 650; text-underline-offset: 2px; }
 .plus-notice-close { flex: none; color: inherit; }
 .page-body > .plus-notice { margin-bottom: 12px; }
+
+/* Senza BCW+, sul sito ufficiale: la scheda Orario, le opzioni che si vedono ma non si usano, l'invito nelle righe. */
+.plus-locked { min-height: min(520px, 70vh); justify-content: center; }
+.empty-state.plus-locked .empty-art { width: 112px; height: 112px; margin-bottom: 16px; --shape-fill: var(--primary-container); color: var(--on-primary-container); }
+.empty-state.plus-locked .empty-art .icon { width: 48px; height: 48px; }
+.empty-state.plus-locked h3 { font-size: 24px; line-height: 32px; font-weight: 550; font-variation-settings: "ROND" var(--rond); }
+.empty-state.plus-locked .empty-actions { margin-top: 20px; }
+.locked-options { display: contents; }
+.locked-options > * { opacity: .5; }
+.form-icon.plus-lock { color: var(--primary); }
 
 /* La schermata di BCW+ (`js/views/plus.js`): in alto il marchio su un contenitore con due forme che ruotano
    piano, sotto le funzioni, in fondo il pulsante sempre in vista. Alta quanto il contenuto. */
@@ -3619,7 +3627,10 @@ button.plus-notice-text { color: inherit; text-align: start; border-radius: var(
 .smart-tile-top { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; margin-bottom: 6px; }
 .smart-tile > strong { padding: 0 0 8px 4px; margin-bottom: auto; font-size: 15px; line-height: 21px; font-weight: 600; }
 .smart-tile-example { display: flex; flex-direction: column; padding: 7px 12px; border-radius: var(--r-m); background: var(--surface-container-lowest); color: var(--on-surface); font-size: 14px; line-height: 20px; font-weight: 500; opacity: .5; transition: opacity var(--effects-dur) var(--effects); }
-.smart-tile.on .smart-tile-example { opacity: 1; }
+/* Senza BCW+ gli esempi restano pieni: fanno vedere che cosa si sblocca. */
+.smart-tile:is(.on, .locked) .smart-tile-example { opacity: 1; }
+.smart-tile.locked { text-align: start; }
+.smart-tile-top .smart-tile-lock { width: 20px; height: 20px; margin: 6px 4px; }
 .smart-tile-example small { font-size: 11px; line-height: 15px; font-weight: 650; letter-spacing: .3px; color: var(--primary); }
 .smart-tile:nth-child(1) { border-top-left-radius: var(--r-xl); }
 .smart-tile:nth-child(2) { border-top-right-radius: var(--r-xl); }

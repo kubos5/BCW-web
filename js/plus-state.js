@@ -6,10 +6,12 @@
 // quella del server ufficiale: un server proprio potrebbe ripetere una conferma vera di un altro
 // account dandogli lo stesso id.
 //
-// Per ora BCW+ sul web non blocca nulla: `active` serve all'immagine profilo e ai testi.
+// Orario e funzioni intelligenti la richiedono solo sul sito ufficiale (`edition.js`), e solo con le chiavi in
+// `plus-keys.js`: `isUnlocked` è ciò che guarda tutto il resto di BCW. Le altre copie hanno tutto sbloccato.
 
 import { BCWServer, CloudError, CloudStorage, cloudRequest, isCloudOffline } from './cloud.js';
 import { DebugOverrides } from './debug.js';
+import { isOfficialSite } from './edition.js';
 import { PLUS_PUBLIC_KEYS } from './plus-keys.js';
 
 const ISSUER = 'bcw-api';
@@ -61,11 +63,15 @@ export async function readConfirmation(token, { userID, keys = PLUS_PUBLIC_KEYS,
 }
 
 export class PlusAccount {
-  constructor(model, { keys = PLUS_PUBLIC_KEYS } = {}) {
+  /** `official`: questa copia di BCW è il sito ufficiale (nelle prove si sceglie). */
+  constructor(model, { keys = PLUS_PUBLIC_KEYS, official = isOfficialSite } = {}) {
     this.model = model;
     this.keys = keys;
+    this.official = official;
     /** Cosa vende e controlla il server (`{ base, available, stores }`), `null` se non si sa ancora. */
     this.offer = null;
+    /** L'ultima volta il server non ha risposto. */
+    this.offerFailed = false;
     /** Numero dell'ultima richiesta partita e di quella applicata: una risposta vecchia non vince. */
     this.requests = 0;
     this.applied = 0;
@@ -89,6 +95,10 @@ export class PlusAccount {
     this.returnedSignedOut = false;
     /** La schermata di BCW+ va aperta appena si può (`presentPlusIfNeeded` in `app.js`). */
     this.wantsSheet = false;
+    /** Si sta ricontrollando la conferma salvata: intanto non si blocca nulla. */
+    this.isRestoring = false;
+    // Qui cambia anche la sessione, che ricarica già tutto.
+    this.wasUnlocked = this.isUnlocked;
   }
 
   /** L'account BCW è cambiato o si è usciti. */
@@ -113,7 +123,7 @@ export class PlusAccount {
 
   get userID() { return this.model.cloudUser?.id ?? null; }
 
-  /** BCW+ si può comprare e controllare qui: chiavi nel sito, server ufficiale, contesto sicuro. */
+  /** BCW+ si può controllare qui: chiavi nel sito, server ufficiale, contesto sicuro (HTTPS). */
   get isSupported() { return this.keys.length > 0 && Boolean(globalThis.crypto?.subtle) && BCWServer.isOfficial; }
 
   /** L'account BCW ha BCW+, con una conferma valida del server ufficiale. */
@@ -122,15 +132,30 @@ export class PlusAccount {
     return c != null && BCWServer.isOfficial && c.userID === this.userID && c.expiresAt > Date.now();
   }
 
-  /** Ha BCW+, vera o simulata dal menu di debug. */
-  get active() { return DebugOverrides.simulatesPlus ? DebugOverrides.isSupporter : this.isConfirmed; }
+  /** Il sito ufficiale con le chiavi: qui BCW+ serve davvero e il menu di debug non può sbloccarla. */
+  get isEnforced() { return this.official && this.keys.length > 0; }
 
-  get currentOffer() { return this.isSupported && this.offer?.base === BCWServer.base ? this.offer : null; }
+  /** BCW fa come il sito ufficiale, con BCW+ del menu di debug al posto di quella vera. */
+  get simulates() { return DebugOverrides.simulatesPlus && !this.isEnforced; }
+
+  /** Ha BCW+, vera o simulata dal menu di debug. */
+  get active() { return this.simulates ? DebugOverrides.isSupporter : this.isConfirmed; }
+
+  /** Orario e funzioni intelligenti richiedono BCW+. */
+  get isRequired() { return this.isEnforced || this.simulates; }
+
+  /** Orario e funzioni intelligenti si possono usare. */
+  get isUnlocked() { return !this.isRequired || this.active || this.isRestoring; }
+
+  /** Una copia propria di BCW: tutto sbloccato e niente da comprare. */
+  get isSelfHosted() { return !this.official && !this.simulates; }
+
+  get currentOffer() { return this.official && this.isSupported && this.offer?.base === BCWServer.base ? this.offer : null; }
 
   /** Il server gestisce BCW+: si può vedere, recuperare e, se c'è `canBuy`, comprare. */
-  get isAvailable() { return DebugOverrides.simulatesPlus || this.currentOffer?.available === true; }
+  get isAvailable() { return this.simulates || this.currentOffer?.available === true; }
 
-  get canBuy() { return DebugOverrides.simulatesPlus || this.sells('web'); }
+  get canBuy() { return this.simulates || this.sells('web'); }
 
   /** Il server controlla gli acquisti di questo negozio (`web`, `app_store`, `google_play`). */
   sells(store) { return this.currentOffer?.stores.includes(store) ?? false; }
@@ -148,9 +173,20 @@ export class PlusAccount {
   }
 
   /** Il pagamento risulta fatto ma BCW+ non è ancora arrivata: niente secondo acquisto. */
-  get isLate() { return !this.phase && !DebugOverrides.simulatesPlus && !this.isConfirmed && this.checkout?.paid === true; }
+  get isLate() { return !this.phase && !this.simulates && !this.isConfirmed && this.checkout?.paid === true; }
 
-  notify() { this.model.onChange?.(); }
+  notify() {
+    this.followUnlock();
+    this.model.onChange?.();
+  }
+
+  /** Orario e funzioni intelligenti si sono appena sbloccati o bloccati (anche dal menu di debug): i dati si rileggono. */
+  followUnlock() {
+    const { isUnlocked } = this;
+    if (isUnlocked === this.wasUnlocked) return;
+    this.wasUnlocked = isUnlocked;
+    this.model.plusUnlockChanged();
+  }
 
   // MARK: Conferma
 
@@ -159,9 +195,12 @@ export class PlusAccount {
     const saved = CloudStorage.plus();
     if (!saved || !this.isSupported || saved.user !== this.userID) return;
     const ticket = this.applied;
+    this.isRestoring = saved.confirmation != null;
+    this.wasUnlocked = this.isUnlocked;
     const confirmed = await this.read(saved.confirmation, saved.user);
+    this.isRestoring = false;
     // Nel frattempo è arrivata una risposta del server, o è cambiato l'account.
-    if (this.applied !== ticket || saved.user !== this.userID) return;
+    if (this.applied !== ticket || saved.user !== this.userID) return this.notify();
     this.confirmed = confirmed;
     this.purchases = Array.isArray(saved.purchases) ? saved.purchases : [];
     this.checkedAt = saved.checkedAt ?? 0;
@@ -174,14 +213,18 @@ export class PlusAccount {
     return content && { userID, expiresAt: content.exp * 1000, test: content.test === true };
   }
 
-  /** Cosa sa fare il server ufficiale. Si chiede solo quando serve mostrarlo. */
+  /** Cosa vende il server ufficiale. Si chiede solo sul sito ufficiale, quando serve mostrarlo. */
   async loadOffer() {
-    if (!this.isSupported || this.currentOffer) return;
+    if (!this.official || !this.isSupported || this.currentOffer) return;
     const { base } = BCWServer;
+    this.offerFailed = false;
     try {
       const { plus } = await cloudRequest('GET', '/');
       this.offer = { base, available: plus?.available === true, stores: Array.isArray(plus?.stores) ? plus.stores : [] };
-    } catch { /* si riprova alla prossima apertura */ }
+    } catch {
+      this.offerFailed = true;
+    }
+    this.notify();
   }
 
   /** Chiede al server lo stato di BCW+, se è passato abbastanza tempo o con `force`. */
@@ -232,6 +275,8 @@ export class PlusAccount {
   celebrate() {
     this.celebrating = true;
     this.wantsSheet = true;
+    // L'orario è appena arrivato: la sua scheda si mostra anche se era nascosta (come nell'app).
+    this.model.preferences.set('showsTimetableTab', true);
   }
 
   /** La schermata di BCW+ si è chiusa: ringraziamento ed errori valgono una volta. */
@@ -249,7 +294,7 @@ export class PlusAccount {
    */
   async openCheckout() {
     if (this.phase || this.isLate || !this.model.isCloud) return null;
-    if (DebugOverrides.simulatesPlus) return this.simulateCheckout();
+    if (this.simulates) return this.simulateCheckout();
     const { userID } = this;
     this.phase = 'opening';
     this.error = null;
@@ -284,7 +329,7 @@ export class PlusAccount {
     await phase('opening', 700);
     await phase('confirming', 1600);
     this.phase = null;
-    if (DebugOverrides.simulatesPlus) {
+    if (this.simulates) {
       DebugOverrides.setPlus('supporter');
       this.celebrate();
     }
@@ -336,7 +381,7 @@ export class PlusAccount {
 
   /** Si torna su BCW senza passare dall'indirizzo di ritorno (indietro, scheda chiusa, app installata). */
   resume() {
-    if (this.phase !== 'opening' || DebugOverrides.simulatesPlus) return;
+    if (this.phase !== 'opening' || this.simulates) return;
     this.phase = null;
     this.refresh({ force: true });
     this.notify();
@@ -350,6 +395,7 @@ export class PlusAccount {
     if (!from) return ['vecchio.account'];
     DebugOverrides.setPlus('supporter');
     this.celebrate();
+    this.notify();
     return null;
   }
 
@@ -359,7 +405,7 @@ export class PlusAccount {
    * tra cui scegliere, e la funzione li restituisce.
    */
   async recover(from = null) {
-    if (DebugOverrides.simulatesPlus) return this.simulateRecovery(from);
+    if (this.simulates) return this.simulateRecovery(from);
     try {
       await this.request('POST', '/plus/recover', {
         headers: await this.model.classevivaHeaders(), body: from ? { from } : {}, celebrates: true,

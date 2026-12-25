@@ -1,6 +1,8 @@
-// BCW+ dell'account BCW: la conferma firmata, l'acquisto e il recupero, con un server finto.
+// BCW+ dell'account BCW: la conferma firmata, l'acquisto e il recupero, con un server finto, e dove serve
+// (sito ufficiale) o è tutto sbloccato (copie proprie).
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
 const storage = new Map();
@@ -13,6 +15,9 @@ const { BCWServer, OFFICIAL_BCW_SERVER } = await import('../js/cloud.js');
 const { DebugOverrides } = await import('../js/debug.js');
 const { PlusAccount, readConfirmation } = await import('../js/plus-state.js');
 const { PLUS_PUBLIC_KEYS } = await import('../js/plus-keys.js');
+const { isOfficialHost, isOfficialSite } = await import('../js/edition.js');
+const { Preferences } = await import('../js/prefs.js');
+const { SmartAssistant } = await import('../js/smart/engine/assistant.js');
 
 const DAY = 24 * 60 * 60 * 1000;
 const base64 = (bytes) => Buffer.from(bytes).toString('base64');
@@ -44,15 +49,19 @@ const notBought = { active: false, confirmation: null, expiresAt: null, purchase
 /** Il server risponde con `server[metodo percorso]`: un valore, una funzione o un errore `{ status, error }`. */
 let server;
 let requests;
-function newModel(userID = 'u1') {
+/** Un modello del sito ufficiale con le chiavi; `options` come quelle di `PlusAccount`. */
+function newModel(userID = 'u1', options = {}) {
   const model = {
-    cloud: { token: 'sessione' }, cloudUser: { id: userID, username: userID }, expired: 0, changes: 0,
+    cloud: { token: 'sessione' }, cloudUser: { id: userID, username: userID }, expired: 0, changes: 0, unlocks: [],
+    preferences: new Preferences(() => {}),
     get isCloud() { return this.cloud != null; },
     cloudSessionExpired() { this.expired += 1; },
     classevivaHeaders: async () => ({ 'X-Classeviva-Ident': 'S1', 'X-Classeviva-Token': 't' }),
     onChange() { this.changes += 1; },
+    plusUnlockChanged() { this.unlocks.push(this.plus.isUnlocked); },
   };
-  model.plus = new PlusAccount(model, { keys });
+  model.plus = new PlusAccount(model, { keys, official: true, ...options });
+  model.preferences.isPlusUnlocked = () => model.plus.isUnlocked;
   return model;
 }
 
@@ -182,7 +191,7 @@ test('conta solo il server ufficiale, e solo con le chiavi nel sito', async () =
   assert.equal(model.plus.active, false, 'cambiando server la conferma non vale più');
   BCWServer.set('');
 
-  model.plus = new PlusAccount(model, { keys: [] });
+  model.plus = new PlusAccount(model, { keys: [], official: true });
   requests = [];
   await model.plus.refresh();
   await model.plus.loadOffer();
@@ -351,15 +360,108 @@ test('recupero: si sceglie da quale account, poi BCW+ passa a questo', async () 
   await assert.rejects(newModel().plus.recover(), /Nessun account/);
 });
 
-test('il menu di debug mostra la vendita con un pagamento finto, senza server', async () => {
-  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+test('è il sito ufficiale solo ai suoi indirizzi', async () => {
+  const domain = (await readFile(new URL('../CNAME', import.meta.url), 'utf8')).trim();
+  assert.ok(isOfficialHost(domain), `il dominio di CNAME (${domain}) è il sito ufficiale`);
+  for (const host of ['app.bcw.kubos5.com', 'APP.BCW.KUBOS5.COM', 'kubos5.github.io']) assert.ok(isOfficialHost(host), host);
+  for (const host of ['localhost', '127.0.0.1', '192.168.1.10', 'bcw.esempio.test', 'altro.github.io', 'app.bcw.kubos5.com.esempio.test', '', undefined]) {
+    assert.equal(isOfficialHost(host), false, String(host));
+  }
+  assert.equal(isOfficialSite, false, 'fuori dal browser');
+});
+
+const smartKeys = ['smartEvents', 'smartSummary', 'smartStudy', 'smartForecast', 'smartSearch', 'smartNotices'];
+
+test('sul sito ufficiale orario e funzioni intelligenti richiedono BCW+', async () => {
+  const model = newModel();
+  const { plus, preferences } = model;
+  assert.ok(plus.isRequired);
+  assert.equal(plus.isUnlocked, false);
+  for (const key of smartKeys) assert.equal(preferences[key], false, key);
+  assert.ok(preferences.subjectProposalsHidden);
+  assert.equal(preferences.get('smartEvents'), true, 'la scelta salvata non cambia');
+
+  const smart = new SmartAssistant(model);
+  smart.testGenerator = { id: 'finto', isRemote: true };
+  assert.equal(smart.engine(), null, 'nessun modello legge il registro');
+
+  preferences.set('showsTimetableTab', false);
+  preferences.set('smartStudy', false);
+  server['GET /plus'] = await bought();
+  await plus.confirm();
+  assert.ok(plus.isUnlocked);
+  assert.deepEqual(model.unlocks, [true], 'i dati si rileggono una volta');
+  assert.equal(preferences.showsTimetableTab, true, "l'orario appena comprato si vede");
+  assert.equal(preferences.smartEvents, true);
+  assert.equal(preferences.smartStudy, false, 'tornano le scelte di prima');
+  assert.equal(preferences.subjectProposalsHidden, false);
+  assert.equal(smart.engine().id, 'finto');
+
+  plus.reset();
+  assert.equal(plus.isUnlocked, false, "uscendo dall'account BCW");
+});
+
+test('riaprendo BCW con BCW+ non si vede nulla di bloccato mentre si controlla la conferma', async () => {
+  server['GET /plus'] = await bought();
+  await newModel().plus.refresh();
+  const model = newModel();
+  const restoring = model.plus.restore();
+  assert.ok(model.plus.isUnlocked);
+  assert.equal(model.plus.active, false);
+  await restoring;
+  assert.ok(model.plus.active && model.plus.isUnlocked);
+  assert.deepEqual(model.unlocks, []);
+
+  storage.set('bcw.cloud.plus', JSON.stringify({ user: 'u1', confirmation: await confirmation({ key: stranger }), purchases: [], checkedAt: 0 }));
+  const forged = newModel();
+  await forged.plus.restore();
+  assert.equal(forged.plus.isUnlocked, false);
+  assert.deepEqual(forged.unlocks, [false]);
+});
+
+test('sul sito ufficiale senza chiavi è ancora tutto sbloccato', () => {
+  const { plus, preferences } = newModel('u1', { keys: [] });
+  assert.ok(plus.isUnlocked && !plus.isRequired && !plus.isSelfHosted);
+  for (const key of smartKeys) assert.ok(preferences[key], key);
+});
+
+test('una copia propria ha tutto sbloccato e non vende; chi ha BCW+ la ritrova', async () => {
+  BCWServer.set('https://bcw.esempio.test');
+  const { plus, preferences } = newModel('u1', { official: false });
+  assert.ok(plus.isSelfHosted && plus.isUnlocked && !plus.isRequired);
+  for (const key of smartKeys) assert.ok(preferences[key], key);
+
+  BCWServer.set('');
+  await plus.loadOffer();
+  assert.deepEqual(names(), [], 'non chiede che cosa vende il server');
+  assert.equal(plus.canBuy, false);
+  server['GET /plus'] = await bought();
+  await plus.refresh();
+  assert.ok(plus.active, "l'emblema c'è anche qui");
+});
+
+test('sul sito ufficiale il menu di debug non sblocca BCW+', () => {
+  DebugOverrides.setPlus('supporter');
   const { plus } = newModel();
+  assert.equal(plus.simulates, false);
+  assert.equal(plus.active, false);
+  assert.equal(plus.isUnlocked, false);
   DebugOverrides.setPlus('sale');
-  assert.ok(plus.canBuy && !plus.active);
+  assert.equal(plus.canBuy, false);
+});
+
+test('il menu di debug fa sembrare una copia il sito ufficiale, con un pagamento finto e senza server', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const model = newModel('u1', { official: false });
+  const { plus } = model;
+  DebugOverrides.setPlus('sale');
+  plus.notify();
+  assert.ok(plus.canBuy && !plus.active && !plus.isUnlocked && !plus.isSelfHosted);
   const buying = plus.openCheckout();
   await pass(3000);
   assert.equal(await buying, null);
-  assert.ok(plus.active && plus.celebrating);
+  assert.ok(plus.active && plus.isUnlocked && plus.celebrating);
+  assert.deepEqual(model.unlocks, [false, true]);
 
   DebugOverrides.setPlus('sale');
   const searching = plus.recover();

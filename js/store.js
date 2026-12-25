@@ -87,6 +87,7 @@ export class AppModel {
     this.sync = new CloudSync(this);
     /** BCW+ dell'account BCW: conferma del server, acquisto e recupero. */
     this.plus = new PlusAccount(this);
+    this.preferences.isPlusUnlocked = () => this.plus.isUnlocked;
     this.preferences.onPersist = () => this.sync.settingsChanged();
     this.timetable.onSaved = (owner) => this.sync.timetableChanged(owner);
     this.timetable.remoteFile = (owner, name) => this.sync.fetchFile(owner, name);
@@ -186,6 +187,15 @@ export class AppModel {
   remindersChanged() {
     this.rescheduleReminders();
     this.changed();
+  }
+
+  /** Le funzioni di BCW+ si sono sbloccate o bloccate: agenda, riassunto e promemoria si rileggono. */
+  plusUnlockChanged() {
+    if (this.phase !== 'signedIn') return;
+    // Le verifiche che BCW riconosce adesso c'erano già.
+    if (!this.isDemo) News.markRecognizedSeen(this.activeAccountID, this);
+    this.smart.refresh();
+    this.remindersChanged();
   }
 
   /**

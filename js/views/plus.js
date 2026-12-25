@@ -1,9 +1,8 @@
 // La schermata di BCW+ (foglio): cosa comprende e l'acquisto, l'attesa della conferma del pagamento, il
 // ringraziamento, i dettagli di chi ce l'ha già e il recupero da un altro account BCW. Lo stato è
 // `model.plus` (`js/plus-state.js`); il pagamento avviene su una pagina di Stripe.
-//
-// Sul web BCW+ non blocca ancora nulla: i testi dicono che cosa si compra oggi e che cosa servirà poi.
 
+import { BCWServer } from '../cloud.js';
 import { button, listGroup, listItem, select, spinner } from '../components.js';
 import { icon } from '../icons.js';
 import { PLUS_PRICE, PlusAvatarStyle, loadPlusOffer } from '../plus.js';
@@ -72,9 +71,10 @@ function offer(ctx) {
   const inApp = `Se l'hai già comprata nell'app${plus.canBuy ? ' non ricomprarla:' : ','} ${linksFromApp ? "abbinala al tuo account BCW dall'app." : 'presto potrai abbinarla al tuo account BCW.'}`;
   const parts = [
     hero({ text: 'Un pagamento unico, niente abbonamenti' }),
-    refunded ? `<p class="plus-info">${icon('info')}<span>L'acquisto del ${esc(fmt.dayMonthYear(new Date(refunded.purchasedAt)))} è stato rimborsato: BCW+ non è più attiva. L'orario che hai creato resta.</span></p>` : '',
+    refunded ? `<p class="plus-info">${icon('info')}<span>L'acquisto del ${esc(fmt.dayMonthYear(new Date(refunded.purchasedAt)))} è stato rimborsato: BCW+ non è più attiva. L'orario che hai creato resta salvato.</span></p>` : '',
     listGroup([
-      feature('timetable', 'cookie9Sided', 'var(--subject-3)', 'Orario', "Per ora sul web è gratuito per tutti. Quando servirà BCW+, l'avrai già"),
+      feature('timetable', 'cookie9Sided', 'var(--subject-3)', 'Orario', 'Le materie della settimana con note, file e verifiche, nei tuoi colori'),
+      feature('sparkles', 'softBurst', 'var(--subject-4)', 'Funzioni intelligenti', 'Riconosce le verifiche segnate male, riassume la giornata, prevede la media e ti aiuta a studiare'),
       feature('cloud', 'puffy', 'var(--subject-7)', 'In ogni browser', "È legata al tuo account BCW: la ritrovi dove entri con quello"),
       feature('person', 'cookie12Sided', 'var(--primary)', 'Immagine profilo', "L'emblema di BCW+ attorno al tuo avatar, in Tu"),
       feature('favorite', 'sunny', 'var(--subject-1)', 'Sostieni BCW', 'Voti, agenda e bacheca restano gratis per tutti'),
@@ -83,7 +83,7 @@ function offer(ctx) {
   ];
   if (plus.error) parts.push(loginErrorBox(plus.error, SupportTopic.plus));
   if (!plus.canBuy) {
-    return { body: body(`${parts.join('')}${plus.isAvailable && model.isCloud ? recoverButton() : ''}`), footer: footer('<p>BCW+ non è ancora in vendita sul web.</p>') };
+    return { body: body(`${parts.join('')}${plus.isAvailable && model.isCloud ? recoverButton() : ''}`), footer: footer(`<p>${esc(notForSale(plus))}</p>`) };
   }
   parts.push(`<p class="plus-note">Paghi su una pagina di Stripe, che gestisce la vendita e manda la ricevuta: BCW non vede i dati della carta. Rimborso completo entro 14 giorni. Se hai meno di 18 anni, chiedi prima a un genitore. <a href="${REFUNDS_URL}" target="_blank" rel="noopener">Acquisti e rimborsi</a></p>`);
   if (model.isCloud) {
@@ -99,6 +99,15 @@ function offer(ctx) {
     footer: footer(`<p><strong>Serve un account BCW.</strong> Bastano un nome utente e una password.</p>
       <div class="plus-footer-row">${button('Ho già un account', { action: 'plus-sign-in', style: 'tonal', cls: 'm' })}${button('Crea un account', { action: 'plus-sign-in', params: { register: '1' }, style: 'filled', cls: 'm' })}</div>`),
   };
+}
+
+/** Perché qui BCW+ non si può comprare. */
+function notForSale(plus) {
+  if (plus.isSelfHosted) return "In questa copia di BCW è già tutto sbloccato: non c'è niente da comprare.";
+  if (!BCWServer.isOfficial) return "BCW+ si compra e si controlla con il server ufficiale: per usarla rimettilo in Impostazioni › Account › Server BCW.";
+  if (!globalThis.isSecureContext) return 'BCW+ funziona solo da una pagina sicura: apri BCW da https://app.bcw.kubos5.com.';
+  if (plus.offerFailed) return 'Il server di BCW non risponde. Controlla la connessione e riprova.';
+  return plus.isSupported && !plus.currentOffer ? 'Chiedo al server di BCW…' : 'BCW+ non è ancora in vendita sul web.';
 }
 
 const recoverButton = () => button('Recupera BCW+ da un altro account', { action: 'plus-recover', style: 'text', cls: 's plus-recover', iconName: 'history' });
@@ -129,12 +138,12 @@ export const plusAvatarRow = (ctx) => `<div class="list-item form-row"><span cla
 function thanks(ctx) {
   const done = (cls) => button('Fine', { action: 'sheet-close', style: 'filled', cls });
   return {
-    body: body(`${hero({ title: 'Grazie!', text: ctx.model.isCloud ? `BCW+ è attiva sull'account BCW ${ctx.model.cloudUser?.username ?? ''}.` : 'BCW+ è attiva.', art: heroArt('heart', icon('check')), tone: 'thanks' })}
+    body: body(`${hero({ title: 'Grazie!', text: ctx.model.isCloud ? `BCW+ è attiva sull'account BCW ${ctx.model.cloudUser?.username ?? ''}: orario e funzioni intelligenti sono sbloccati.` : 'BCW+ è attiva: orario e funzioni intelligenti sono sbloccati.', art: heroArt('heart', icon('check')), tone: 'thanks' })}
       ${listGroup([plusAvatarRow(ctx)])}
       <p class="plus-note center">La ritrovi in ogni browser in cui entri con il tuo account BCW.</p>`),
-    // Senza un account Classeviva abbinato c'è ancora la schermata di accesso, non il profilo.
-    footer: footer(ctx.model.phase === 'signedIn'
-      ? `<div class="plus-footer-row">${button('Vedi il profilo', { action: 'plus-profile', style: 'tonal', cls: 'm' })}${done('m')}</div>`
+    // Senza un account Classeviva abbinato c'è ancora la schermata di accesso, e nell'introduzione l'orario arriva dopo.
+    footer: footer(ctx.model.phase === 'signedIn' && !ctx.app.onboarding
+      ? `<div class="plus-footer-row">${button("Apri l'orario", { action: 'plus-timetable', style: 'tonal', cls: 'm' })}${done('m')}</div>`
       : done('m wide')),
   };
 }
@@ -216,6 +225,8 @@ export const plusSheetActions = {
     plus.error = null;
     // Lo stato più recente: BCW+ può essere arrivata da un altro browser.
     if (!plus.active && !plus.phase) plus.refresh({ force: true });
+    // La prima volta il server può non aver risposto.
+    if (plus.offerFailed) plus.loadOffer();
     ctx.openSheet(plusSheet(ctx.model));
   },
   'plus-buy': async (ctx) => {
@@ -225,9 +236,9 @@ export const plusSheetActions = {
   'plus-check': (ctx) => ctx.model.plus.confirm(),
   // L'accesso si apre sopra: finito, si torna qui.
   'plus-sign-in': (ctx, el) => ctx.pushSheet(cloudLoginSheet({ register: el.dataset.register === '1' })),
-  'plus-profile': (ctx) => {
+  'plus-timetable': (ctx) => {
     ctx.closeSheet();
-    ctx.selectSection('you');
+    ctx.selectSection('timetable');
   },
   'plus-recover': (ctx) => (ctx.app.sheet ? ctx.pushSheet(recoverSheet(ctx)) : ctx.openSheet(recoverSheet(ctx))),
   'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },

@@ -63,7 +63,7 @@ export function openSubjectNames(ctx, subjects, proposals = new Map()) {
     render: () => {
       const wrong = subjects.some((x) => isDuplicate(ctx.model, s, x));
       const tools = isSingle ? '' : `<div class="names-tools">
-        <button class="btn tonal m" data-action="subject-names-propose"${s.searching ? ' disabled' : ''}>${s.searching ? spinner() : icon('sparkles')}<span>Proponi</span></button>
+        ${ctx.model.plus.isUnlocked ? `<button class="btn tonal m" data-action="subject-names-propose"${s.searching ? ' disabled' : ''}>${s.searching ? spinner() : icon('sparkles')}<span>Proponi</span></button>` : ''}
         <button class="btn tonal m" data-action="subject-names-reset"${subjects.some((x) => nameOf(s, x) !== x.registerName) ? '' : ' disabled'}>${icon('arrowUturn')}<span>Ripristina</span></button></div>`;
       const fields = subjects.map((x) => {
         const isRenamed = nameOf(s, x) !== x.registerName;

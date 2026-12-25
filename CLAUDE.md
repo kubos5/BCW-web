@@ -231,11 +231,11 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
 - 4.0.1 (in pari con l'app iOS 4.0/4.0.1; la 4.0.1 di iOS non aggiunge nulla, serviva per l'App Store). Versione in
   `js/updates.js` (`VERSION`, riesportata da `views/settings.js`); a ogni versione nuova cambiare anche la cache di `sw.js`.
   - BCW+ (`js/plus.js`): nell'app è un acquisto unico (2,99 €, `PLUS_PRICE`) per orario, attività in diretta e widget.
-    Sul web per ora tutto è sbloccato, anche ora che si può comprare (vedi "BCW+ sul web"): `plusBanner` in cima alle Impostazioni
+    Sul web serve solo sul sito ufficiale (vedi "BCW+ sul web"): `plusBanner` in cima alle Impostazioni
     (come "Build GitHub" dell'app e il banner di Android; nella colonna stretta degli schermi larghi i testi vanno sotto
-    l'icona, container query) e `plusTimetableNotice` in cima all'Orario (non nella modifica né nella bozza). Si
-    nascondono con la X (`showsPlusBanner`, `showsTimetablePlusNotice`, solo in questo browser) e si rimostrano da
-    Impostazioni › Generale › BCW+. Niente orario bloccato finché l'utente non lo chiede.
+    l'icona, container query) e, sul sito ufficiale prima del blocco, `plusTimetableNotice` in cima all'Orario (non nella
+    modifica né nella bozza). Si nascondono con la X (`showsPlusBanner`, `showsTimetablePlusNotice`, solo in questo browser) e
+    si rimostrano da Impostazioni › Generale › BCW+; l'invito all'acquisto ("Acquista BCW+") non si nasconde.
   - Spaziatura della barra laterale (solo web, richiesta dell'utente): `railDensity` (`RailDensity` in `theme.js`:
     Spaziosa = le voci di 56 px di prima, Normale = 44 px di serie, Compatta = 36 px), attributo `data-rail` su
     `<html>` (anche da `theme-boot.js`), variabili `--rail-*` in `.rail` (anche per la barra ridotta). Solo in questo
@@ -411,7 +411,8 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   `AGENTS.md` di BCW-android, sezioni 3.4 e 3.7). Versione in `js/updates.js`, cache `bcw-v23` in `sw.js` (con tutti i moduli
   nuovi nella `SHELL`). Principi: le regole fanno tutto da sole e sono il valore di serie; un modello aggiunge soltanto,
   mai voti né date; il registro non cambia; le correzioni dell'utente vincono; una circolare non letta non si apre da
-  sola; niente collegamenti inventati. Sul web è tutto sbloccato, come l'orario.
+  sola; niente collegamenti inventati. Sul sito ufficiale richiedono BCW+, come
+  l'orario (vedi "BCW+ sul web").
   - Regole in `js/smart/` (stessi file e stessi casi di prova di `data/smart` di Android: una regola si cambia nelle tre
     versioni con la sua prova): `text.js` (date, ore, parole), `event-reader.js` e `agenda.js` (che cos'è un evento,
     materia, prove spostate; `event.smart`, descritto in cima ad `agenda.js`), `subjects.js`, `names.js`, `topic.js`, `summary.js`,
@@ -501,18 +502,34 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     lasciano sul server. "Ripristina l'aspetto di BCW" non lo tocca: ha il suo ripristino nella pagina. Provata con BCW-api in
     locale e tre browser, non con un account vero.
 - BCW+ sul web (richiesta dell'utente, dicembre 2026; server: BCW-api 1.1.0, `src/plus.js`). Acquisto unico legato all'account
-  BCW; chi compra nell'app non ha bisogno dell'account BCW. Per ora non blocca nulla: il blocco dell'orario è un passo a
-  parte, da fare solo quando l'utente lo chiede, e chi compra oggi lo legge nella schermata.
+  BCW; chi compra nell'app non ha bisogno dell'account BCW.
+  - Sito ufficiale e copie proprie (richiesta dell'utente): `js/edition.js`, stessi file ovunque, decide `location.hostname`.
+    `OFFICIAL_HOSTS` (il dominio di `CNAME`, controllato da una prova, e `kubos5.github.io`) = come le build degli store: orario e
+    funzioni intelligenti richiedono BCW+. Qualsiasi altro indirizzo (`node server.js`, GitHub Pages di altri) = come le build
+    GitHub: tutto sbloccato, niente inviti all'acquisto, nessuna richiesta di vendita (`loadOffer`). Lo sbloccato è il valore di
+    serie: cambiando dominio va aggiunto a `OFFICIAL_HOSTS`, altrimenti il sito nuovo è sbloccato. È codice pubblico nel
+    browser: il blocco è un confine onesto, non una protezione da chi modifica i file.
+  - Stati di `PlusAccount`: `isEnforced` = sito ufficiale con le chiavi (il blocco vero); `simulates` = il menu di debug fa come il
+    sito ufficiale, solo dove non è `isEnforced`; `isRequired` = uno dei due; `isUnlocked` = non richiesta, attiva o in lettura
+    (`isRestoring`, così all'avvio l'orario non lampeggia bloccato). Tutto ciò che dipende dall'acquisto legge
+    `isUnlocked`; nelle preferenze passa da `isPlusUnlocked` (`isSmartOn`, i getter `smart*`), nel motore da `engine()`.
+    Quando cambia, `model.plusUnlockChanged()` rilegge l'agenda, segna le novità come già viste e rifà i promemoria.
+    Le funzioni nuove a pagamento vanno agganciate lì, mai con un controllo proprio su `active`.
+  - Senza BCW+ (come le app): `timetableLockedPage`/`smartLockedPage` al posto delle pagine, riquadri con il lucchetto in
+    Funzioni intelligenti, `plusRow` nella Dashboard, Impostazioni › Orario con attivi solo l'invito, "Mostra la scheda
+    Orario" ed "Esporta un backup dell'orario" (il resto `.locked-options` con `inert`), introduzione con "Scopri BCW+" e
+    senza il passaggio del modello. L'orario salvato e le scelte restano e tornano con BCW+.
   - `js/plus-state.js`: `PlusAccount` (`model.plus`). `active` = `isConfirmed` (o simulata dal menu di debug); `isAvailable` =
     il server ufficiale gestisce BCW+, `canBuy` = la vende sul web (`GET /`, `plus.stores`). `readConfirmation` controlla il JWS
     ES256 con le chiavi di `js/plus-keys.js`: firma, `iss`, `sub` = id dell'account BCW, `product`, `exp`. Vale solo dal
     server ufficiale (`BCWServer.isOfficial`): un server proprio potrebbe ripetere una conferma vera dando lo stesso id a
     un altro account. Salvata in `bcw.cloud.plus`, rinnovata una volta al giorno; le risposte numerate (`requests`,
     `applied`) evitano che una vecchia vinca, e contano solo per l'account che le ha chieste.
-    Quando l'orario si bloccherà conta `isConfirmed`, non `active`: il menu di debug è di tutti.
-  - `PLUS_PUBLIC_KEYS` vuoto = BCW+ spenta: niente richieste, niente acquisto, il banner di prima. Le chiavi pubbliche le stampa
+  - `PLUS_PUBLIC_KEYS` vuoto = BCW+ spenta: niente richieste, niente acquisto, tutto sbloccato anche sul sito ufficiale. Le chiavi pubbliche le stampa
     `npm run plus:keys` di BCW-api (quella in uso e la riserva); la prova `test/plus.test.js` controlla che siano giuste.
-    Con le chiavi l'acquisto compare da solo appena il server vende sul web.
+    Aggiungerle accende insieme il blocco sul sito ufficiale e l'acquisto, che si vede appena il server vende sul web:
+    metterle solo quando la vendita funziona davvero, altrimenti l'orario è bloccato e BCW+ non si può comprare.
+    Serve https: con http `crypto.subtle` non c'è e la conferma non si controlla (il foglio di BCW+ lo dice).
   - Acquisto: `openCheckout()` → pagina di Stripe → `?plus=ok` o `?plus=annullato` (`takeCheckoutResult` in `app.js`). Il
     pagamento aperto resta in `bcw.cloud.plusCheckout`: tornando su BCW da qualsiasi strada si controlla, e finché uno
     pagato aspetta la conferma (`isLate`) non se ne apre un altro. `confirm()` chiede per circa 45 s. Chi torna in un browser
@@ -523,13 +540,14 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   - Recupero: sposta solo BCW+, provando di avere lo stesso profilo Classeviva abbinato; mai accesso o password dell'altro
     account BCW.
   - Prove: `npm test`; nel browser con il codice di BCW-api, Stripe e Classeviva finti (acquisto, annullo, conferma in
-    ritardo, rimborso, ritorno senza account, recupero, server che non vende, chiavi vuote). Mai provata con Stripe vero né con
-    il server pubblicato. A mano: menu di debug › BCW+ › "In vendita, pagamento finto".
+    ritardo, rimborso, ritorno senza account, recupero, server che non vende, chiavi vuote; sito ufficiale simulato servendo i
+    file a `app.bcw.kubos5.com` nel browser di prova, bloccato e sbloccato). Mai provata con Stripe vero né con il server
+    pubblicato. A mano, in una copia propria: menu di debug › BCW+ › "Sito ufficiale, senza BCW+" o "con BCW+".
   - `:focus-visible` metteva gli angoli a 0 ai fogli aperti da soli (`revert-layer`): il raggio del fuoco ha ora
     specificità zero.
 - Per provare usare "Prova la demo" (`js/demo.js`, dati deterministici generati nel browser); nell'Orario "Genera"
   crea la bozza dalle lezioni della demo. Per rivedere la prima apertura: cancellare `bcw.onboardingCompleted` (e gli
   account) dal `localStorage`; nelle prove automatiche impostarlo prima di aprire la pagina, con `bcw.lastRunVersion`
   uguale a `VERSION` (altrimenti, se GitHub risponde, si aprono le note di rilascio). Il menu di debug (7 tocchi su
-  Impostazioni › Generale › Versione) apre l'introduzione da un passaggio e simula BCW+ (in vendita o acquistata), l'ora,
+  Impostazioni › Generale › Versione) apre l'introduzione da un passaggio e simula il sito ufficiale (con o senza BCW+), l'ora,
   la rete e la demo come genitore.

@@ -2021,8 +2021,8 @@ const nothingFocused = () => !document.activeElement || document.activeElement =
 /** Il foglio delle scorciatoie: `?` lo apre, anche sopra un altro foglio, e lo chiude. */
 function toggleShortcuts() {
   if (app.sheet?.id === SHORTCUTS_SHEET) closeSheet();
-  else if (app.sheet) pushSheet(shortcutsSheet(shortcutSections()));
-  else openSheet(shortcutsSheet(shortcutSections()));
+  else if (app.sheet) pushSheet(shortcutsSheet(shortcutSections(), model.plus.isUnlocked));
+  else openSheet(shortcutsSheet(shortcutSections(), model.plus.isUnlocked));
 }
 
 /** Le sezioni con il loro numero, nell'ordine dei numeri. */
@@ -2170,7 +2170,9 @@ document.addEventListener('keydown', (event) => {
   if (arrowKey(event)) return;
   if (model.phase !== 'signedIn' || Lock.isLocked || app.onboarding || app.dialog || app.viewer) return;
   const typing = isTextField(active);
-  const route = parsePath(currentPath()).name;
+  let route = parsePath(currentPath()).name;
+  // Senza BCW+, dove serve, nell'Orario non c'è niente da spostare o modificare.
+  if (route === 'timetable' && !model.plus.isUnlocked) route = null;
   const id = shortcutFor(event, { route, typing, overlay: Boolean(app.sheet) });
   if (id) {
     // Con del testo selezionato Maiusc e le frecce cambiano la selezione; le frecce sono del comando che le usa.
