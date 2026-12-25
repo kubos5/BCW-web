@@ -77,8 +77,8 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   Il popup degli account (`accountSwitcherSheet`) con l'account BCW ha anche "Esci da BCW".
 - Da 840 px (come le app Google sul web): barra superiore con logo (un link all'indirizzo base, `goHome()`: Dashboard
   dall'inizio, chiude ricerca e pagine aperte; con Ctrl/⌘/Maiusc resta un link, `data-spa`), ricerca generale (fuori dalla `.page`, così non perde il
-  fuoco), Aggiorna, Impostazioni e avatar (menu degli account); barra di navigazione espansa con tutte le sezioni
-  (riducibile, gruppi comprimibili; tra 840 e 1000 si apre sopra il contenuto); pagina in un pannello con angoli ampi; ricerche di pagina nel
+  fuoco), Aggiorna, Impostazioni e avatar (menu degli account); barra di navigazione espansa con le sezioni
+  (riducibile, gruppi comprimibili, voci da spostare e nascondere, vedi 4.2; tra 840 e 1000 si apre sopra il contenuto); pagina in un pannello con angoli ampi; ricerche di pagina nel
   contenuto (`localSearchField`); Impostazioni e Bacheca con elenco e dettaglio affiancati.
 - Accesso (`views/login.js`): sui telefoni come nell'app; con un campo attivo (tastiera aperta, `pointer: coarse`)
   disposizione compatta in alto (logo piccolo e titolo su una riga, gruppo Classeviva/Account BCW, campi, Accedi);
@@ -111,12 +111,11 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   ritorno da un'altra pagina), così cambiando scheda tutto sale dal basso (`page-in`, anche la parte ferma
   `.page-fixed`, ma solo in una pagina nuova: chiudendo la ricerca non sale da sola) e non in diagonale. Un'animazione
   CSS annullata non riparte finché la classe non cambia. Con la stessa regola le caselle dei compiti fatti (`.check`)
-  saltano solo se c'erano già (quando le si tocca) e il pulsante "Domani"/"Oggi" (`.day-jump`) spunta solo se compare
-  cambiando giorno; la pagina che esce, rimessa nel documento da `animateAxisExits()`, ha le animazioni dei suoi
+  saltano solo se c'erano già (quando le si tocca); la pagina che esce, rimessa nel documento da `animateAxisExits()`, ha le animazioni dei suoi
   elementi annullate (altrimenti ripartirebbero). Lista e Giorno dell'Orario sui telefoni hanno contenitori diversi
   (`.view-swap`, chiave per vista, assi `tt-day`/`tt-grid`) e si scambiano con la dissolvenza, non di lato; tornando
   alla Lista si riparte dall'alto (`tt-mode`).
-- Componenti dell'app: `dayHero` (giorno in grande, pulsante del giorno predefinito e chip;
+- Componenti dell'app: `dayHero` (giorno in grande e chip, dentro `dayStage` con "Domani" e le frecce del giorno, vedi 4.2;
   il nome che non ci sta si rimpicciolisce fino al 70% con `fitDayTitles()` in `app.js`, come `minimumScaleFactor`
   nell'app, rimisurato a ogni disegno), `statusChip`, `segmentedSection` + `segCell`, `listGroup`
   (anche con `background`), `dateBadge`, `connectedGroup`, `primaryTabs`, `statTile` con `corners`, menu del FAB
@@ -172,10 +171,10 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   `LiveActivityChoice`): il web non ha attività in diretta ma conserva il campo (un valore sconosciuto vale `null`),
   lo mostra nell'editor ("Attività in diretta", con la spiegazione per l'app) e lo propaga agli eventi con lo stesso nome.
   Scheda Orario nascosta (`showsTimetableTab`, Impostazioni › Orario › Scheda, sincronizzata come impostazione):
-  `visibleTabs()` in `app.js` per la barra di navigazione e la barra laterale; `leaveHiddenTimetable()` porta alla
+  `visibleTabs()` in `app.js` per la barra di navigazione e la barra laterale; `leaveHiddenSections()` porta alla
   Dashboard se l'Orario è aperto (anche da `#/timetable` o dall'ultima sezione salvata) e `selectSection('timetable')`
   va alla Dashboard. Scorciatoie (`sectionShortcut`): le destinazioni principali numerate come compaiono (Alt+1–3 con
-  l'Orario nascosto, come ⌘1–⌘3 nell'app), le altre sezioni tengono la loro.
+  l'Orario nascosto, come ⌘1–⌘3 nell'app), le altre sezioni tengono la loro, ovunque stiano nella barra (le altre scorciatoie: vedi 4.2, tastiera).
 - Cambi di sessione (account, demo) con `model.changeSession(fn)`: dissolvenza, cambio dei dati e ritorno quando ci
   sono (al massimo 3 s). La demo non è un account: si apre anche con un account collegato e uscendo si torna a quello.
 - `dom.js`: i nodi con `data-key` scomparsi vanno tolti prima di quelli nuovi; spostare un nodo gli toglie il fuoco.
@@ -246,9 +245,9 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     (`railChoices`, tre anteprime `railPreview`, la barra in piccolo a metà misura accanto al pannello).
   - Gruppi della barra laterale comprimibili (richiesta dell'utente): Comunicazioni, Valutazioni, Frequenza e Didattica
     (`sectionGroups` con `id`) si chiudono toccandone il titolo (`rail-group-toggle`, `collapsible`), salvati in
-    `bcw.railGroupsCollapsed` (solo in questo browser); le quattro schede principali restano sempre in vista. Da
+    `bcw.railGroupsCollapsed` (solo in questo browser); il gruppo senza titolo in cima resta sempre in vista. Da
     chiuso il titolo porta la somma dei contatori e, se dentro c'è la sezione aperta, lo sfondo della scelta.
-    Ridotta alle icone (o chiusa tra 840 e 1000 px) la barra mostra tutte le sezioni.
+    Ridotta alle icone (o chiusa tra 840 e 1000 px) la barra mostra anche quelle dei gruppi chiusi.
   - Compiti del modulo Compiti (issue 16 dell'app): `homeworks/index` (`parseHomeworksResponse` in `models.js`),
     eventi dell'agenda di tipo compito con codice NEWDC nel giorno di consegna e id negativo (`homeworkEventID`);
     `AppModel.updateAgenda` unisce `agenda/all` e i compiti (`agendaSources`, `mergeAgenda` non ripete un compito
@@ -424,10 +423,26 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     posto della materia se si sa che cosa insegna. Un evento corretto ha solo l'icona accanto al titolo, che dice perché.
     Nel riassunto solo verifiche, compiti, eventi e voti. Il piano di studio sta solo in Tu (scelte dell'utente).
   - Schermate: `views/smart.js` (riassunto, Cosa studiare, Piano di studio, previsione), `views/subject-names.js`,
-    `views/smart-settings.js` (Impostazioni › Funzioni intelligenti, foglio del servizio, stato di Gemma),
-    `views/smart-previews.js` (introduzione), `views/debug-model.js` (Debug › Modello). Introduzione: passaggi `smart` e
+    `views/smart-settings.js` (Impostazioni › Funzioni intelligenti, la sottopagina Modello, foglio del servizio),
+    `views/smart-previews.js` (introduzione e Modello), `views/debug-model.js` (Debug › Modello). Introduzione: passaggi `smart` e
     `model` tra notifiche e Classeviva. Generatore dell'orario con la disposizione di Android (`generationFields`);
     `fitTimeFields` rimpicciolisce l'ora in grande nei browser a 12 ore, dove c'è anche AM o PM.
+  - Impostazioni › Funzioni intelligenti (disposizione di Android, richiesta dell'utente): in alto `readerCard`, chi legge il
+    registro con il suo stato (tutto il riquadro apre Modello); sotto "Che cosa fa per te", sei riquadri che sono
+    interruttori (`SMART_FEATURES`, le stesse dell'introduzione), ognuno con un esempio al posto delle spiegazioni: due
+    per riga, tre da 600 px, uno sotto 280 (container query). Tutto ciò che riguarda i modelli sta in Modello
+    (`smart-model` in `smartSubpanes`): scelta, un riquadro solo di stato con i comandi, che cosa cambia con un modello.
+    Scelta e stato (`engineChoices`, `gemmaStatus`) sono gli stessi dell'introduzione.
+  - Risparmio energetico (`power.js`, richiesta dell'utente come su Android): i modelli sul computer vanno in pausa, le
+    regole e il servizio online no. `engine()` è il motore scelto anche in pausa (ciò che ha già letto vale), `generator()`
+    quello a cui si possono fare domande; una domanda in corso si ferma con `EnginePaused`, che non è un errore, e finito il
+    risparmio si legge ciò che era rimasto indietro. Nessun browser dice alle pagine se il risparmio è acceso (proposta
+    ferma: w3c/battery, issue 9), quindi è una stima: 40 disegni di `requestAnimationFrame` a metà velocità e regolari
+    (`isHalfSpeed`; Chrome, Edge e Safari con il risparmio stanno sui 30 al secondo) o batteria al 20% o meno; in carica mai.
+    Si misura tornando su BCW, ogni minuto e prima di una domanda, mai mentre il modello lavora (lo schermo rallenta da
+    sé). Firefox non lascia capire nulla. "Riprendi lo stesso" ignora la stima finché non dice che il risparmio è finito
+    (`bcw.smart.ignoresPowerSaving`). Debug › Modello lo simula. Provato con prove finte (30 e 60 disegni al secondo,
+    batteria finta), non con un computer vero in risparmio.
   - Motore (`js/smart/engine/`): `SmartAssistant` (`model.smart`) usa il motore scelto (`EngineKind`: regole, questo
     computer, servizio), salva le risposte nella cache dell'account e non chiede due volte. Domande e limiti in
     `tuning.js`: sono uguali nelle tre versioni; cambiandole si cambia anche `cache`. Motore, servizio e consenso stanno in
@@ -448,6 +463,43 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     regole, modello di questo browser, risposta sincronizzata. Con un testo cambiato l'impronta non torna e la risposta
     non vale. Il formato è comune alle tre versioni: non cambiarlo da solo. Provato con il codice di BCW-api e due
     browser (stesso scenario di `SmartSyncTest` di Android), non con un account vero.
+- 4.2, tastiera e navigazione (solo web, richiesta dell'utente):
+  - `js/keyboard.js` ha la tabella `Shortcuts` (una voce per scorciatoia: tasti, titolo, pagine in cui vale), da cui vengono
+    sia i tasti (`shortcutFor`, un solo ascoltatore in `app.js`, sezione "Tastiera") sia il foglio di `?`
+    (`views/shortcuts.js`) sia i suggerimenti dei pulsanti (`withShortcut`): una scorciatoia nuova si aggiunge lì.
+    Layout: caratteri e lettere si riconoscono da `event.key`, mai dalla posizione (`?` è Maiusc+' in Italia e Maiusc+/
+    negli Stati Uniti; con AltGr vale), le cifre da `event.code` perché Maiusc e Option le cambiano. Prove in
+    `test/keyboard.test.js` (italiano, americano, tedesco, francese, Mac): aggiungere lì i casi nuovi.
+  - Scrivendo in un campo valgono solo le scorciatoie con `typing`, con un foglio o un menu aperto solo quelle con
+    `overlay`. Sul Mac Option + una lettera scrive un carattere: si guarda anche `event.code`.
+  - Fuoco: `FocusKeeper` ricorda chi ha aperto un foglio o un menu e glielo rende alla chiusura; dentro, Tab non esce
+    (`trapTab`), nei menu e negli elenchi valgono ↑ ↓ Home Fine e la prima lettera (`menuKey`). Cambiando sezione da tastiera
+    il fuoco va alla `.page`. Il primo Tab degli schermi larghi è "Vai al contenuto".
+  - Giorno prima e dopo: `dayStage` (`components.js`) mette "Domani" (`.day-jump`) e le due frecce unite (`dayArrows`: 2 px
+    in mezzo, angoli interni `--r-s`) in `.day-nav`, fuori dalla pagina che scorre: durante la transizione restano fermi.
+    "Domani" c'è sempre, anche quando non serve (`gone` e `inert`: compare e sparisce al suo posto), così il titolo ha
+    sempre lo stesso spazio (`--nav-w`, misurato da `fitDayTitles`); se il titolo non ci sta resta solo l'icona
+    (`.short`). La pagina che esce sta in un livello sopra tutto (`axis-exit-layer`): `clearDayNav` le ritaglia via la zona
+    dei pulsanti, altrimenti il titolo ci passerebbe sopra. Vista settimana dell'Orario: gli stessi pulsanti nella barra
+    in alto.
+  - Menu (`positionMenu`): l'origine dell'animazione è il lato del pulsante che l'ha aperto, quindi il menu dell'account
+    parte dal suo angolo in alto a destra.
+  - Sezioni come pagine di Tu (richiesta dell'utente): tutte tranne Dashboard, Orario e Voti si aprono come `['you',
+    sezione]` (`rootStack`), con la freccia che riporta a Tu (`returnToYou`), anche dalla barra laterale, da un indirizzo
+    o da una scorciatoia. La voce scelta nella barra è un'altra cosa (`app.nav.current`): da Tu resta Tu, dalla barra è
+    quella toccata, se nella barra non c'è è Tu (`railEntry`). Sta anche in `history.state.section`, così ricaricando o
+    andando indietro nel browser non cambia (`stackKeyFor`). `sectionOf` dà la sezione di una pagina con un altro nome
+    (`study`, `forecast`).
+  - Barra laterale personalizzabile (richiesta dell'utente): `js/sidebar.js` è la logica (`{ groups: [{ id, items }], hidden }`,
+    prove in `test/sidebar.test.js`), `views/sidebar-settings.js` la pagina Impostazioni › Aspetto › Barra laterale ›
+    Personalizza (trascinando la maniglia o con ↑ e ↓ sulla maniglia, gruppi con le frecce, interruttori) e il menu contestuale
+    delle voci della barra. Dashboard e Tu si spostano ma non si nascondono (`canHide`); una sezione nascosta si apre
+    da Tu, dove Voti e Orario compaiono in "Fuori dalla barra laterale" solo se tolti. Vale solo da 840 px: la barra
+    dei telefoni ha sempre le sue quattro schede. Una sezione nuova si aggiunge a `sections-meta.js` e compare anche a chi ha già
+    una disposizione salvata, al suo posto di serie (`addMissing`).
+    `sidebarLayout` si sincronizza nella voce Aspetto (`null` = di serie); le app per iPhone e Android non lo conoscono e lo
+    lasciano sul server. "Ripristina l'aspetto di BCW" non lo tocca: ha il suo ripristino nella pagina. Provata con BCW-api in
+    locale e tre browser, non con un account vero.
 - Per provare usare "Prova la demo" (`js/demo.js`, dati deterministici generati nel browser); nell'Orario "Genera"
   crea la bozza dalle lezioni della demo. Per rivedere la prima apertura: cancellare `bcw.onboardingCompleted` (e gli
   account) dal `localStorage`; nelle prove automatiche impostarlo prima di aprire la pagina, con `bcw.lastRunVersion`

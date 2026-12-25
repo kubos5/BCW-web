@@ -31,6 +31,8 @@ const defaults = {
   roundedText: 'titles',
   // Solo in questo browser (non si sincronizza): la barra laterale c'è solo sul web.
   railDensity: 'normal',
+  // 4.2: le sezioni della barra laterale, spostate o nascoste (`js/sidebar.js`); `null` è quella di serie. Si sincronizza.
+  sidebarLayout: null,
   hideCompletedHomework: false,
   showUpcomingDays: true,
   collapsedSections: [],

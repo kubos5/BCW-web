@@ -1,5 +1,5 @@
 // Sezioni dell'app: le destinazioni principali (Dashboard, Orario, Voti, Tu) più le pagine che
-// su schermi stretti stanno dentro "Tu", con titolo, icona, colore e scorciatoia (la barra di
+// stanno dentro "Tu", con titolo, icona, colore e scorciatoia (la barra di
 // navigazione espansa degli schermi larghi). La ricerca non è una sezione: è la barra in cima
 // alla Dashboard sui telefoni e il campo nella barra in alto sugli schermi larghi.
 
@@ -61,6 +61,8 @@ export function sectionSubtitle(model, key) {
     case 'subjects': return `${model.subjects.length} materie`;
     case 'schoolbooks': return "Adozioni dell'anno in corso";
     case 'calendar': return 'Vacanze e giorni di lezione';
+    case 'grades': return 'Media, andamento e ultimi voti';
+    case 'timetable': return 'Le lezioni della settimana';
     case 'settings': return 'Medie, orario, promemoria, backup';
     default: return '';
   }

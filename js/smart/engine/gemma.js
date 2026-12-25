@@ -191,7 +191,11 @@ export class Gemma {
       write(STARTS, null);
       return text;
     } catch (error) {
-      if (signal?.aborted) signal.throwIfAborted();
+      if (signal?.aborted) {
+        // Fermato da BCW, non dal browser: non conta tra gli avvii andati male.
+        write(STARTS, null);
+        signal.throwIfAborted();
+      }
       this.unload();
       throw error instanceof EngineError ? error : new EngineError('Gemma non parte su questo computer.');
     } finally {
@@ -204,7 +208,7 @@ export class Gemma {
     this.unload();
     // Se il browser chiude la pagina mentre parte, succederebbe di nuovo a ogni apertura.
     const starts = Number(read(STARTS) ?? 0);
-    if (starts >= 2) throw new EngineError('Gemma ha fatto chiudere BCW due volte mentre partiva, e ora è fermo. Per riprovare scegli di nuovo "Su questo computer".');
+    if (starts >= 2) throw new EngineError('Gemma ha fatto chiudere BCW due volte mentre partiva, e ora è fermo. Per riprovare scegli di nuovo Gemma 4.');
     write(STARTS, starts + 1);
     const load = async (usesGPU) => {
       this.worker = newWorker();

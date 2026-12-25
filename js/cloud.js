@@ -11,6 +11,7 @@
 // dispositivi), l'orario non si carica né si scarica.
 
 import { BlobStore, fetchWithTimeout, loadConfig, normalizeProxyURL } from './api.js';
+import { isValidSidebar } from './sidebar.js';
 import { isValidReadings, mergeReadings } from './smart/engine/readings.js';
 import { MAX_SUBJECT_NAME } from './smart/names.js';
 import { TimetableStore } from './timetable.js';
@@ -179,7 +180,7 @@ export const SYNCED_PREFERENCES = [
   'titleAbbreviation', 'showsTimetableTab', 'plusAvatarStyle', 'absenceLimits',
   'smartEvents', 'eventCorrections', 'subjectNames', 'smartSummary', 'smartStudy', 'smartForecast', 'smartSearch', 'smartNotices',
   'studyDaysOff', 'studyLog', 'smartReadings',
-  'appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText',
+  'appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText', 'sidebarLayout',
 ];
 
 /**
@@ -189,13 +190,13 @@ export const SYNCED_PREFERENCES = [
  */
 export const SyncCategory = {
   settings: { id: 'settings', title: 'Impostazioni', subtitle: 'Voti, Dashboard e Orario', icon: 'tune' },
-  appearance: { id: 'appearance', title: 'Aspetto', subtitle: 'Colori, tema chiaro o scuro, angoli, animazioni e testo', icon: 'palette' },
+  appearance: { id: 'appearance', title: 'Aspetto', subtitle: 'Colori, tema chiaro o scuro, angoli, animazioni, testo e barra laterale', icon: 'palette' },
   homework: { id: 'homework', title: 'Compiti fatti', subtitle: 'Compiti segnati come fatti', icon: 'checkCircle' },
   smart: { id: 'smart', title: 'Risposte del modello', subtitle: 'Quello che ha capito degli avvisi, senza i loro testi', icon: 'sparkles' },
   timetable: { id: 'timetable', title: 'Orario', subtitle: 'Eventi, colori, note e file di ogni account abbinato', icon: 'timetable' },
 };
 
-const APPEARANCE_KEYS = new Set(['appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText']);
+const APPEARANCE_KEYS = new Set(['appearance', 'accentColor', 'colorStyle', 'contrast', 'corners', 'motion', 'roundedText', 'sidebarLayout']);
 
 /** La voce di un'impostazione sincronizzata; quelle nuove o sconosciute stanno in Impostazioni. */
 export function syncCategoryOf(key) {
@@ -249,6 +250,8 @@ const validators = {
   colorStyle: oneOf('tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'rainbow', 'fruitSalad'),
   contrast: oneOf('standard', 'medium', 'high'),
   corners: oneOf('square', 'standard', 'round'),
+  // La disposizione della barra laterale (4.2, solo web): le app conservano sul server ciò che non conoscono.
+  sidebarLayout: isValidSidebar,
   motion: oneOf('expressive', 'standard', 'reduced'),
   roundedText: oneOf('titles', 'all', 'none'),
 };

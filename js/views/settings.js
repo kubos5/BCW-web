@@ -25,9 +25,11 @@ import { SupportTopic, supportURL, loginErrorBox } from '../support.js';
 import { reminderPreview } from '../notification-previews.js';
 import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
 import { DebugOverrides } from '../debug.js';
+import { hasKeyboard } from '../keyboard.js';
 import { debugPane, debugActions } from './debug-menu.js';
 import { modelSubpanes } from './debug-model.js';
-import { smartPane, smartSettingsActions } from './smart-settings.js';
+import { sidebarPane, sidebarSettingsActions } from './sidebar-settings.js';
+import { smartPane, smartSettingsActions, smartSubpanes } from './smart-settings.js';
 
 import { VERSION, Updates } from '../updates.js';
 
@@ -117,7 +119,7 @@ function appearancePane(ctx) {
   ], {
     header: "Colore d'accento",
     footer: 'Tutti i colori di BCW nascono da quello scelto, con i colori dinamici di Material 3. Materie, voti e assenze tengono i loro colori.',
-  }) + railDensitySection(ctx) + section([
+  }) + sidebarSection(ctx) + section([
     row('Angoli', select(Object.entries(Corners), p.get('corners'), 'pref-corners', { label: 'Angoli' }), { iconName: 'corners' }),
     row('Animazioni', select(Object.entries(Motion), p.get('motion'), 'pref-motion', { label: 'Animazioni' }), { iconName: 'motion' }),
     row('Caratteri arrotondati', select(Object.entries(RoundedText), p.get('roundedText'), 'pref-rounded-text', { label: 'Caratteri arrotondati' }), { iconName: 'textStyle' }),
@@ -129,14 +131,19 @@ function appearancePane(ctx) {
 }
 
 /**
- * Spaziatura delle voci della barra laterale (solo web, 4.0.1): c'è solo sugli schermi larghi, dove
- * la barra si vede accanto alle Impostazioni e cambia subito.
+ * Barra laterale (solo web): la spaziatura delle voci (4.0.1) e quali sezioni ci sono, in che ordine (4.2,
+ * `sidebar-settings.js`). C'è solo sugli schermi larghi, dove la barra si vede accanto alle Impostazioni e
+ * cambia subito.
  */
-function railDensitySection(ctx) {
+function sidebarSection(ctx) {
   if (!ctx.wide) return '';
   return section([
     row('Spaziatura', select(Object.entries(RailDensity), ctx.prefs.get('railDensity'), 'pref-rail-density', { label: 'Spaziatura della barra laterale' }), { iconName: 'densityMedium' }),
-  ], { header: 'Barra laterale', footer: 'Quanto sono vicine le sezioni nella barra a sinistra. Vale solo per questo browser.' });
+    listItem({
+      title: 'Personalizza', subtitle: 'Sposta e nascondi le sezioni', action: 'settings-sub', params: { pane: 'sidebar' }, cls: 'form-row',
+      leading: `<span class="form-icon">${icon('sideNavigation')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }),
+    }),
+  ], { header: 'Barra laterale', footer: 'La spaziatura vale solo per questo browser.' });
 }
 
 function dataSection() {
@@ -197,9 +204,9 @@ function plusSection(ctx) {
   });
 }
 
-/** Rivedere l'introduzione (3.3, come nell'app). */
+/** Rivedere l'introduzione (3.3, come nell'app) e, con una tastiera, le scorciatoie (4.2). */
 function onboardingSection() {
-  return section([buttonRow("Rivedi l'introduzione", 'ob-replay', 'sparkles')]);
+  return section([buttonRow("Rivedi l'introduzione", 'ob-replay', 'sparkles'), hasKeyboard() ? buttonRow('Scorciatoie da tastiera', 'shortcuts', 'keyboard') : '']);
 }
 
 /**
@@ -541,7 +548,7 @@ const panes = {
   general: { title: 'Generale', icon: 'gear', tint: 'var(--on-surface-variant)', render: generalPane },
   appearance: { title: 'Aspetto', icon: 'palette', tint: 'var(--tertiary)', render: appearancePane },
   // 4.2: ciò che BCW ricava dai testi del registro, con le regole o con un modello.
-  smart: { title: 'Funzioni intelligenti', icon: 'sparkles', tint: 'var(--subject-6)', render: (ctx) => smartPane(ctx, { section, toggleRow }) },
+  smart: { title: 'Funzioni intelligenti', icon: 'sparkles', tint: 'var(--subject-6)', render: smartPane },
   grades: { title: 'Voti', icon: 'graduationCap', tint: 'var(--subject-1)', render: gradesPane },
   dashboard: { title: 'Dashboard', icon: 'dashboard', tint: 'var(--primary)', render: dashboardPane },
   timetable: { title: 'Orario', icon: 'timetable', tint: 'var(--subject-3)', render: timetablePane },
@@ -561,6 +568,8 @@ const paneVisible = (key) => key !== 'debug' || DebugOverrides.menuVisible;
  */
 const subpanes = {
   reminders: { title: 'Promemoria', parent: 'notifications', render: remindersPane },
+  sidebar: { title: 'Barra laterale', parent: 'appearance', render: sidebarPane },
+  ...smartSubpanes,
   ...modelSubpanes({ row, toggleRow, valueRow }),
 };
 const subpane = (key) => (Object.hasOwn(subpanes, key ?? '') && paneVisible(subpanes[key].parent) ? subpanes[key] : null);
@@ -614,6 +623,7 @@ export const settings = {
   actions: {
     ...debugActions,
     ...smartSettingsActions,
+    ...sidebarSettingsActions,
     'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },
     'settings-pane': (ctx, el) => {
       const s = ctx.state('settings', {});

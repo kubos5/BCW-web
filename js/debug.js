@@ -1,7 +1,7 @@
 // Le prove del menu di debug (Impostazioni › Debug, 4.1, come `DebugOverrides` dell'app e di BCW per
 // Android). Cambiano come BCW si mostra, non i dati: niente arriva a Classeviva o al server BCW.
-// Restano in questo browser solo la voce del menu e BCW+ simulata; ora simulata e rete valgono finché
-// la pagina resta aperta, così una rete "spenta" o un'ora finta non restano per sbaglio.
+// Restano in questo browser solo la voce del menu e BCW+ simulata; ora simulata, rete e risparmio
+// energetico valgono finché la pagina resta aperta, così una rete "spenta" o un'ora finta non restano per sbaglio.
 
 const MENU_KEY = 'bcw.debug.menuVisible';
 const PLUS_KEY = 'bcw.debug.plus';
@@ -46,6 +46,8 @@ export const DebugOverrides = {
   /** L'orario fa come se fosse questo minuto del giorno (evento in corso, card "Adesso", linea dell'ora). */
   nowMinute: null,
   network: 'normal',
+  /** Il computer fa come se fosse in risparmio energetico: i modelli locali vanno in pausa (4.2). */
+  powerSaving: false,
   /** La demo è un account genitore, per provare le giustificazioni online (4.1, come `-BCWDemoParent` dell'app). */
   demoParent: load(DEMO_PARENT_KEY) === '1',
 
@@ -74,7 +76,7 @@ export const DebugOverrides = {
 
   /** Qualche prova è attiva (per l'avviso in cima al menu). */
   get isActive() {
-    return this.plus !== 'automatic' || this.nowMinute != null || this.network !== 'normal' || this.demoParent;
+    return this.plus !== 'automatic' || this.nowMinute != null || this.network !== 'normal' || this.powerSaving || this.demoParent;
   },
 
   /** Toglie tutte le prove (il menu resta). */
@@ -82,6 +84,7 @@ export const DebugOverrides = {
     this.setPlus('automatic');
     this.nowMinute = null;
     this.network = 'normal';
+    this.powerSaving = false;
     this.setDemoParent(false);
   },
 

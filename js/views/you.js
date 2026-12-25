@@ -1,12 +1,14 @@
 // "Tu": profilo centrato (come la pagina dell'account Google), statistiche collegate, ciò che
 // aspetta l'utente e tutte le altre funzioni in liste segmentate. Le Impostazioni si aprono
-// dall'ingranaggio in alto. Su schermi larghi le funzioni sono anche nella barra di navigazione.
+// dall'ingranaggio in alto. Su schermi larghi le funzioni sono anche nella barra di navigazione, che si
+// può personalizzare: qui ci sono sempre tutte.
 
 import { avatar, statTile, iconBadge, pill, listGroup, listItem, gradeColorValue } from '../components.js';
 import { icon } from '../icons.js';
 import { logo } from '../logo.js';
 import { esc, fmt, GradeFormat, nameCased } from '../util.js';
 import { sections, sectionGroups, sectionSubtitle, sectionBadge, visibleSections } from './sections-meta.js';
+import { sidebarSections, turnedOffIn } from '../sidebar.js';
 import { isPlusSupporter, plusEmblem, plusRing, plusRingPad } from '../plus.js';
 
 export const you = {
@@ -17,7 +19,11 @@ export const you = {
     const footer = `<div class="page-footer">${logo()}<strong>Better ClasseViVa</strong>
       ${model.lastUpdated ? `<span>Aggiornato alle ${fmt.time(model.lastUpdated)}</span>` : ''}
       ${model.isDemo ? '<span>Modalità demo: i dati sono di esempio.</span>' : ''}</div>`;
-    const groups = sectionGroups.slice(1).map((group) => listGroup(visibleSections(model, group).map((key) => menuRow(ctx, key)), { header: group.title }));
+    // Le schede principali tolte dalla barra laterale (4.2) si aprono da qui, come le altre sezioni.
+    const shown = sidebarSections(ctx.prefs);
+    const outside = ctx.wide ? sectionGroups[0].sections.filter((key) => !shown.includes(key) && !turnedOffIn(ctx.prefs, key)) : [];
+    const groups = [listGroup(outside.map((key) => menuRow(ctx, key)), { header: 'Fuori dalla barra laterale' }),
+      ...sectionGroups.slice(1).map((group) => listGroup(visibleSections(model, group).map((key) => menuRow(ctx, key)), { header: group.title }))];
     // Sugli schermi larghi l'ingranaggio è già nella barra in alto.
     const actions = ctx.wide ? [] : [{ icon: 'gear', label: 'Impostazioni', action: 'open-settings' }];
 
@@ -43,10 +49,9 @@ export const you = {
   },
 
   actions: {
-    'open-section': (ctx, el) => {
-      if (ctx.wide && sections[el.dataset.section]) ctx.selectSection(el.dataset.section);
-      else ctx.navigate(el.dataset.section);
-    },
+    // Le sezioni sono pagine di Tu, anche quelle che hanno una voce nella barra laterale (4.2): la freccia
+    // riporta qui e nella barra resta scelta Tu.
+    'open-section': (ctx, el) => ctx.navigate(el.dataset.section),
     'profile-spin': (ctx) => {
       const s = ctx.state('you', { turns: 0 });
       s.turns += 1;
