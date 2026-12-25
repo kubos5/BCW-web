@@ -8,6 +8,7 @@ import {
 } from '../components.js';
 import { data } from '../dom.js';
 import { icon } from '../icons.js';
+import { smartLockedPage } from '../plus.js';
 import { shape } from '../shapes.js';
 import { smartCaption } from '../smart/agenda.js';
 import { FORECAST_MINIMUM } from '../smart/forecast.js';
@@ -156,6 +157,7 @@ export const study = {
 
   render(ctx) {
     const { model } = ctx;
+    if (!model.plus.isUnlocked) return smartLockedPage(this.title);
     const test = model.agenda.find((e) => String(e.id) === ctx.route.param);
     const { state: s } = ctx.pageState(STUDY, () => ({ lessons: null, error: null, showsAll: false, search: 'video' }));
     const page = (body) => ({ title: 'Cosa studiare', body: `<div class="stack gap-24">${body}</div>`, narrow: true, refresh: () => model.refreshAll() });
@@ -260,6 +262,7 @@ export const studyPlan = {
 
   render(ctx) {
     const { model, prefs } = ctx;
+    if (!model.plus.isUnlocked) return smartLockedPage(this.title);
     const plan = model.studyPlan;
     const page = { title: 'Piano di studio', refresh: () => model.refreshAll(), bottomInset: true };
     if (!plan.tests.length) return { ...page, body: emptyState('Nessuna verifica in arrivo', 'target', 'Quando un docente ne segna una, BCW distribuisce lo studio nei giorni prima.') };
@@ -344,6 +347,7 @@ export const forecast = {
 
   render(ctx) {
     const { model } = ctx;
+    if (!model.plus.isUnlocked) return smartLockedPage(this.title);
     const [subject, period] = (ctx.route.param ?? '').split('_').map((x) => (/^-?\d+$/.test(x) ? Number(x) : null));
     const { state: s } = ctx.pageState(FORECAST, { grades: false, tests: false });
     const report = forecastReport(model, subject, period ?? null);

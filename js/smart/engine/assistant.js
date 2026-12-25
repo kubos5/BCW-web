@@ -168,10 +168,10 @@ export class SmartAssistant {
 
   /**
    * Il motore scelto e pronto, se la domanda (`task`) non è spenta nel menu di debug. Anche in pausa: ciò che ha già letto
-   * vale sempre. Per fargli domande c'è `generator()`.
+   * vale sempre. Per fargli domande c'è `generator()`. Senza BCW+, dove serve, lavorano solo le regole.
    */
   engine(task = null) {
-    if (task && SmartDebug.isOff(task)) return null;
+    if (!this.model.preferences.isPlusUnlocked() || (task && SmartDebug.isOff(task))) return null;
     if (this.testGenerator) return this.testGenerator;
     if (this.chosen === 'device') return this.gemma.isReady ? this.gemma : null;
     return this.chosen === 'cloud' && this.hasConsent ? new CloudModel(this.service) : null;

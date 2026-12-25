@@ -117,11 +117,11 @@ const ORDER = Object.keys(STEPS);
 
 /**
  * I passaggi che si vedono: l'orario dalle lezioni solo con la scheda Orario, un account e se un
- * orario non c'è già.
+ * orario non c'è già; il modello serve alle funzioni intelligenti, quindi solo se si possono usare.
  */
 function visibleSteps(ctx) {
   const ob = ctx.app.onboarding;
-  return ORDER.filter((step) => step !== 'timetable' || (timetableAllowed(ctx) && !ob?.hasTimetable));
+  return ORDER.filter((step) => (step !== 'timetable' || (timetableAllowed(ctx) && !ob?.hasTimetable)) && (step !== 'model' || ctx.model.plus.isUnlocked));
 }
 
 const timetableAllowed = (ctx) => ctx.prefs.showsTimetableTab && ctx.model.phase === 'signedIn';
@@ -723,13 +723,21 @@ function newsChoicesSheet() {
 
 // MARK: - Funzioni intelligenti (4.2)
 
-/** Ciò che BCW fa da sola leggendo il registro: un esempio che cambia con gli interruttori, e le funzioni una per una. */
+/**
+ * Ciò che BCW fa da sola leggendo il registro: un esempio che cambia con gli interruttori, e le funzioni una per una.
+ * Fanno parte di BCW+: dove serve e non c'è si vedono, e si può scoprire BCW+ o andare avanti (come nelle app).
+ */
 function smartPage(ctx) {
   const p = ctx.prefs;
-  return stepParts('BCW ti dà una mano', 'Legge quello che scrivono i docenti e lo mette in ordine per te. Spegni ciò che non ti serve.',
-    stagger(1, `${smartReadingPreview({ events: p.smartEvents, summary: p.smartSummary })}<p class="ob-sample-note">Dati di esempio, non veri.</p>`)
-      + stagger(2, listGroup(SMART_FEATURES.map(({ key, icon: iconName, title, detail }) => toggleRow(title, p.get(key), 'pref-smart', { iconName, subtitle: detail, params: { key } })))),
-    nextButton());
+  const locked = !ctx.model.plus.isUnlocked;
+  return stepParts('BCW ti dà una mano', `Legge quello che scrivono i docenti e lo mette in ordine per te. ${locked ? 'Queste funzioni fanno parte di BCW+.' : 'Spegni ciò che non ti serve.'}`,
+    stagger(1, `${smartReadingPreview({ events: locked || p.smartEvents, summary: locked || p.smartSummary })}<p class="ob-sample-note">Dati di esempio, non veri.</p>`)
+      + stagger(2, listGroup(SMART_FEATURES.map(({ key, icon: iconName, title, detail }) => (locked
+        ? listItem({ title, subtitle: detail, cls: 'form-row', leading: `<span class="form-icon">${icon(iconName)}</span>` })
+        : toggleRow(title, p.get(key), 'pref-smart', { iconName, subtitle: detail, params: { key } }))))),
+    locked
+      ? `${button('Scopri BCW+', { action: 'plus-sheet', iconName: 'lock', style: 'filled', cls: 'm wide' })}<button class="btn text s wide" data-action="ob-next">Continua senza</button>`
+      : nextButton());
 }
 
 /**
@@ -1286,7 +1294,10 @@ function setupPage(ctx) {
     stagger(1, generationFields(ctx, GEN_ID, g))
       + (modelIsArriving(ctx) && !ctx.model.smart.canWrite ? '<p class="list-footer">Gemma 4 si sta ancora scaricando: per ora l\'orario lo ricava BCW con le regole.</p>' : '')
       + errorBox(ob.genError),
-    `<button class="btn filled m wide" data-action="ob-generate"${ob.generating ? ' disabled' : ''}>${ob.generating ? loadingIndicator({ size: 'small' }) : icon('wand')}<span>Crea l'anteprima</span></button>
+    `${ctx.model.plus.isUnlocked
+      ? `<button class="btn filled m wide" data-action="ob-generate"${ob.generating ? ' disabled' : ''}>${ob.generating ? loadingIndicator({ size: 'small' }) : icon('wand')}<span>Crea l'anteprima</span></button>`
+      // L'orario richiede BCW+, dove serve (come nelle app).
+      : button("Crea l'anteprima", { action: 'plus-sheet', iconName: 'lock', style: 'filled', cls: 'm wide' })}
     <button class="btn text s wide" data-action="ob-next">Lo farò dopo</button>`);
 }
 

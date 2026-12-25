@@ -23,7 +23,8 @@ import { proxySheet } from './login.js';
 import { BCWServer, SyncCategory } from '../cloud.js';
 import { SupportTopic, supportURL, loginErrorBox } from '../support.js';
 import { reminderPreview } from '../notification-previews.js';
-import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
+import { PLUS_PRICE, PLUS_SUMMARY, announcesPlus, loadPlusOffer, plusBanner, plusRow } from '../plus.js';
+import { plusAvatarRow } from './plus.js';
 import { DebugOverrides } from '../debug.js';
 import { hasKeyboard } from '../keyboard.js';
 import { debugPane, debugActions } from './debug-menu.js';
@@ -183,25 +184,33 @@ function aboutSection(ctx) {
 }
 
 /**
- * BCW+ (4.0.1): sul web per ora tutto è sbloccato, come in BCW per Android; il banner delle
- * Impostazioni e l'avviso dell'Orario si rimostrano da qui.
+ * BCW+: lo stato o l'acquisto, l'immagine profilo di chi ce l'ha, il banner delle Impostazioni e l'avviso
+ * dell'Orario da rimostrare. In una copia propria di BCW dice che è tutto sbloccato.
  */
 function plusSection(ctx) {
   const p = ctx.prefs;
-  const supporter = isPlusSupporter();
+  const { plus } = ctx.model;
+  loadPlusOffer(ctx);
+  let title = null;
+  if (plus.active) title = 'BCW+ è attiva';
+  else if (plus.isRequired) title = plus.canBuy ? 'Acquista BCW+' : 'Scopri BCW+';
+  let footer = PLUS_SUMMARY;
+  if (plus.simulates) footer = 'BCW+ simulata dal menu di debug.';
+  else if (plus.active) footer = `Legata all'account BCW ${ctx.model.cloudUser?.username ?? ''}: la ritrovi in ogni browser in cui entri con quello.`;
+  else if (plus.isSelfHosted) footer = "In questa copia di BCW è tutto sbloccato, anche orario e funzioni intelligenti. BCW+ serve solo sul sito ufficiale e nelle app degli store.";
+  else if (announcesPlus(plus)) footer = `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco orario e funzioni intelligenti la richiederanno: è un pagamento unico di ${PLUS_PRICE}, come nelle app.`;
   return section([
-    toggleRow('Mostra il banner nelle Impostazioni', p.showsPlusBanner, 'pref-plus-banner', { iconName: 'globe' }),
-    toggleRow("Mostra l'avviso nell'Orario", p.showsTimetablePlusNotice, 'pref-plus-notice', { iconName: 'workspacePremium' }),
-    // L'avatar in cima a Tu con BCW+ (4.1, come nell'app): sul web solo con BCW+ simulata.
-    supporter ? row('Immagine profilo', select(Object.entries(PlusAvatarStyle), p.plusAvatarStyle, 'pref-plus-avatar', { label: 'Immagine profilo' }), { iconName: 'person', subtitle: 'In Tu' }) : '',
+    title ? listItem({
+      title, subtitle: plus.active ? 'Grazie per il supporto' : `Pagamento unico di ${PLUS_PRICE}`, action: 'plus-sheet', cls: 'form-row',
+      leading: `<span class="form-icon">${icon('workspacePremium')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }),
+    }) : '',
+    plus.active ? plusAvatarRow(ctx) : '',
+    // L'invito all'acquisto resta, come nelle app.
+    plus.isUnlocked ? toggleRow('Mostra il banner nelle Impostazioni', p.showsPlusBanner, 'pref-plus-banner', { iconName: 'globe' }) : '',
+    plus.active || !announcesPlus(plus) ? '' : toggleRow("Mostra l'avviso nell'Orario", p.showsTimetablePlusNotice, 'pref-plus-notice', { iconName: 'timetable' }),
     // Il menu di debug, di serie nascosto (4.1): la voce va in fondo alle Impostazioni.
     toggleRow('Mostra il menu di debug', DebugOverrides.menuVisible, 'debug-menu-visible', { iconName: 'tune', subtitle: 'In fondo alle Impostazioni' }),
-  ], {
-    header: 'BCW+',
-    footer: supporter
-      ? "BCW+ simulata dal menu di debug: Tu mostra l'immagine profilo di chi ha BCW+ nell'app."
-      : `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco l'orario richiederà BCW+, un pagamento unico di ${PLUS_PRICE}, come nell'app per iPhone e iPad.`,
-  });
+  ], { header: 'BCW+', footer });
 }
 
 /** Rivedere l'introduzione (3.3, come nell'app) e, con una tastiera, le scorciatoie (4.2). */
@@ -256,7 +265,9 @@ function dashboardPane(ctx) {
       return row(title, select(Object.entries(DashboardMode).map(([k, v]) => [k, v.title]), p.dashboardModeFor(desktop), 'pref-dashboard-mode',
         { label: title, params: { desktop: desktop ? '1' : '' } }), { subtitle: desktop === ctx.wide ? 'In uso ora' : null });
     }),
-    toggleRow('Riassunto della giornata', p.smartSummary, 'pref-smart', { subtitle: 'Verifiche, compiti, eventi e voti in poche frasi', params: { key: 'smartSummary' } }),
+    ctx.model.plus.isUnlocked
+      ? toggleRow('Riassunto della giornata', p.smartSummary, 'pref-smart', { subtitle: 'Verifiche, compiti, eventi e voti in poche frasi', params: { key: 'smartSummary' } })
+      : plusRow('Riassunto della giornata'),
     toggleRow('Mostra "Nei prossimi giorni"', p.showUpcomingDays, 'pref-upcoming'),
   ], {
     header: 'Dashboard',
@@ -269,12 +280,13 @@ function timetablePane(ctx) {
   const p = ctx.prefs;
   const hasOwner = store.owner != null;
   const synced = ctx.model.isCloud && p.syncs('timetable');
-  return section([
+  const tab = section([
     toggleRow('Mostra la scheda Orario', p.showsTimetableTab, 'pref-tt-tab', { iconName: 'timetable' }),
   ], {
     header: 'Scheda',
     footer: `Nascosta, la scheda sparisce dalla barra, ma l'orario resta${synced ? ' e si sincronizza' : ''}. Per riaverla torna qui.`,
-  }) + section([
+  });
+  const options = section([
     row('Allineamento', select(Object.values(Alignment).map((a) => [a.id, a.shortTitle]), store.alignment, 'tt-alignment', { label: 'Allineamento' }), { iconName: Alignment[store.alignment].icon }),
     toggleRow('Mostra le verifiche nella lista', p.timetableShowsTests, 'pref-tt-tests', { iconName: 'test' }),
   ], {
@@ -301,6 +313,12 @@ function timetablePane(ctx) {
     header: "Da un'altra app",
     footer: "Gli orari esportati da Class Timetable (file .timetable), con i loro colori se vuoi. Prima di importarlo vedi un'anteprima.",
   }) + `<input type="file" id="ct-import-input" hidden data-change="ct-import-file">` + timetableSyncSection(ctx);
+  if (ctx.model.plus.isUnlocked) return tab + options;
+  // Senza BCW+, dove serve, restano l'invito, la scheda e un backup di ciò che c'è già: è dell'utente. Il resto si
+  // vede ma non si usa (come nelle app).
+  return section([plusRow("L'orario richiede BCW+", 'Scopri BCW+')], { footer: PLUS_SUMMARY }) + tab
+    + (store.isEmpty ? '' : section([buttonRow("Esporta un backup dell'orario", 'tt-export', 'upload')], { header: 'Il tuo orario', footer: 'Quello che hai creato resta salvato: con BCW+ lo ritrovi com\'era.' }))
+    + `<div class="locked-options" inert>${options}</div>`;
 }
 
 function timetableSyncSection(ctx) {
@@ -339,7 +357,9 @@ function syncCategoryRow(ctx, category, { title = category.title, iconName = cat
  * si sincronizzano, scelte per questo browser.
  */
 function syncChoicesSection(ctx) {
-  return section(Object.values(SyncCategory).map((category) => syncCategoryRow(ctx, category)), {
+  // Le risposte del modello servono solo alle funzioni intelligenti.
+  const categories = Object.values(SyncCategory).filter((category) => category !== SyncCategory.smart || ctx.model.plus.isUnlocked);
+  return section(categories.map((category) => syncCategoryRow(ctx, category)), {
     header: 'Da sincronizzare',
     footer: "Vale solo per questo browser: una voce spenta non cambia sugli altri. Riaccendendola arrivano i valori dell'account BCW; per l'orario vince il lato cambiato nel frattempo.",
   });
@@ -624,7 +644,6 @@ export const settings = {
     ...debugActions,
     ...smartSettingsActions,
     ...sidebarSettingsActions,
-    'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },
     'settings-pane': (ctx, el) => {
       const s = ctx.state('settings', {});
       s.pane = el.dataset.value;
@@ -1020,6 +1039,7 @@ function cloudDeleteSheet() {
         size: 'medium',
         body: `<div class="stack gap-14 sheet-pad">
           <p class="body-text">Verranno eliminati l'account BCW ${esc(ctx.model.cloudUser?.username ?? '')}, gli abbinamenti con gli account Classeviva, le impostazioni sincronizzate e gli orari salvati sul server, con i loro file. Da questo browser spariranno gli account abbinati.</p>
+          ${ctx.model.plus.isConfirmed ? '<p class="body-text"><strong>Perderai anche BCW+.</strong> Per tenerla, prima spostala: da un altro account BCW apri BCW+ e scegli "Recupera BCW+ da un altro account".</p>' : ''}
           <input class="text-input" type="password" autocomplete="current-password" placeholder="Password dell'account BCW" value="${esc(s.password)}" data-input="cloud-delete-input">
           ${s.error ? loginErrorBox(s.error) : ''}
           <button class="btn danger m wide" data-action="cloud-delete-confirm"${s.loading ? ' disabled' : ''}>${s.loading ? spinner() : "<span>Elimina l'account BCW</span>"}</button>

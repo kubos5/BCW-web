@@ -8,12 +8,15 @@ const PLUS_KEY = 'bcw.debug.plus';
 const DEMO_PARENT_KEY = 'bcw.debug.demoParent';
 
 /**
- * BCW+ sul web: di serie tutto è sbloccato e BCW+ non si compra. "Con BCW+" mostra ciò che vede chi
- * l'ha acquistata nell'app (l'emblema in Tu e "Immagine profilo" in Generale › BCW+).
+ * BCW+ (come nell'app: Build GitHub, App Store senza e con BCW+). "Questa copia" è lo stato vero; le altre due
+ * fanno come il sito ufficiale (`edition.js`): senza BCW+, con orario e funzioni intelligenti bloccati e un
+ * pagamento finto, o con BCW+ acquistata. Sul sito ufficiale con BCW+ in vendita non valgono
+ * (`PlusAccount.simulates`): il menu di debug è di tutti.
  */
 export const DebugPlus = {
-  automatic: 'Web, tutto sbloccato',
-  supporter: 'Con BCW+ acquistata',
+  automatic: 'Questa copia',
+  sale: 'Sito ufficiale, senza BCW+',
+  supporter: 'Sito ufficiale, con BCW+',
 };
 
 /** Rete simulata per le richieste a Classeviva (anche nella demo). */
@@ -71,7 +74,10 @@ export const DebugOverrides = {
     save(DEMO_PARENT_KEY, this.demoParent ? '1' : null);
   },
 
-  /** Ha BCW+ acquistata (solo simulata: sul web BCW+ non si compra ancora). */
+  /** BCW+ è simulata, dove si può (`PlusAccount.simulates`). */
+  get simulatesPlus() { return this.plus !== 'automatic'; },
+
+  /** Simula chi ha BCW+. */
   get isSupporter() { return this.plus === 'supporter'; },
 
   /** Qualche prova è attiva (per l'avviso in cima al menu). */
