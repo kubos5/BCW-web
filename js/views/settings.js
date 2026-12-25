@@ -23,7 +23,8 @@ import { proxySheet } from './login.js';
 import { BCWServer, SyncCategory } from '../cloud.js';
 import { SupportTopic, supportURL, loginErrorBox } from '../support.js';
 import { reminderPreview } from '../notification-previews.js';
-import { PLUS_PRICE, PlusAvatarStyle, isPlusSupporter, plusBanner } from '../plus.js';
+import { PLUS_PRICE, loadPlusOffer, plusBanner } from '../plus.js';
+import { plusAvatarRow } from './plus.js';
 import { DebugOverrides } from '../debug.js';
 import { hasKeyboard } from '../keyboard.js';
 import { debugPane, debugActions } from './debug-menu.js';
@@ -183,25 +184,31 @@ function aboutSection(ctx) {
 }
 
 /**
- * BCW+ (4.0.1): sul web per ora tutto è sbloccato, come in BCW per Android; il banner delle
- * Impostazioni e l'avviso dell'Orario si rimostrano da qui.
+ * BCW+: lo stato o l'acquisto (se il server ufficiale la gestisce), l'immagine profilo di chi ce l'ha, il
+ * banner delle Impostazioni e l'avviso dell'Orario da rimostrare. Sul web per ora tutto è sbloccato.
  */
 function plusSection(ctx) {
   const p = ctx.prefs;
-  const supporter = isPlusSupporter();
+  const { plus } = ctx.model;
+  loadPlusOffer(ctx);
+  let title = null;
+  if (plus.active) title = 'BCW+ è attiva';
+  else if (plus.canBuy) title = 'Acquista BCW+';
+  else if (plus.isAvailable) title = 'Scopri BCW+';
+  let footer = `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco l'orario richiederà BCW+, un pagamento unico di ${PLUS_PRICE}, come nell'app per iPhone e iPad.`;
+  if (DebugOverrides.simulatesPlus) footer = 'BCW+ simulata dal menu di debug.';
+  else if (plus.active) footer = `Legata all'account BCW ${ctx.model.cloudUser?.username ?? ''}: la ritrovi in ogni browser in cui entri con quello.`;
   return section([
+    title ? listItem({
+      title, subtitle: plus.active ? 'Grazie per il supporto' : `Pagamento unico di ${PLUS_PRICE}`, action: 'plus-sheet', cls: 'form-row',
+      leading: `<span class="form-icon">${icon('workspacePremium')}</span>`, trailing: icon('chevronRight', { cls: 'trailing-icon' }),
+    }) : '',
+    plus.active ? plusAvatarRow(ctx) : '',
     toggleRow('Mostra il banner nelle Impostazioni', p.showsPlusBanner, 'pref-plus-banner', { iconName: 'globe' }),
-    toggleRow("Mostra l'avviso nell'Orario", p.showsTimetablePlusNotice, 'pref-plus-notice', { iconName: 'workspacePremium' }),
-    // L'avatar in cima a Tu con BCW+ (4.1, come nell'app): sul web solo con BCW+ simulata.
-    supporter ? row('Immagine profilo', select(Object.entries(PlusAvatarStyle), p.plusAvatarStyle, 'pref-plus-avatar', { label: 'Immagine profilo' }), { iconName: 'person', subtitle: 'In Tu' }) : '',
+    plus.active ? '' : toggleRow("Mostra l'avviso nell'Orario", p.showsTimetablePlusNotice, 'pref-plus-notice', { iconName: 'timetable' }),
     // Il menu di debug, di serie nascosto (4.1): la voce va in fondo alle Impostazioni.
     toggleRow('Mostra il menu di debug', DebugOverrides.menuVisible, 'debug-menu-visible', { iconName: 'tune', subtitle: 'In fondo alle Impostazioni' }),
-  ], {
-    header: 'BCW+',
-    footer: supporter
-      ? "BCW+ simulata dal menu di debug: Tu mostra l'immagine profilo di chi ha BCW+ nell'app."
-      : `Per ora sul web le funzioni di BCW+ sono sbloccate. Tra poco l'orario richiederà BCW+, un pagamento unico di ${PLUS_PRICE}, come nell'app per iPhone e iPad.`,
-  });
+  ], { header: 'BCW+', footer });
 }
 
 /** Rivedere l'introduzione (3.3, come nell'app) e, con una tastiera, le scorciatoie (4.2). */
@@ -624,7 +631,6 @@ export const settings = {
     ...debugActions,
     ...smartSettingsActions,
     ...sidebarSettingsActions,
-    'pref-plus-avatar': (ctx, el) => { if (PlusAvatarStyle[el.value]) ctx.prefs.set('plusAvatarStyle', el.value); },
     'settings-pane': (ctx, el) => {
       const s = ctx.state('settings', {});
       s.pane = el.dataset.value;
@@ -1020,6 +1026,7 @@ function cloudDeleteSheet() {
         size: 'medium',
         body: `<div class="stack gap-14 sheet-pad">
           <p class="body-text">Verranno eliminati l'account BCW ${esc(ctx.model.cloudUser?.username ?? '')}, gli abbinamenti con gli account Classeviva, le impostazioni sincronizzate e gli orari salvati sul server, con i loro file. Da questo browser spariranno gli account abbinati.</p>
+          ${ctx.model.plus.isConfirmed ? '<p class="body-text"><strong>Perderai anche BCW+.</strong> Per tenerla, prima spostala: da un altro account BCW apri BCW+ e scegli "Recupera BCW+ da un altro account".</p>' : ''}
           <input class="text-input" type="password" autocomplete="current-password" placeholder="Password dell'account BCW" value="${esc(s.password)}" data-input="cloud-delete-input">
           ${s.error ? loginErrorBox(s.error) : ''}
           <button class="btn danger m wide" data-action="cloud-delete-confirm"${s.loading ? ' disabled' : ''}>${s.loading ? spinner() : "<span>Elimina l'account BCW</span>"}</button>

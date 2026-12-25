@@ -88,9 +88,10 @@ export function debugPane(ctx, h) {
   }
   parts.push(section([
     row('BCW+', select(Object.entries(DebugPlus), d.plus, 'debug-plus', { label: 'BCW+' }), { iconName: 'workspacePremium' }),
+    buttonRow('Schermata di BCW+', 'plus-sheet', 'euro'),
   ], {
     header: 'BCW+',
-    footer: "Sul web BCW+ non si compra ancora e tutto è sbloccato. \"Con BCW+ acquistata\" mostra ciò che vede chi l'ha acquistata nell'app: l'emblema in Tu e \"Immagine profilo\" in Generale › BCW+. La scelta resta anche riaprendo BCW.",
+    footer: "\"In vendita\" mostra banner e schermate di acquisto con un pagamento finto (con un account BCW, come quello vero), \"Con BCW+ acquistata\" ciò che vede chi ce l'ha: l'emblema in Tu e \"Immagine profilo\" in Generale › BCW+. Non arriva nulla al server e la scelta resta anche riaprendo BCW.",
   }));
   parts.push(section([
     row('Introduzione da', select(ONBOARDING_STEPS, s.step, 'debug-step', { label: 'Introduzione da' }), { iconName: 'school' }),
@@ -161,7 +162,7 @@ function diagnostics(ctx) {
   const proxy = Proxy.isCustom ? 'personalizzato' : (Proxy.defaultFromConfig ? 'predefinito' : 'questo sito');
   const news = Object.keys(NewsKind).filter((kind) => p.newsEnabled(kind)).length;
   return [
-    `BCW web ${VERSION}${DebugOverrides.isSupporter ? ', BCW+ simulata' : ''}`,
+    `BCW web ${VERSION}${DebugOverrides.simulatesPlus ? ', BCW+ simulata' : ''}`,
     `Browser: ${systemDescription()}${isStandalone() ? ' (app installata)' : ''}`,
     `Finestra: ${window.innerWidth} × ${window.innerHeight}, ${ctx.wide ? 'layout largo' : 'layout del telefono'}`,
     `Accesso: ${accountKind(model)}`,

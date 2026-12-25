@@ -26,6 +26,8 @@ export const SupportTopic = {
   /** Accesso bloccato, sessione scaduta, regole di nome utente e password. */
   bcwLocked: 'account-bloccato',
   bcwServer: 'server-bcw',
+  /** Tutta la sezione di BCW+. */
+  plus: 'bcw-plus',
   /** Le notifiche arrivano in ritardo, o non arrivano. */
   lateNotifications: 'notifiche-ritardo',
 };

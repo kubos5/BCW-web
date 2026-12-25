@@ -8,11 +8,13 @@ const PLUS_KEY = 'bcw.debug.plus';
 const DEMO_PARENT_KEY = 'bcw.debug.demoParent';
 
 /**
- * BCW+ sul web: di serie tutto è sbloccato e BCW+ non si compra. "Con BCW+" mostra ciò che vede chi
- * l'ha acquistata nell'app (l'emblema in Tu e "Immagine profilo" in Generale › BCW+).
+ * BCW+ sul web: "Stato vero" è quello dell'account BCW. "In vendita" mostra le schermate di acquisto
+ * anche se il server non la vende ancora, con un pagamento finto; "Con BCW+" ciò che vede chi ce l'ha
+ * (l'emblema in Tu e "Immagine profilo" in Generale › BCW+).
  */
 export const DebugPlus = {
-  automatic: 'Web, tutto sbloccato',
+  automatic: 'Stato vero',
+  sale: 'In vendita, pagamento finto',
   supporter: 'Con BCW+ acquistata',
 };
 
@@ -71,7 +73,10 @@ export const DebugOverrides = {
     save(DEMO_PARENT_KEY, this.demoParent ? '1' : null);
   },
 
-  /** Ha BCW+ acquistata (solo simulata: sul web BCW+ non si compra ancora). */
+  /** BCW+ è simulata: non conta quella dell'account BCW. */
+  get simulatesPlus() { return this.plus !== 'automatic'; },
+
+  /** Simula chi ha BCW+. */
   get isSupporter() { return this.plus === 'supporter'; },
 
   /** Qualche prova è attiva (per l'avviso in cima al menu). */

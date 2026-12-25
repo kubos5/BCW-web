@@ -231,11 +231,11 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
 - 4.0.1 (in pari con l'app iOS 4.0/4.0.1; la 4.0.1 di iOS non aggiunge nulla, serviva per l'App Store). Versione in
   `js/updates.js` (`VERSION`, riesportata da `views/settings.js`); a ogni versione nuova cambiare anche la cache di `sw.js`.
   - BCW+ (`js/plus.js`): nell'app è un acquisto unico (2,99 €, `PLUS_PRICE`) per orario, attività in diretta e widget.
-    Sul web per ora non si compra e tutto è sbloccato (come BCW per Android): `plusBanner` in cima alle Impostazioni
+    Sul web per ora tutto è sbloccato, anche ora che si può comprare (vedi "BCW+ sul web"): `plusBanner` in cima alle Impostazioni
     (come "Build GitHub" dell'app e il banner di Android; nella colonna stretta degli schermi larghi i testi vanno sotto
     l'icona, container query) e `plusTimetableNotice` in cima all'Orario (non nella modifica né nella bozza). Si
     nascondono con la X (`showsPlusBanner`, `showsTimetablePlusNotice`, solo in questo browser) e si rimostrano da
-    Impostazioni › Generale › BCW+. Niente acquisto né orario bloccato finché l'utente non lo chiede.
+    Impostazioni › Generale › BCW+. Niente orario bloccato finché l'utente non lo chiede.
   - Spaziatura della barra laterale (solo web, richiesta dell'utente): `railDensity` (`RailDensity` in `theme.js`:
     Spaziosa = le voci di 56 px di prima, Normale = 44 px di serie, Compatta = 36 px), attributo `data-rail` su
     `<html>` (anche da `theme-boot.js`), variabili `--rail-*` in `.rail` (anche per la barra ridotta). Solo in questo
@@ -316,7 +316,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     (4 px), il contorno dell'elenco delle funzioni (4 px, `pathLength="1"`) e il bordo di BCW+ (`plusRing`). Un SVG
     più grande della sua cella non deve allargarla: `.ob-chip` ha `grid-template: 100% / 100%`. Le due orbite si
     sovrappongono: `.ob-ring` senza tocchi (`pointer-events: none`), le icone con.
-  - BCW+ in Tu: con BCW+ (sul web solo simulata dal menu di debug, `isPlusSupporter()`) l'avatar di Tu ha il bordo
+  - BCW+ in Tu: con BCW+ (`model.plus.active`) l'avatar di Tu ha il bordo
     (SVG in linea con margine intero, `plusRingPad`: la maschera di prima a densità 1 finiva spostata di mezzo pixel)
     che gira con il biscotto e l'emblema fermo con "BCW+" e "SBLOCCATO" (`plusEmblem` in `js/plus.js`); "Immagine
     profilo" in Generale › BCW+ (`plusAvatarStyle`: Emblema, Contorno, Semplice; sincronizzata come impostazione).
@@ -500,9 +500,36 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     `sidebarLayout` si sincronizza nella voce Aspetto (`null` = di serie); le app per iPhone e Android non lo conoscono e lo
     lasciano sul server. "Ripristina l'aspetto di BCW" non lo tocca: ha il suo ripristino nella pagina. Provata con BCW-api in
     locale e tre browser, non con un account vero.
+- BCW+ sul web (richiesta dell'utente, dicembre 2026; server: BCW-api 1.1.0, `src/plus.js`). Acquisto unico legato all'account
+  BCW; chi compra nell'app non ha bisogno dell'account BCW. Per ora non blocca nulla: il blocco dell'orario è un passo a
+  parte, da fare solo quando l'utente lo chiede, e chi compra oggi lo legge nella schermata.
+  - `js/plus-state.js`: `PlusAccount` (`model.plus`). `active` = `isConfirmed` (o simulata dal menu di debug); `isAvailable` =
+    il server ufficiale gestisce BCW+, `canBuy` = la vende sul web (`GET /`, `plus.stores`). `readConfirmation` controlla il JWS
+    ES256 con le chiavi di `js/plus-keys.js`: firma, `iss`, `sub` = id dell'account BCW, `product`, `exp`. Vale solo dal
+    server ufficiale (`BCWServer.isOfficial`): un server proprio potrebbe ripetere una conferma vera dando lo stesso id a
+    un altro account. Salvata in `bcw.cloud.plus`, rinnovata una volta al giorno; le risposte numerate (`requests`,
+    `applied`) evitano che una vecchia vinca, e contano solo per l'account che le ha chieste.
+    Quando l'orario si bloccherà conta `isConfirmed`, non `active`: il menu di debug è di tutti.
+  - `PLUS_PUBLIC_KEYS` vuoto = BCW+ spenta: niente richieste, niente acquisto, il banner di prima. Le chiavi pubbliche le stampa
+    `npm run plus:keys` di BCW-api (quella in uso e la riserva); la prova `test/plus.test.js` controlla che siano giuste.
+    Con le chiavi l'acquisto compare da solo appena il server vende sul web.
+  - Acquisto: `openCheckout()` → pagina di Stripe → `?plus=ok` o `?plus=annullato` (`takeCheckoutResult` in `app.js`). Il
+    pagamento aperto resta in `bcw.cloud.plusCheckout`: tornando su BCW da qualsiasi strada si controlla, e finché uno
+    pagato aspetta la conferma (`isLate`) non se ne apre un altro. `confirm()` chiede per circa 45 s. Chi torna in un browser
+    senza account BCW deve accedere (`returnedSignedOut`, `signedIn()`).
+  - `js/views/plus.js`: un foglio solo (`plusSheet`, `PLUS_SHEET`) che cambia con lo stato (acquisto, attesa, ritardo,
+    ringraziamento, dettagli, rimborso) e il recupero (`recoverSheet`). Si apre da solo con `plus.wantsSheet`
+    (`presentPlusIfNeeded`), mai sopra introduzione, blocco o altri fogli. L'accesso si apre sopra (`pushSheet`) e chiudendosi torna lì.
+  - Recupero: sposta solo BCW+, provando di avere lo stesso profilo Classeviva abbinato; mai accesso o password dell'altro
+    account BCW.
+  - Prove: `npm test`; nel browser con il codice di BCW-api, Stripe e Classeviva finti (acquisto, annullo, conferma in
+    ritardo, rimborso, ritorno senza account, recupero, server che non vende, chiavi vuote). Mai provata con Stripe vero né con
+    il server pubblicato. A mano: menu di debug › BCW+ › "In vendita, pagamento finto".
+  - `:focus-visible` metteva gli angoli a 0 ai fogli aperti da soli (`revert-layer`): il raggio del fuoco ha ora
+    specificità zero.
 - Per provare usare "Prova la demo" (`js/demo.js`, dati deterministici generati nel browser); nell'Orario "Genera"
   crea la bozza dalle lezioni della demo. Per rivedere la prima apertura: cancellare `bcw.onboardingCompleted` (e gli
   account) dal `localStorage`; nelle prove automatiche impostarlo prima di aprire la pagina, con `bcw.lastRunVersion`
   uguale a `VERSION` (altrimenti, se GitHub risponde, si aprono le note di rilascio). Il menu di debug (7 tocchi su
-  Impostazioni › Generale › Versione) apre l'introduzione da un passaggio e simula BCW+, l'ora, la rete e la demo
-  come genitore.
+  Impostazioni › Generale › Versione) apre l'introduzione da un passaggio e simula BCW+ (in vendita o acquistata), l'ora,
+  la rete e la demo come genitore.

@@ -42,7 +42,7 @@ const defaults = {
   timetableShowsNowCard: true,
   showsTimetableTab: true,
   // 4.1: l'immagine profilo in Tu con BCW+ (Emblema, Contorno, Semplice), sincronizzata come
-  // nell'app. Sul web si vede solo con BCW+ simulata dal menu di debug.
+  // nell'app. Conta solo con BCW+ (`model.plus.active`).
   plusAvatarStyle: 'emblem',
   // 4.1.2 (come BCW per Android): assenze consentite scelte a mano in Tu › Calendario, per account
   // (id dell'account o `demo` → giorni). Senza una scelta vale un quarto dei giorni di lezione. Si

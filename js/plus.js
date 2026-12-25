@@ -1,45 +1,75 @@
-// BCW+ sul web (4.0.1). Nell'app per iPhone e iPad BCW+ è un acquisto unico che sblocca orario,
-// attività in diretta, widget e, dalla 4.2, funzioni intelligenti; sul web per ora non si compra: come in BCW per Android tutte le
-// funzioni sono sbloccate. Arriverà presto anche qui per l'orario (2,99 €), quindi:
-// - in cima alle Impostazioni un banner (come "Build GitHub" dell'app e il banner di Android) dice
-//   che le funzioni sono sbloccate ma che tra poco non sarà più così;
-// - in cima alla scheda Orario un avviso piccolo dice che l'orario è ancora gratuito.
-// Si nascondono con la X e si rimostrano da Impostazioni › Generale › BCW+ (solo in questo browser,
-// come `showsPlusBanner` nell'app). Niente acquisto: verrà dopo.
+// BCW+ sul web: banner in cima alle Impostazioni, avviso in cima all'Orario ed emblema sull'avatar. Lo
+// stato (acquisto e conferma del server) è in `js/plus-state.js`, le schermate in `js/views/plus.js`.
+//
+// Nell'app per iPhone e iPad BCW+ è un acquisto unico che sblocca orario, attività in diretta, widget e
+// funzioni intelligenti. Sul web per ora tutto è sbloccato: BCW+ si può comprare con un account BCW (se
+// il server la vende) ma non serve ancora a nulla di più dell'immagine profilo, e i testi lo dicono.
+// Tra poco servirà per l'orario. Banner e avviso si nascondono con la X e si rimostrano da Impostazioni ›
+// Generale › BCW+ (solo in questo browser, come `showsPlusBanner` nell'app).
 
 import { icon } from './icons.js';
 import { outlineSVG, shape } from './shapes.js';
-import { DebugOverrides } from './debug.js';
 import { esc } from './util.js';
 
 /** Prezzo di BCW+ (lo stesso dell'App Store). */
 export const PLUS_PRICE = '2,99 €';
 
+/** Chiede una volta al server se vende BCW+, quando c'è da mostrarlo. */
+export function loadPlusOffer(ctx) {
+  const { plus } = ctx.model;
+  if (plus.isSupported && !plus.currentOffer) ctx.task('plus-offer', () => plus.loadOffer());
+}
+
+const closeButton = (action, label, cls) => `<button class="${cls}" data-action="${action}" aria-label="${label}" title="${label}">${icon('x')}</button>`;
+
 /**
- * Banner in cima alle Impostazioni: contenitore secondario con angoli ampi, una forma grande che
- * ruota piano sporgendo dall'angolo in basso a destra, l'icona in una forma, i testi e la X. Nella
- * colonna stretta delle Impostazioni degli schermi larghi i testi vanno sotto l'icona.
+ * Banner in cima alle Impostazioni, come nell'app: una forma grande che ruota piano sporgendo
+ * dall'angolo in basso a destra, l'icona in una forma, i testi e la X. Con BCW+ ringrazia, se è in
+ * vendita apre la schermata di BCW+, altrimenti avvisa che arriverà. Nella colonna stretta delle
+ * Impostazioni degli schermi larghi i testi vanno sotto l'icona.
  */
 export function plusBanner(ctx) {
   if (!ctx.prefs.showsPlusBanner) return '';
-  return `<section class="plus-banner" data-key="plus-banner" aria-label="BCW per il web">
-    <span class="plus-banner-deco big" aria-hidden="true">${shape('clover8Leaf')}</span>
-    <span class="plus-banner-deco small" aria-hidden="true">${shape('clover4Leaf')}</span>
-    <div class="plus-banner-body"><span class="plus-banner-art shaped" aria-hidden="true">${shape('cookie12Sided')}${icon('globe')}</span>
-      <span class="plus-banner-text"><strong>BCW per il web</strong>
-        <small>Per ora le funzioni di BCW+ sono sbloccate anche sul web, ma tra poco arriverà BCW+ e non sarà più così</small></span>
-      <button class="plus-banner-close" data-action="plus-banner-hide" aria-label="Nascondi il banner" title="Nascondi il banner">${icon('x')}</button></div>
+  loadPlusOffer(ctx);
+  const { plus } = ctx.model;
+  const banner = ({ kind, art, iconName, title, text, action, decorations }) => {
+    const content = `<span class="plus-banner-art shaped" aria-hidden="true">${shape(art)}${icon(iconName)}</span>
+      <span class="plus-banner-text"><strong>${esc(title)}</strong><small>${esc(text)}</small></span>`;
+    return `<section class="plus-banner ${kind}" data-key="plus-banner" aria-label="${esc(title)}">
+    <span class="plus-banner-deco big" aria-hidden="true">${shape(decorations[0])}</span>
+    <span class="plus-banner-deco small" aria-hidden="true">${shape(decorations[1])}</span>
+    <div class="plus-banner-body">${content}${closeButton('plus-banner-hide', 'Nascondi il banner', 'plus-banner-close')}</div>
+    ${action ? `<button class="plus-banner-link" data-action="plus-sheet" aria-label="${esc(action)}" title="${esc(action)}"></button>` : ''}
   </section>`;
+  };
+  if (plus.active) {
+    return banner({
+      kind: 'thanks', art: 'sunny', iconName: 'volunteer', decorations: ['heart', 'heart'], action: 'Apri BCW+',
+      title: 'Grazie per il supporto', text: 'BCW+ è attiva sul tuo account BCW',
+    });
+  }
+  if (plus.canBuy) {
+    return banner({
+      kind: 'sale', art: 'cookie9Sided', iconName: 'plus', decorations: ['cookie12Sided', 'clover4Leaf'], action: 'Scopri BCW+',
+      title: 'Acquista BCW+', text: `Un pagamento unico di ${PLUS_PRICE}. Per ora sul web l'orario è gratuito, ma tra poco servirà`,
+    });
+  }
+  return banner({
+    kind: '', art: 'cookie12Sided', iconName: 'globe', decorations: ['clover8Leaf', 'clover4Leaf'],
+    title: 'BCW per il web', text: 'Per ora le funzioni di BCW+ sono sbloccate anche sul web, ma tra poco arriverà BCW+ e non sarà più così',
+  });
 }
 
 /** Avviso piccolo in cima alla scheda Orario (non nella modifica né nell'anteprima della bozza). */
 export function plusTimetableNotice(ctx) {
-  if (!ctx.prefs.showsTimetablePlusNotice) return '';
+  const { plus } = ctx.model;
+  if (!ctx.prefs.showsTimetablePlusNotice || plus.active) return '';
+  loadPlusOffer(ctx);
+  const text = `<strong>L'orario è ancora gratuito</strong><small>Tra poco richiederà BCW+, un pagamento unico di ${PLUS_PRICE}.${plus.canBuy ? ' <u>Scoprila</u>' : ''}</small>`;
   return `<div class="plus-notice" data-key="plus-notice" role="note">
     <span class="plus-notice-art shaped" aria-hidden="true">${shape('cookie9Sided')}${icon('workspacePremium')}</span>
-    <span class="plus-notice-text"><strong>L'orario è ancora gratuito</strong>
-      <small>Tra poco richiederà BCW+, un pagamento unico di ${PLUS_PRICE}.</small></span>
-    <button class="icon-btn small plus-notice-close" data-action="plus-notice-hide" aria-label="Nascondi l'avviso" title="Nascondi l'avviso">${icon('x')}</button>
+    ${plus.canBuy ? `<button class="plus-notice-text" data-action="plus-sheet">${text}</button>` : `<span class="plus-notice-text">${text}</span>`}
+    ${closeButton('plus-notice-hide', "Nascondi l'avviso", 'icon-btn small plus-notice-close')}
   </div>`;
 }
 
@@ -66,12 +96,6 @@ export const plusActions = {
  * bordo o niente.
  */
 export const PlusAvatarStyle = { emblem: 'Emblema', outline: 'Contorno', plain: 'Semplice' };
-
-/**
- * Ha BCW+ acquistata. Sul web BCW+ non si compra ancora: solo simulata dal menu di debug (come nella
- * build GitHub dell'app, dove tutto è sbloccato ma l'emblema c'è solo con l'acquisto).
- */
-export const isPlusSupporter = () => DebugOverrides.isSupporter;
 
 /** Spessore del bordo e spazio dall'avatar (usati anche dall'emblema), come `PlusAvatarRing` dell'app. */
 const ringLine = (size) => Math.max(2, Math.round(size * 0.022));

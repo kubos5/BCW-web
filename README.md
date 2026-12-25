@@ -81,7 +81,11 @@ Il server è [BCW-api](https://github.com/kubos5/BCW-api), un Cloudflare Worker 
 
 ### BCW+
 
-Nell'app per iPhone e iPad BCW+ è un acquisto unico (2,99 €) che sblocca orario, attività in diretta, widget e funzioni intelligenti. Sul web per ora non si compra: come in BCW per Android tutte le funzioni sono sbloccate. Arriverà presto anche qui per l'orario, quindi in cima alle Impostazioni un banner lo spiega e in cima alla scheda Orario un avviso dice che l'orario è ancora gratuito; si nascondono con la X e si rimostrano da Impostazioni › Generale › BCW+. Chi ha BCW+ nell'app ha in Tu l'immagine profilo con l'emblema di BCW+ (Emblema, Contorno o Semplice): sul web si vede simulando BCW+ dal menu di debug.
+Nell'app per iPhone e iPad BCW+ è un acquisto unico (2,99 €) che sblocca orario, attività in diretta, widget e funzioni intelligenti. Sul web per ora tutte le funzioni sono sbloccate, ma tra poco BCW+ servirà per l'orario: in cima alle Impostazioni un banner lo spiega e in cima alla scheda Orario un avviso dice che l'orario è ancora gratuito; si nascondono con la X e si rimostrano da Impostazioni › Generale › BCW+.
+
+Quando il server ufficiale di BCW la vende, BCW+ si compra anche qui con un account BCW, su una pagina di Stripe: BCW non vede i dati della carta. L'acquisto resta sull'account BCW e vale in ogni browser in cui si entra con quello. Chi non riesce più a entrare nel suo account BCW può spostare BCW+ su un altro ("Recupera BCW+ da un altro account"), se tutti e due sono abbinati allo stesso account Classeviva. Chi ha BCW+ ha in Tu l'immagine profilo con l'emblema (Emblema, Contorno o Semplice).
+
+Il server dà una conferma firmata, valida 90 giorni, che BCW controlla con le chiavi pubbliche di `js/plus-keys.js` e rinnova una volta al giorno, così funziona anche offline. Conta solo quella del server ufficiale: un server proprio non può dare BCW+. Finché l'elenco delle chiavi è vuoto, qui BCW+ non si compra e non parte nessuna richiesta. Le schermate si provano dal menu di debug con un pagamento finto.
 
 ### Funzioni intelligenti
 
@@ -141,7 +145,7 @@ Le stesse dell'app nativa:
 - notifiche per nuovi voti, comunicazioni, note, assenze e compiti, da attivare in Impostazioni › Notifiche, con un'anteprima; "Nascondi i dettagli" le fa dire solo cosa c'è di nuovo ("Nuovo voto di matematica"), anche nei promemoria, che hanno la loro pagina con l'orario
 - sotto gli errori di accesso (Classeviva o account BCW) "Hai bisogno di aiuto?" apre la domanda giusta del [sito di supporto](https://bcw.kubos5.com/support); il server ufficiale di BCW si chiama così invece che con il suo indirizzo
 - impostazioni divise in Generale, Aspetto, Funzioni intelligenti, Voti, Dashboard, Orario, Notifiche e Account; in Generale anche la versione, le note di rilascio, BCW+, "Rivedi l'introduzione", le scorciatoie da tastiera e i collegamenti su GitHub (BCW per iOS, Web e Android, il backend, l'autore e mikqsdev, che contribuisce a BCW per Android)
-- un menu di debug, di serie nascosto (si mostra da Impostazioni › Generale › BCW+ o toccando 7 volte la versione), per provare l'interfaccia: BCW+ acquistata, un'ora del giorno, rete lenta o assente, la demo come account genitore, l'introduzione da un passaggio, le note di rilascio, notifiche di prova, il modello (domande, limiti, prove, ultime risposte e risparmio energetico simulato) e la diagnostica da copiare; cambia solo come BCW si mostra
+- un menu di debug, di serie nascosto (si mostra da Impostazioni › Generale › BCW+ o toccando 7 volte la versione), per provare l'interfaccia: BCW+ in vendita (con un pagamento finto) o acquistata, un'ora del giorno, rete lenta o assente, la demo come account genitore, l'introduzione da un passaggio, le note di rilascio, notifiche di prova, il modello (domande, limiti, prove, ultime risposte e risparmio energetico simulato) e la diagnostica da copiare; cambia solo come BCW si mostra
 - dopo un aggiornamento un foglio mostra le note della release di GitHub di quella versione (mai alla prima apertura); si riaprono da Impostazioni › Generale › Note di rilascio
 - alla prima apertura un'introduzione guida tra colori (quello che hai già ha un bordo), tema (sugli schermi larghi anche la spaziatura della barra laterale, con un'anteprima per ogni scelta), vista della Dashboard (con quella consigliata per lo schermo), funzioni, notifiche, funzioni intelligenti (con dati di esempio) e modello, accesso a Classeviva, account BCW e orario ricavato dalle lezioni (saltato se un orario c'è già, anche nell'account BCW): BCW parte in bianco e nero e i colori arrivano con un cerchio che si allarga dal colore scelto, con il bordo del nuovo colore come nell'app. Le funzioni dell'account BCW girano attorno a una nuvola, spiegate a turno in una card; rivedendo l'introduzione con un accesso già fatto, "Sei già dentro" mostra gli account (per aggiungerne, uscire o scollegarli) e l'account BCW. "Salta" chiede conferma; sugli schermi larghi l'introduzione è un pannello in due colonne (titolo e forma a sinistra, scelte a destra)
 - aspetto personalizzabile (Impostazioni › Aspetto): tema chiaro, scuro o automatico, colore d'accento (campioni o un colore qualsiasi) da cui si generano tutti i colori del sito, stile dei colori (Tonale, Vivace, Espressivo, Fedele, Neutro, Arcobaleno, Macedonia), contrasto, angoli più o meno arrotondati, animazioni espressive, standard o ridotte, caratteri arrotondati; "Ripristina l'aspetto di BCW" riporta tutto com'era
@@ -197,7 +201,7 @@ Sotto gli 840 pixel di larghezza l'app usa il layout dei telefoni, uguale a quel
 - le credenziali sono salvate nel browser (`localStorage`) invece che nel Portachiavi, e inviate solo ai server di Classeviva tramite il proxy (con un account BCW anche al server di BCW, che le conserva cifrate)
 - le notifiche arrivano mentre BCW è aperta, anche in una scheda in secondo piano o installata come app; per avvisi sempre affidabili conviene esportare l'agenda nel Calendario
 - niente widget, attività in diretta, Liquid Glass e scelta dell'icona: sono dell'app per iPhone e iPad (le loro scelte salvate nell'orario e nell'account BCW restano)
-- BCW+ per ora non si compra: tutte le funzioni sono sbloccate (vedi sopra)
+- BCW+ per ora non blocca nulla: tutte le funzioni sono sbloccate (vedi sopra)
 - niente avviso delle versioni nuove: il sito si aggiorna da solo
 - nella schermata di accesso, oltre al server BCW, c'è il collegamento per cambiare il proxy di Classeviva (senza un proxy funzionante l'accesso non parte)
 - su iPhone e iPad le notifiche web funzionano solo con BCW aggiunta alla schermata Home
@@ -247,6 +251,8 @@ js/
 ├── class-timetable.js Lettura degli orari di Class Timetable (ZIP e property list XML o binaria)
 ├── onboarding.js     Introduzione: passaggi, forme che si trasformano, colori scelti con il cerchio
 ├── plus.js           BCW+: banner delle Impostazioni, avviso dell'Orario ed emblema sull'avatar
+├── plus-state.js     BCW+ dell'account BCW: conferma firmata, acquisto e recupero
+├── plus-keys.js      Chiavi pubbliche con cui si controlla la conferma di BCW+
 ├── support.js        Domande del sito di supporto e "Hai bisogno di aiuto?" sotto gli errori
 ├── debug.js          Prove del menu di debug (BCW+, ora e rete simulate, demo come genitore)
 ├── notification-previews.js Anteprime delle notifiche nelle Impostazioni e nell'introduzione
@@ -267,7 +273,7 @@ js/
 config.json           Proxy e server BCW predefiniti
 server.js             Server statico e proxy (Node, senza dipendenze)
 proxy/                Proxy come Cloudflare Worker
-test/                 Prove delle funzioni intelligenti, delle scorciatoie e della barra laterale (`npm test`, senza dipendenze)
+test/                 Prove delle funzioni intelligenti, delle scorciatoie, della barra laterale e di BCW+ (`npm test`, senza dipendenze)
 sw.js                 Service worker per l'uso offline
 logo/                 Logo (la scritta BCW con la barra sotto), in SVG
 icons/                Icona dell'app (dai tracciati di js/app-icon.js) e favicon con la linea

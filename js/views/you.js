@@ -9,7 +9,7 @@ import { logo } from '../logo.js';
 import { esc, fmt, GradeFormat, nameCased } from '../util.js';
 import { sections, sectionGroups, sectionSubtitle, sectionBadge, visibleSections } from './sections-meta.js';
 import { sidebarSections, turnedOffIn } from '../sidebar.js';
-import { isPlusSupporter, plusEmblem, plusRing, plusRingPad } from '../plus.js';
+import { plusEmblem, plusRing, plusRingPad } from '../plus.js';
 
 export const you = {
   title: 'Tu',
@@ -73,7 +73,7 @@ export function profileHero(ctx) {
   const many = model.accounts.length > 1;
   // Con BCW+ (4.1, come nell'app): il bordo che gira con il biscotto e, con l'emblema, il cerchio con
   // "BCW+" e "SBLOCCATO" attorno, fermo (Impostazioni › Generale › BCW+ › Immagine profilo).
-  const style = isPlusSupporter() ? ctx.prefs.plusAvatarStyle : 'plain';
+  const style = model.plus.active ? ctx.prefs.plusAvatarStyle : 'plain';
   const emblem = style === 'emblem' ? plusEmblem(112) : null;
   const wrap = emblem ? `emblem" style="width:${emblem.diameter}px;height:${emblem.diameter}px`
     : style === 'outline' ? `ring" style="--ring-pad:${plusRingPad(112)}px` : '';

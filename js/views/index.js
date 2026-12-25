@@ -14,6 +14,7 @@ import { addAccountSheet } from './login.js';
 import { addToCalendar } from '../calendar-export.js';
 import { fmt } from '../util.js';
 import { plusActions } from '../plus.js';
+import { plusSheetActions } from './plus.js';
 import { correctionItems, forecast, smartActions, smartItems, study, studyPlan } from './smart.js';
 
 export { sections, sectionGroups, sectionBadge, visibleSections } from './sections-meta.js';
@@ -50,6 +51,7 @@ async function copy(ctx, text, message = 'Copiato negli appunti.') {
 
 export const commonActions = {
   ...plusActions,
+  ...plusSheetActions,
   ...smartActions,
   'agenda-toggle': (ctx, el) => {
     const event = findEvent(ctx, el);
