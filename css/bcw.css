@@ -1391,7 +1391,7 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .rail-item.selected .rail-label { font-weight: 750; }
 .rail-count { font-size: 12px; font-weight: 650; padding: 0 8px; font-variant-numeric: tabular-nums; }
 .rail-scrim { display: none; }
-/* "Personalizza" in fondo alla barra (4.2), più discreto delle sezioni. */
+/* "Personalizza" in fondo alla barra (5.0), più discreto delle sezioni. */
 .rail-foot { margin-top: auto; padding-top: 12px; }
 .rail-foot .rail-label { font-weight: 500; }
 
@@ -1503,7 +1503,7 @@ input[type="color"].color-input::-webkit-color-swatch { border: 0; border-radius
 .dialog.stacked .dialog-actions { flex-direction: column; align-items: stretch; }
 .dialog.stacked .dialog-actions .btn { justify-content: flex-end; white-space: normal; height: auto; min-height: 40px; text-align: right; }
 
-/* MARK: Scorciatoie da tastiera (4.2) */
+/* MARK: Scorciatoie da tastiera (5.0) */
 
 kbd {
   display: inline-grid;
@@ -2010,7 +2010,7 @@ kbd {
 .day-hero-text { min-width: 0; }
 .day-hero h2 { font-size: 40px; line-height: 48px; font-weight: 500; letter-spacing: -.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .day-hero p { font-size: 16px; line-height: 22px; font-weight: 500; color: var(--on-surface-variant); }
-/* I pulsanti del giorno (4.2): fuori dalla pagina che scorre, quindi fermi mentre il giorno cambia. Il
+/* I pulsanti del giorno (5.0): fuori dalla pagina che scorre, quindi fermi mentre il giorno cambia. Il
    nome del giorno e la data lasciano libero il loro posto (`--nav-w`, misurato da `fitDayTitles`). */
 .day-stage { position: relative; container: day-stage / inline-size; --day-line: 48px; }
 .day-nav { position: absolute; z-index: 1; top: 4px; right: 4px; height: calc(var(--day-line) + 22px); display: flex; align-items: center; gap: 8px; pointer-events: none; }
@@ -3426,7 +3426,7 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .settings-sub-head { display: flex; align-items: center; gap: 8px; margin: -8px 0 -8px -8px; }
 .settings-sub-head h2 { font-size: 22px; line-height: 28px; font-weight: 500; font-variation-settings: "ROND" var(--rond); }
 
-/* Personalizza la barra laterale (4.2, `views/sidebar-settings.js`). */
+/* Personalizza la barra laterale (5.0, `views/sidebar-settings.js`). */
 .sidebar-intro { padding: 0 16px; font-size: 14px; line-height: 20px; color: var(--on-surface-variant); }
 .sidebar-editor { position: relative; display: flex; flex-direction: column; gap: 20px; }
 .sidebar-group-head { display: flex; align-items: center; min-height: 32px; padding: 0 12px 4px 0; }
@@ -3442,7 +3442,7 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .sidebar-empty { min-height: 64px; justify-content: center; color: var(--on-surface-variant); font-size: 14px; }
 .sidebar-reset { align-self: flex-start; }
 
-/* MARK: - Funzioni intelligenti (4.2) */
+/* MARK: - Funzioni intelligenti (5.0) */
 
 /* Suggerimento semplice di Material 3, sopra l'icona toccata (`showTooltip`). */
 .tooltip { position: fixed; z-index: 90; max-width: 240px; padding: 6px 10px; border-radius: var(--r-xs); background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 13px; line-height: 18px; pointer-events: none; animation: fade-in var(--effects-fast-dur) linear; }

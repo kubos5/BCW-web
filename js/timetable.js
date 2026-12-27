@@ -690,7 +690,7 @@ export const lessonKey = (l) => (l.subjectId != null ? `id:${l.subjectId}` : `na
 /**
  * Ricava una bozza dell'orario dalle lezioni registrate: per ogni giorno della settimana e ora
  * tiene le materie che si ripetono (le settimane recenti contano di più). `choices` sono le ore decise da un modello
- * (`TimetableEvidence`, 4.2): "giorno|ora" → materie, vuoto = nessuna lezione.
+ * (`TimetableEvidence`, 5.0): "giorno|ora" → materie, vuoto = nessuna lezione.
  */
 export function generateEntries(lessons, settings, today = new Date(), choices = new Map()) {
   const threshold = 0.34;

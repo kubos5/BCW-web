@@ -1,4 +1,4 @@
-// Impostazioni › Aspetto › Barra laterale (4.2, solo sugli schermi larghi): ogni sezione si trascina dalla
+// Impostazioni › Aspetto › Barra laterale (5.0, solo sugli schermi larghi): ogni sezione si trascina dalla
 // maniglia, anche in un altro gruppo, e si mostra o si nasconde; accanto la barra cambia subito. Lo stesso si
 // fa dal menu di una voce della barra (`railMenuItems`). La logica è in `js/sidebar.js`.
 

@@ -76,7 +76,7 @@ function showMonth(s, month) {
 }
 
 /**
- * Con la tastiera (4.2): le frecce scelgono il giorno accanto o la settimana, Pagina su e giù il mese (con
+ * Con la tastiera (5.0): le frecce scelgono il giorno accanto o la settimana, Pagina su e giù il mese (con
  * Maiusc l'anno), Inizio e Fine lunedì e domenica, Invio conferma. Vero se il tasto era per il selettore.
  */
 export function datePickerKey(event, app) {

@@ -49,7 +49,7 @@ export const DebugOverrides = {
   /** L'orario fa come se fosse questo minuto del giorno (evento in corso, card "Adesso", linea dell'ora). */
   nowMinute: null,
   network: 'normal',
-  /** Il computer fa come se fosse in risparmio energetico: i modelli locali vanno in pausa (4.2). */
+  /** Il computer fa come se fosse in risparmio energetico: i modelli locali vanno in pausa (5.0). */
   powerSaving: false,
   /** La demo è un account genitore, per provare le giustificazioni online (4.1, come `-BCWDemoParent` dell'app). */
   demoParent: load(DEMO_PARENT_KEY) === '1',

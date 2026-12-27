@@ -132,7 +132,7 @@ function appearancePane(ctx) {
 }
 
 /**
- * Barra laterale (solo web): la spaziatura delle voci (4.0.1) e quali sezioni ci sono, in che ordine (4.2,
+ * Barra laterale (solo web): la spaziatura delle voci (4.0.1) e quali sezioni ci sono, in che ordine (5.0,
  * `sidebar-settings.js`). C'è solo sugli schermi larghi, dove la barra si vede accanto alle Impostazioni e
  * cambia subito.
  */
@@ -213,7 +213,7 @@ function plusSection(ctx) {
   ], { header: 'BCW+', footer });
 }
 
-/** Rivedere l'introduzione (3.3, come nell'app) e, con una tastiera, le scorciatoie (4.2). */
+/** Rivedere l'introduzione (3.3, come nell'app) e, con una tastiera, le scorciatoie (5.0). */
 function onboardingSection() {
   return section([buttonRow("Rivedi l'introduzione", 'ob-replay', 'sparkles'), hasKeyboard() ? buttonRow('Scorciatoie da tastiera', 'shortcuts', 'keyboard') : '']);
 }
@@ -567,7 +567,7 @@ function accountsPane(ctx) {
 const panes = {
   general: { title: 'Generale', icon: 'gear', tint: 'var(--on-surface-variant)', render: generalPane },
   appearance: { title: 'Aspetto', icon: 'palette', tint: 'var(--tertiary)', render: appearancePane },
-  // 4.2: ciò che BCW ricava dai testi del registro, con le regole o con un modello.
+  // 5.0: ciò che BCW ricava dai testi del registro, con le regole o con un modello.
   smart: { title: 'Funzioni intelligenti', icon: 'sparkles', tint: 'var(--subject-6)', render: smartPane },
   grades: { title: 'Voti', icon: 'graduationCap', tint: 'var(--subject-1)', render: gradesPane },
   dashboard: { title: 'Dashboard', icon: 'dashboard', tint: 'var(--primary)', render: dashboardPane },

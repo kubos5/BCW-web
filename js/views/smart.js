@@ -1,4 +1,4 @@
-// Le schermate delle funzioni intelligenti (4.2, come in BCW per Android): la voce di un evento con ciò
+// Le schermate delle funzioni intelligenti (5.0, come in BCW per Android): la voce di un evento con ciò
 // che ha capito BCW, il riassunto della giornata, "Cosa studiare", il piano di studio e la previsione
 // della media. La logica sta in `js/smart/`.
 
@@ -30,7 +30,7 @@ const formIcon = (name) => `<span class="form-icon">${icon(name)}</span>`;
 
 /**
  * Compito, verifica o evento in una lista segmentata, con le sue azioni: la casella del compito, il testo
- * tagliato che si apre, il menu tenendo premuto e, dalla 4.2, le domande di BCW e "Cosa studiare".
+ * tagliato che si apre, il menu tenendo premuto e, dalla 5.0, le domande di BCW e "Cosa studiare".
  */
 export function agendaCell(ctx, event, { scope = '', showsDate = false } = {}) {
   const done = ctx.prefs.isCompleted(event);

@@ -193,7 +193,7 @@ function averageHero(book, period, { size = 188 } = {}) {
  * Andamento della media in stile Material 3 Expressive: linea spessa e arrotondata nel colore
  * primario con l'area tonale sotto, la fascia dell'insufficienza nel contenitore rosso e
  * l'ultimo valore segnato da un punto grande; in alto la media in grande e la variazione. Dopo l'ultimo voto il
- * grafico continua con la previsione (4.2): toccandola la legge, e sotto si apre la pagina con i dettagli.
+ * grafico continua con la previsione (5.0): toccandola la legge, e sotto si apre la pagina con i dettagli.
  */
 function trendCard(book, period, subjectId, forecast) {
   const points = book.runningAverage(subjectId, period);

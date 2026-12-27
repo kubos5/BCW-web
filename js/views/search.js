@@ -1,6 +1,6 @@
 // Ricerca globale su compiti, voti, lezioni, comunicazioni, materiale, note e assenze. Sui telefoni si
 // apre dalla barra in cima alla Dashboard (i risultati prendono il posto della pagina); sugli schermi
-// larghi dal campo nella barra in alto. Dalla 4.2 capisce le frasi (`js/smart/query.js`): ciò che ha
+// larghi dal campo nella barra in alto. Dalla 5.0 capisce le frasi (`js/smart/query.js`): ciò che ha
 // capito sta nei chip sotto la barra, che si tolgono con un tocco.
 
 import {

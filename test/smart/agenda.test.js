@@ -93,7 +93,7 @@ test('una verifica senza materia trova la sua lezione', () => {
   assert.deepEqual(matched(read([event(2, day(13), 'Verifica alla seconda ora', math)])[2]), ['3-1']);
   // Senza materia né docente basta l'ora.
   assert.deepEqual(matched(read([event(3, day(13), 'Verifica alla terza ora')])[3]), ['3-2']);
-  // Come prima della 4.2 quando il testo non dice nulla in più.
+  // Come prima della 5.0 quando il testo non dice nulla in più.
   assert.deepEqual(matched(event(4, day(13), 'Verifica', math)), ['3-0']);
 });
 

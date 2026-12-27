@@ -382,11 +382,11 @@ export function lessonRow(lesson) {
     </div></div>`;
 }
 
-/** Una verifica annullata, rinviata o spostata altrove resta nel suo giorno, sbarrata (4.2). */
+/** Una verifica annullata, rinviata o spostata altrove resta nel suo giorno, sbarrata (5.0). */
 const goneTests = { cancelled: 'Annullata', postponed: 'Rinviata', movedTo: 'Spostata' };
 
 /**
- * A destra del titolo di un evento che BCW legge in modo diverso dal registro (4.2): una piccola
+ * A destra del titolo di un evento che BCW legge in modo diverso dal registro (5.0): una piccola
  * icona, le stelline o la matita se l'ha corretto l'utente. Toccandola dice cos'è cambiato.
  */
 export function smartMark(event) {
@@ -398,7 +398,7 @@ export function smartMark(event) {
  * Riga di un compito, una verifica o un evento. Il cerchio a sinistra segna i compiti
  * come fatti; toccando il testo lo si apre (se è tagliato); tenendo premuto (o con il tasto
  * destro) si apre il menu con le altre azioni. `extra`: HTML sotto il testo (domande di BCW, "Cosa
- * studiare"). Un promemoria della Bacheca (`notice`, 4.2) apre la sua comunicazione.
+ * studiare"). Un promemoria della Bacheca (`notice`, 5.0) apre la sua comunicazione.
  */
 export function agendaEventRow(event, { done = false, expanded = false, showsDate = false, scope = '', extra = '' } = {}) {
   const { notice } = event;
@@ -564,7 +564,7 @@ export function dayHero(day, { chips = [] } = {}) {
 }
 
 /**
- * Le frecce del giorno prima e dopo (4.2): un gruppo di pulsanti collegati di M3 Expressive, tondi fuori e
+ * Le frecce del giorno prima e dopo (5.0): un gruppo di pulsanti collegati di M3 Expressive, tondi fuori e
  * con gli angoli stretti all'interno. `action` riceve `data-delta` (−1 o 1).
  */
 export function dayArrows(action) {
@@ -573,7 +573,7 @@ export function dayArrows(action) {
 }
 
 /**
- * Il giorno in grande con i suoi pulsanti (4.2): le frecce del giorno prima e dopo e, alla loro sinistra,
+ * Il giorno in grande con i suoi pulsanti (5.0): le frecce del giorno prima e dopo e, alla loro sinistra,
  * quello per tornare al giorno predefinito (`jump`: `{ title, action, help, label, hidden }`; `hidden` se
  * quel giorno è già in vista). Stanno fuori dalla pagina che scorre (`page`, un `axisPage` con dentro un
  * `dayHero`), in alto a destra: restano fermi mentre il giorno cambia, e "Domani" compare e sparisce al
