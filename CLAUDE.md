@@ -181,7 +181,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
 - `dom.js`: i nodi con `data-key` scomparsi vanno tolti prima di quelli nuovi; spostare un nodo gli toglie il fuoco.
   Niente stato negli attributi aggiunti a mano (il morph li toglie), tranne `data-signature` dei grafici.
 - Nomi dei file: le liste dei blocchi di pubblicità e tracciamento (EasyPrivacy, AdGuard) fermano i file per nome, e basta un
-  modulo fermato perché BCW non parta (4.2: `fingerprint.js`, ora `text-hash.js`; pagina nera segnalata dall'utente).
+  modulo fermato perché BCW non parta (5.0: `fingerprint.js`, ora `text-hash.js`; pagina nera segnalata dall'utente).
   Evitare nomi come `fingerprint`, `analytics`, `tracking`, `ads`, `banner`. Se un file non arriva, `index.html` mostra
   `#not-started` invece di una pagina vuota.
 - Aree scorrevoli: niente scorrimento orizzontale (eccezioni: immagini ingrandite, tabelle e fogli dell'anteprima dei
@@ -206,7 +206,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   `bcw.onboardingCompleted`, account, account BCW né demo; chi aggiorna non la vede) e da Impostazioni › Generale ›
   Rivedi l'introduzione. Sta in `app.onboarding` (non nello stato delle viste, che si azzera cambiando sessione) e copre
   tutto: sotto non si disegna altro, fogli e dialoghi le stanno sopra. Passaggi (4.1, vedi sotto): accoglienza, colori,
-  tema e contrasto ("Com'è la tua app?"), vista della Dashboard, funzioni, notifiche, funzioni intelligenti e modello (4.2), Classeviva, account BCW, orario
+  tema e contrasto ("Com'è la tua app?"), vista della Dashboard, funzioni, notifiche, funzioni intelligenti e modello (5.0), Classeviva, account BCW, orario
   dalle lezioni (con la scheda Orario e un account; bozza tenuta nella pagina, `weekGlance`), fine con i coriandoli di
   forme. Bianco e nero: `data-mono` su
   `<html>` (blocchi `:root[data-mono]` in fondo al CSS, che battono anche il tema generato), messo già da
@@ -386,7 +386,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     menu della Dashboard e introduzione cambiano quella del layout in vista). Aggiornando, il browser copia la vista
     salvata nella nuova chiave; dal server `upgradedSettings` (in `cloud.js`) la ricava da `dashboardMode` per i
     documenti senza (dispositivi non aggiornati). Sincronizzate tutte e due.
-  - Assenze dell'anno (dalla 4.2 in cima ad Assenze e ritardi, prima in Tu › Calendario): la card (`attendanceCard` in
+  - Assenze dell'anno (dalla 5.0 in cima ad Assenze e ritardi, prima in Tu › Calendario): la card (`attendanceCard` in
     `views/sections.js`, `attendanceSummary` in `models.js`: giorni di assenza, presenze e assenze in percentuale sui
     giorni di lezione passati, quante se ne possono ancora fare). Limite di serie un quarto dei giorni di lezione
     (`defaultAbsenceLimit`), oppure quello della scuola dal foglio "Assenze consentite" (matita, 0–366 giorni, "Usa il
@@ -408,7 +408,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     (`primaryTabs(…, { scrollable: true })`, `viewer-sheet`), lettere e numeri fermi (`position: sticky`). Provati con i
     file di prova di BCW-android (`app/src/test/resources/office`, stessi risultati dei test di Android) e con quelli
     scritti nei suoi test; non provati file veri dei docenti.
-- 4.2, funzioni intelligenti (branch `v4.2-ai`, in pari con BCW per Android `v4.2-ai`; il documento di riferimento è
+- 5.0, funzioni intelligenti (branch `v5.0-ai`, in pari con il ramo `v5.0` di BCW per Android; il documento di riferimento è
   `AGENTS.md` di BCW-android, sezioni 3.4 e 3.7). Versione in `js/updates.js`, cache `bcw-v23` in `sw.js` (con tutti i moduli
   nuovi nella `SHELL`). Principi: le regole fanno tutto da sole e sono il valore di serie; un modello aggiunge soltanto,
   mai voti né date; il registro non cambia; le correzioni dell'utente vincono; una circolare non letta non si apre da

@@ -51,7 +51,7 @@ const defaults = {
   // browser, come le notifiche.
   notificationsHideDetails: false,
   unsyncedCategories: [],
-  // Funzioni intelligenti (4.2, le stesse chiavi di BCW per Android): interruttori, correzioni agli eventi,
+  // Funzioni intelligenti (5.0, le stesse chiavi di BCW per Android): interruttori, correzioni agli eventi,
   // nomi delle materie, piano di studio e risposte del modello del telefono si sincronizzano.
   smartEvents: true,
   smartSummary: true,

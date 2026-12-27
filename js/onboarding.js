@@ -4,7 +4,7 @@
 // che si allarga dal campione toccato (`revealTheme` in `app.js`). Passaggi (4.1): accoglienza,
 // colori, tema (sugli schermi larghi anche la spaziatura della barra laterale, dove l'app chiede lo
 // stile dell'interfaccia), vista della Dashboard, funzioni, notifiche, funzioni intelligenti e modello
-// (4.2), accesso a Classeviva, account BCW (con le sue funzioni che girano attorno alla nuvola), orario ricavato dalle lezioni (con la
+// (5.0), accesso a Classeviva, account BCW (con le sue funzioni che girano attorno alla nuvola), orario ricavato dalle lezioni (con la
 // scheda Orario e un account), fine. "Forme e movimento" non c'è più (si sceglie in Impostazioni ›
 // Aspetto). In cima a ogni passaggio una forma di M3 Expressive che si trasforma nella successiva,
 // ferma con la barra mentre il passaggio scorre sotto (colorata quando il contenuto le passa
@@ -722,7 +722,7 @@ function newsChoicesSheet() {
   };
 }
 
-// MARK: - Funzioni intelligenti (4.2)
+// MARK: - Funzioni intelligenti (5.0)
 
 const SMART_FEATURES = [
   ['smartEvents', 'test', 'Riconosci verifiche e compiti', 'Anche se il docente li segna come eventi'],

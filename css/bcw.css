@@ -3307,7 +3307,7 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .settings-sub-head { display: flex; align-items: center; gap: 8px; margin: -8px 0 -8px -8px; }
 .settings-sub-head h2 { font-size: 22px; line-height: 28px; font-weight: 500; font-variation-settings: "ROND" var(--rond); }
 
-/* MARK: - Funzioni intelligenti (4.2) */
+/* MARK: - Funzioni intelligenti (5.0) */
 
 /* Suggerimento semplice di Material 3, sopra l'icona toccata (`showTooltip`). */
 .tooltip { position: fixed; z-index: 90; max-width: 240px; padding: 6px 10px; border-radius: var(--r-xs); background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 13px; line-height: 18px; pointer-events: none; animation: fade-in var(--effects-fast-dur) linear; }

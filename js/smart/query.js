@@ -152,7 +152,7 @@ export class SmartQuery {
     Object.assign(this, { text: '', kinds: [], subjects: [], from: null, to: null, grades: null, onlyOral: false, gradeOrder: 0, words: [], terms: [], phrase: null, corrections: new Map() }, fields);
   }
 
-  /** La ricerca di prima della 4.2: il testo così com'è. */
+  /** La ricerca di prima della 5.0: il testo così com'è. */
   static plain(query) { return new SmartQuery({ text: ` ${query.trim()} `, phrase: query.trim() }); }
 
   get corrected() { return this.corrections.size > 0; }

@@ -1,4 +1,4 @@
-// Impostazioni › Debug › Modello (4.2, come in BCW per Android): che cosa si chiede al modello, con quali parametri e
+// Impostazioni › Debug › Modello (5.0, come in BCW per Android): che cosa si chiede al modello, con quali parametri e
 // che cosa vede, da leggere, cambiare e provare. Le modifiche stanno in `SmartDebug` e valgono subito; ciò che BCW ha
 // già letto si rifà con "Rileggi tutto". Una sottopagina per ogni domanda (`SmartTask`) e una per le ultime fatte.
 

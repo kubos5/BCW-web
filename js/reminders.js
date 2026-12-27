@@ -37,7 +37,7 @@ export const Reminders = {
 
   /**
    * Titolo e testo di un promemoria per i compiti, le verifiche e le scadenze delle circolari da
-   * ricordare (`notice`, 4.2) di un giorno. Senza dettagli
+   * ricordare (`notice`, 5.0) di un giorno. Senza dettagli
    * (`hidingDetails`, 4.1) solo quanti sono, senza materie né testi.
    */
   content(items, hidingDetails) {

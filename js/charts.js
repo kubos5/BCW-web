@@ -64,7 +64,7 @@ function render(spec, width) {
   let t0 = Math.min(...times);
   let t1 = Math.max(...times);
   if (t0 === t1) { t0 -= 86_400_000; t1 += 86_400_000; }
-  // Con una previsione (4.2) i voti si stringono a sinistra: dopo l'ultimo la linea continua fin dove potrà arrivare la media.
+  // Con una previsione (5.0) i voti si stringono a sinistra: dopo l'ultimo la linea continua fin dove potrà arrivare la media.
   const { forecast } = spec;
   const pastW = (plotW - 8) * (forecast ? 1 - FORECAST_SHARE : 1);
   const x = (date) => 4 + ((date.getTime() - t0) / (t1 - t0)) * pastW;

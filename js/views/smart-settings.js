@@ -1,4 +1,4 @@
-// Impostazioni › Funzioni intelligenti (4.2, come in BCW per Android): che cosa ricava BCW dai testi del
+// Impostazioni › Funzioni intelligenti (5.0, come in BCW per Android): che cosa ricava BCW dai testi del
 // registro e chi aiuta le regole, un modello su questo computer o un servizio con la chiave dell'utente.
 // A che punto è il modello e il foglio del servizio servono anche all'introduzione.
 

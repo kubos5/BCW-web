@@ -540,7 +540,7 @@ function accountsPane(ctx) {
 const panes = {
   general: { title: 'Generale', icon: 'gear', tint: 'var(--on-surface-variant)', render: generalPane },
   appearance: { title: 'Aspetto', icon: 'palette', tint: 'var(--tertiary)', render: appearancePane },
-  // 4.2: ciò che BCW ricava dai testi del registro, con le regole o con un modello.
+  // 5.0: ciò che BCW ricava dai testi del registro, con le regole o con un modello.
   smart: { title: 'Funzioni intelligenti', icon: 'sparkles', tint: 'var(--subject-6)', render: (ctx) => smartPane(ctx, { section, toggleRow }) },
   grades: { title: 'Voti', icon: 'graduationCap', tint: 'var(--subject-1)', render: gradesPane },
   dashboard: { title: 'Dashboard', icon: 'dashboard', tint: 'var(--primary)', render: dashboardPane },

@@ -382,11 +382,11 @@ export function lessonRow(lesson) {
     </div></div>`;
 }
 
-/** Una verifica annullata, rinviata o spostata altrove resta nel suo giorno, sbarrata (4.2). */
+/** Una verifica annullata, rinviata o spostata altrove resta nel suo giorno, sbarrata (5.0). */
 const goneTests = { cancelled: 'Annullata', postponed: 'Rinviata', movedTo: 'Spostata' };
 
 /**
- * A destra del titolo di un evento che BCW legge in modo diverso dal registro (4.2): una piccola
+ * A destra del titolo di un evento che BCW legge in modo diverso dal registro (5.0): una piccola
  * icona, le stelline o la matita se l'ha corretto l'utente. Toccandola dice cos'è cambiato.
  */
 export function smartMark(event) {
@@ -398,7 +398,7 @@ export function smartMark(event) {
  * Riga di un compito, una verifica o un evento. Il cerchio a sinistra segna i compiti
  * come fatti; toccando il testo lo si apre (se è tagliato); tenendo premuto (o con il tasto
  * destro) si apre il menu con le altre azioni. `extra`: HTML sotto il testo (domande di BCW, "Cosa
- * studiare"). Un promemoria della Bacheca (`notice`, 4.2) apre la sua comunicazione.
+ * studiare"). Un promemoria della Bacheca (`notice`, 5.0) apre la sua comunicazione.
  */
 export function agendaEventRow(event, { done = false, expanded = false, showsDate = false, scope = '', extra = '' } = {}) {
   const { notice } = event;

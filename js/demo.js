@@ -287,7 +287,7 @@ export class DemoTransport {
   }
 
   /**
-   * Come scrivono davvero i docenti (4.2, come nella demo di Android): eventi segnati male, una domanda e una verifica
+   * Come scrivono davvero i docenti (5.0, come nella demo di Android): eventi segnati male, una domanda e una verifica
    * spostata nei prossimi giorni di scuola. Vedi `smart/agenda.js`.
    */
   smartAgenda(from, to) {
@@ -422,7 +422,7 @@ export class DemoTransport {
     return fmt.longDay(day).toLocaleLowerCase('it-IT');
   }
 
-  /** Circolari con scadenze vere (4.2), per provare "Da ricordare"; le altre restano generiche. */
+  /** Circolari con scadenze vere (5.0), per provare "Da ricordare"; le altre restano generiche. */
   noticeText(index) {
     switch (index) {
       case 0: return `Si comunica che ${this.schoolDayText(16)} le classi terze parteciperanno all'uscita didattica al Museo della Scienza e della Tecnologia.\n\nLa quota di partecipazione è di 18,00 € e va versata con PagoPA entro ${this.schoolDayText(9)}.\n\nIl programma e il modulo di autorizzazione sono in allegato.\n\nIl Dirigente Scolastico`;

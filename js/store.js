@@ -148,7 +148,7 @@ export class AppModel {
   }
 
   /**
-   * L'agenda letta con le regole (`readAgenda`, 4.2): verifiche segnate come eventi e viceversa, materie ricavate, prove
+   * L'agenda letta con le regole (`readAgenda`, 5.0): verifiche segnate come eventi e viceversa, materie ricavate, prove
    * spostate, correzioni dell'utente. Con "Riconosci verifiche e compiti" spento è quella del registro. In più, le
    * scadenze delle circolari che l'utente vuole ricordare.
    */

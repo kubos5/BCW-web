@@ -232,7 +232,7 @@ const validators = {
   plusAvatarStyle: oneOf('emblem', 'outline', 'plain'),
   // Assenze consentite per account (4.1.2): id dell'account → giorni.
   absenceLimits: recordOf(Infinity, (n) => Number.isInteger(n) && n >= 0 && n <= 366),
-  // Funzioni intelligenti (4.2), con gli stessi nomi e formati dell'app e di BCW per Android.
+  // Funzioni intelligenti (5.0), con gli stessi nomi e formati dell'app e di BCW per Android.
   smartEvents: isBool,
   smartSummary: isBool,
   smartStudy: isBool,
