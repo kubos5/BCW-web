@@ -150,6 +150,7 @@ export function debugPane(ctx, h) {
 
 /** Chi risponde, senza dire quale servizio online. */
 function smartAtWork(smart) {
+  if (smart.isPaused) return 'in pausa con il risparmio energetico';
   const generator = smart.generator();
   return generator ? `al lavoro ${generator.isRemote ? 'il servizio online' : generator.id}` : 'al lavoro solo le regole';
 }
@@ -210,6 +211,7 @@ export const debugActions = {
   'debug-reset': (ctx) => {
     const parent = DebugOverrides.demoParent;
     DebugOverrides.reset();
+    ctx.model.smart.power.update();
     if (!SmartDebug.isDefault) {
       SmartDebug.reset();
       ctx.model.smart.refresh();

@@ -3,6 +3,7 @@
 // già letto si rifà con "Rileggi tutto". Una sottopagina per ogni domanda (`SmartTask`) e una per le ultime fatte.
 
 import { collapsible, listGroup, listItem, segCell, select, stepper } from '../components.js';
+import { DebugOverrides } from '../debug.js';
 import { data } from '../dom.js';
 import { icon } from '../icons.js';
 import { effectiveSubjects } from '../smart/effective.js';
@@ -53,7 +54,7 @@ export const modelSection = () => listGroup([
 function modelPage(ctx, h) {
   const { smart } = ctx.model;
   const s = stateOf(ctx);
-  const generator = smart.generator();
+  const generator = smart.engine();
   const gemmaState = {
     missing: smart.gemma.isSupported ? 'Da scaricare' : 'Non supportato', downloading: 'In arrivo', checking: 'Controllo…', ready: smart.gemma.isLoaded ? 'In memoria' : 'Pronto', failed: 'Errore',
   }[smart.gemma.state.type];
@@ -61,8 +62,9 @@ function modelPage(ctx, h) {
   const kinds = Object.entries(EngineKind).filter(([kind]) => kind === smart.chosen || (kind === 'cloud' ? smart.hasConsent : kind !== 'device' || smart.gemma.isSupported)).map(([kind, k]) => [kind, k.title]);
   const engine = [
     h.row('Motore', select(kinds, smart.chosen, 'debug-model-engine', { label: 'Motore' }), { iconName: 'tune' }),
-    h.valueRow('Risponde adesso', engineName(generator?.id, smart), { iconName: 'sparkles' }),
+    h.valueRow('Risponde adesso', smart.isPaused ? 'In pausa' : engineName(generator?.id, smart), { iconName: 'sparkles' }),
     h.valueRow('Gemma 4', gemmaState, { iconName: 'download' }),
+    h.toggleRow('Simula il risparmio energetico', DebugOverrides.powerSaving, 'debug-power', { iconName: 'leaf', subtitle: 'Finché la pagina resta aperta' }),
   ];
   if (smart.gemma.isLoaded) engine.push(actionRow('Libera la memoria', 'Gemma riparte alla prossima domanda', 'debug-model-unload', 'x'));
   const tasks = Object.entries(SmartTask).map(([task, t]) => {
@@ -309,6 +311,10 @@ export const modelSubpanes = (h) => ({
 
 export const debugModelActions = {
   'debug-model-engine': (ctx, el) => ctx.model.smart.choose(el.value),
+  'debug-power': (ctx, el) => {
+    DebugOverrides.powerSaving = el.checked;
+    ctx.model.smart.power.update();
+  },
   'debug-model-unload': (ctx) => ctx.model.smart.gemma.unload(),
   'debug-model-value': (ctx, el) => SmartDebug.setValue(el.dataset.name, SmartDebug.value(el.dataset.name) + Number(el.dataset.delta)),
   'debug-model-tokens': (ctx, el) => SmartDebug.setTokens(el.dataset.task, Math.min(1000, Math.max(20, SmartDebug.maxTokens(el.dataset.task) + Number(el.dataset.delta)))),
@@ -331,7 +337,7 @@ export const debugModelActions = {
   'debug-model-again': (ctx) => {
     const { smart } = ctx.model;
     smart.askAgain();
-    ctx.toast(smart.canWrite ? 'Il modello rilegge agenda e voti' : 'Nessun modello al lavoro', 'refresh');
+    ctx.toast(smart.canWrite ? 'Il modello rilegge agenda e voti' : smart.isPaused ? 'Il modello è in pausa' : 'Nessun modello al lavoro', 'refresh');
   },
   'debug-model-text': (ctx, el) => { stateOf(ctx).texts[el.dataset.task] = el.value; },
   'debug-model-register': (ctx, el) => {
@@ -365,7 +371,7 @@ export const debugModelActions = {
     const key = el.dataset.task;
     const s = stateOf(ctx);
     const generator = smart.generator();
-    if (!generator) return void ctx.toast('Nessun modello al lavoro: sceglilo in Motore', 'info');
+    if (!generator) return void ctx.toast(smart.isPaused ? 'Il modello è in pausa con il risparmio energetico' : 'Nessun modello al lavoro: sceglilo in Motore', 'info');
     const { task, prompt, maxTokens, read } = questionOf(ctx, key);
     s.working = key;
     ctx.update();

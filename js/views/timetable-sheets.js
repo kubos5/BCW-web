@@ -19,6 +19,7 @@ import {
 } from '../timetable.js';
 import { classTimetableEntries } from '../class-timetable.js';
 import { smartQuestion } from './smart.js';
+import { pauseReason } from './smart-settings.js';
 import { registerTestRow } from './timetable.js';
 
 let sheetCounter = 0;
@@ -767,7 +768,7 @@ function generationSentence(ctx, id, g) {
     const text = options.find(([v]) => v === current)?.[1] ?? `le ultime ${current} settimane`;
     return `<p><button class="gen-choice" data-action="tt-gen-choice"${data({ sheet: id, choice: key })} aria-label="${esc(`${label}: ${text}`)}">${key === 'model' && current ? icon('sparkles') : ''}<span>${esc(text)}</span>${icon('chevronDown')}</button><span>${words}</span></p>`;
   };
-  return `<div class="gen-sentence">${ctx.model.smart.canWrite ? line('model', 'guarda') : '<p><span>BCW guarda</span></p>'}${line('weeks', 'e usa')}${line('names', 'per le materie')}</div>`;
+  return `<div class="gen-sentence">${ctx.model.smart.canWrite ? line('model', 'guarda') : '<p><span>BCW guarda</span></p>'}${line('weeks', 'e usa')}${line('names', 'per le materie')}</div>${ctx.model.smart.isPaused ? `<p class="gen-paused">${icon('leaf')}<span>Con ${pauseReason(ctx.model.smart)} il modello è in pausa: l'orario lo ricavano le regole.</span></p>` : ''}`;
 }
 
 /**
@@ -817,6 +818,7 @@ export async function makeTimetableDraft(model, settings) {
   const { preferences, smart } = model;
   const names = preferences.timetableShortNames ? await model.shortSubjectNames(registered) : new Map();
   const lessons = effectiveSubjects(registered, model.subjects).map((l) => (names.has(l.subjectId) ? { ...l, subjectName: names.get(l.subjectId) } : l));
+  await smart.checkPower();
   const usesModel = preferences.timetableUsesModel && smart.canWrite && lessons.length > 0;
   const choices = usesModel ? await smart.timetable(lessons) : new Map();
   const result = generateEntries(lessons, settings, new Date(), choices);

@@ -109,7 +109,7 @@ export function renderViewer(v) {
   const fullLabel = v.full ? 'Esci dallo schermo intero' : 'Schermo intero';
   return `<div class="sheet-layer centered viewer-layer ${v.full ? 'full' : ''}" data-key="viewer">
     <div class="scrim" data-action="viewer-close"></div>
-    <div class="sheet viewer large" role="dialog" aria-modal="true" aria-label="${esc(v.name)}">
+    <div class="sheet viewer large" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(v.name)}">
       <header class="sheet-bar viewer-bar"><div class="sheet-lead"><button class="icon-btn" data-action="viewer-close" aria-label="Chiudi" title="Chiudi">${icon('x')}</button></div>
         <h2 title="${esc(v.name)}">${esc(v.name)}</h2>
         <div class="sheet-trail">
