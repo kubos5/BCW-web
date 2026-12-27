@@ -86,12 +86,16 @@ export function debugPane(ctx, h) {
       footer: 'Alcune prove sono attive: BCW non si comporta come al solito.',
     }));
   }
-  parts.push(section([
-    row('BCW+', select(Object.entries(DebugPlus), d.plus, 'debug-plus', { label: 'BCW+' }), { iconName: 'workspacePremium' }),
-  ], {
-    header: 'BCW+',
-    footer: "Sul web BCW+ non si compra ancora e tutto è sbloccato. \"Con BCW+ acquistata\" mostra ciò che vede chi l'ha acquistata nell'app: l'emblema in Tu e \"Immagine profilo\" in Generale › BCW+. La scelta resta anche riaprendo BCW.",
-  }));
+  // Sul sito ufficiale con BCW+ in vendita non c'è: il menu è di tutti e le prove lì non valgono.
+  if (!model.plus.isEnforced) {
+    parts.push(section([
+      row('BCW+', select(Object.entries(DebugPlus), d.plus, 'debug-plus', { label: 'BCW+' }), { iconName: 'workspacePremium' }),
+      buttonRow('Schermata di BCW+', 'plus-sheet', 'euro'),
+    ], {
+      header: 'BCW+',
+      footer: `${model.plus.official ? 'Questo è il sito ufficiale, ma BCW+ non è ancora accesa: è tutto sbloccato.' : 'Questa copia di BCW ha tutto sbloccato.'} Le altre due scelte la fanno sembrare il sito ufficiale: senza BCW+ orario e funzioni intelligenti sono bloccati e il pagamento è finto (serve un account BCW, come per quello vero). Al server non arriva nulla.`,
+    }));
+  }
   parts.push(section([
     row('Introduzione da', select(ONBOARDING_STEPS, s.step, 'debug-step', { label: 'Introduzione da' }), { iconName: 'school' }),
     buttonRow("Apri l'introduzione", 'ob-replay', 'presentation', { params: { from: s.step } }),
@@ -161,7 +165,7 @@ function diagnostics(ctx) {
   const proxy = Proxy.isCustom ? 'personalizzato' : (Proxy.defaultFromConfig ? 'predefinito' : 'questo sito');
   const news = Object.keys(NewsKind).filter((kind) => p.newsEnabled(kind)).length;
   return [
-    `BCW web ${VERSION}${DebugOverrides.isSupporter ? ', BCW+ simulata' : ''}`,
+    `BCW web ${VERSION}${model.plus.simulates ? ', BCW+ simulata' : ''}`,
     `Browser: ${systemDescription()}${isStandalone() ? ' (app installata)' : ''}`,
     `Finestra: ${window.innerWidth} × ${window.innerHeight}, ${ctx.wide ? 'layout largo' : 'layout del telefono'}`,
     `Accesso: ${accountKind(model)}`,
@@ -211,6 +215,7 @@ export const debugActions = {
   'debug-reset': (ctx) => {
     const parent = DebugOverrides.demoParent;
     DebugOverrides.reset();
+    ctx.model.plus.notify();
     ctx.model.smart.power.update();
     if (!SmartDebug.isDefault) {
       SmartDebug.reset();
@@ -226,7 +231,10 @@ export const debugActions = {
       ctx.toast(el.checked ? 'La demo ora è un account genitore' : 'La demo ora è un account studente', 'users');
     }
   },
-  'debug-plus': (ctx, el) => DebugOverrides.setPlus(el.value),
+  'debug-plus': (ctx, el) => {
+    DebugOverrides.setPlus(el.value);
+    ctx.model.plus.notify();
+  },
   'debug-step': (ctx, el) => { debugState(ctx).step = el.value; },
   'debug-error': (ctx) => {
     ctx.model.lastError = 'Errore di prova dal menu di debug.';

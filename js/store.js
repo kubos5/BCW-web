@@ -9,6 +9,7 @@ import { Preferences } from './prefs.js';
 import { Reminders } from './reminders.js';
 import { TimetableStore, decodeTimetable } from './timetable.js';
 import { News } from './news.js';
+import { PlusAccount } from './plus-state.js';
 import { CloudError, CloudStorage, CloudSync, accountFromServer, cloudRequest, isCloudOffline } from './cloud.js';
 import {
   parseAbsencesResponse, parseAgendaResponse, parseCalendarResponse, parseCardResponse, parseDidacticsResponse,
@@ -84,6 +85,9 @@ export class AppModel {
     this.cloudRefreshedAt = 0;
     this.cloudRefreshing = false;
     this.sync = new CloudSync(this);
+    /** BCW+ dell'account BCW: conferma del server, acquisto e recupero. */
+    this.plus = new PlusAccount(this);
+    this.preferences.isPlusUnlocked = () => this.plus.isUnlocked;
     this.preferences.onPersist = () => this.sync.settingsChanged();
     this.timetable.onSaved = (owner) => this.sync.timetableChanged(owner);
     this.timetable.remoteFile = (owner, name) => this.sync.fetchFile(owner, name);
@@ -185,6 +189,15 @@ export class AppModel {
     this.changed();
   }
 
+  /** Le funzioni di BCW+ si sono sbloccate o bloccate: agenda, riassunto e promemoria si rileggono. */
+  plusUnlockChanged() {
+    if (this.phase !== 'signedIn') return;
+    // Le verifiche che BCW riconosce adesso c'erano già.
+    if (!this.isDemo) News.markRecognizedSeen(this.activeAccountID, this);
+    this.smart.refresh();
+    this.remindersChanged();
+  }
+
   /**
    * L'utente dice com'è davvero un evento (`{ kind, day, subjectId, asIs }`); `null` toglie la correzione e torna a
    * decidere BCW. La correzione non è una novità: non parte nessuna notifica.
@@ -235,7 +248,10 @@ export class AppModel {
     this.accounts = this.cloud ? CloudStorage.accounts() : readJSON(ACCOUNTS_KEY, []);
     const storedID = this.storedActiveID();
     // Con un account BCW gli account abbinati arrivano dal server: intanto si usano quelli salvati.
-    if (this.cloud) queueMicrotask(() => this.refreshCloud({ force: true }));
+    if (this.cloud) {
+      this.plus.restore();
+      queueMicrotask(() => this.refreshCloud({ force: true }));
+    }
     if (readJSON(DEMO_KEY, false)) {
       // Uscendo dalla demo si torna all'account che era attivo, anche dopo un riavvio.
       if (this.accounts.some((a) => a.id === storedID)) this.activeAccountID = storedID;
@@ -566,6 +582,7 @@ export class AppModel {
       this.sync.reset();
       this.cloud = session;
       CloudStorage.saveSession(session);
+      this.plus.signedIn();
       this.accounts = accounts;
       this.saveAccounts();
       if (accounts[0]) this.activate(accounts[0]);
@@ -646,6 +663,7 @@ export class AppModel {
       this.cloudRefreshing = false;
     }
     this.sync.pullSettings();
+    this.plus.refresh();
     if (this.activeAccount && !this.isDemo) this.sync.pullTimetable(this.activeAccount.id);
   }
 
@@ -732,6 +750,7 @@ export class AppModel {
       CloudStorage.clear();
       this.sync.reset();
       this.cloud = null;
+      this.plus.forget();
       this.preferences.applyRemote({ smartReadings: {} });
       this.accounts = readJSON(ACCOUNTS_KEY, []);
       const storedID = readJSON(ACTIVE_KEY, null);

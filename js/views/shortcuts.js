@@ -16,9 +16,9 @@ export const keyHint = (id) => (hasKeyboard() ? `<span class="key-hint" aria-hid
 const row = (title, ...specs) => `<div class="list-item shortcut-row"><span class="li-text"><strong>${esc(title)}</strong></span><span class="shortcut-keys">${specs.map(caps).join('<span class="or">o</span>')}</span></div>`;
 const rowOf = (id, title = Shortcuts[id].title) => row(title, Shortcuts[id].keys[0]);
 
-/** `sections`: le sezioni con il loro numero (`{ number, title }`), come sono adesso nella barra. */
-export function shortcutsSheet(sections) {
-  const timetable = sections.some(({ title }) => title === 'Orario');
+/** `sections`: le sezioni con il loro numero (`{ number, title }`), come sono adesso nella barra; `hasTimetable`: l'Orario si può usare. */
+export function shortcutsSheet(sections, hasTimetable = true) {
+  const timetable = hasTimetable && sections.some(({ title }) => title === 'Orario');
   const groups = [
     listGroup([
       row('Cerca nel registro', 'mod+k', '/'), rowOf('help'), rowOf('refresh'), rowOf('account'), rowOf('settings'), rowOf('rail'),

@@ -241,9 +241,10 @@ a { color: var(--primary); }
 p { margin: 0; }
 h1, h2, h3, h4 { margin: 0; font-weight: 500; font-variation-settings: "ROND" var(--rond); }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
-:focus-visible { outline: 3px solid var(--secondary); outline-offset: 2px; border-radius: var(--r-m); }
+:focus-visible { outline: 3px solid var(--secondary); outline-offset: 2px; }
+:where(:focus-visible:not(.page, .sheet, [data-scroll])) { border-radius: var(--r-m); }
 /* Pagine, fogli e aree che scorrono prendono il fuoco per la tastiera, non per farlo vedere. */
-:is(.page, .sheet, [data-scroll]):focus-visible { outline: none; border-radius: revert-layer; }
+:is(.page, .sheet, [data-scroll]):focus-visible { outline: none; }
 
 #app { height: 100%; }
 
@@ -3274,19 +3275,21 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 
 /* MARK: - BCW+ (4.0.1, `js/plus.js`)
    Banner in cima alle Impostazioni, come "Build GitHub" dell'app e il banner di BCW per Android:
-   contenitore secondario, una forma grande che sporge dall'angolo in basso a destra e ruota piano
-   (60 s a giro), una piccola sopra, l'icona in una forma, i testi e la X. Avviso piccolo in cima
-   all'Orario: una riga nel contenitore primario, con la X. */
-.plus-banner { position: relative; isolation: isolate; overflow: hidden; flex: none; container-type: inline-size; min-height: 96px; padding: 18px 14px 18px 16px; border-radius: var(--r-xl); background: var(--secondary-container); color: var(--on-secondary-container); }
+   contenitore secondario (primario se è in vendita, terziario per chi ce l'ha), una forma grande che
+   sporge dall'angolo in basso a destra e ruota piano (60 s a giro), una piccola sopra, l'icona in una
+   forma, i testi e la X. Avviso piccolo in cima all'Orario: una riga nel contenitore primario, con la X. */
+.plus-banner { --tone: var(--secondary); --on-tone: var(--on-secondary); position: relative; isolation: isolate; overflow: hidden; flex: none; container-type: inline-size; min-height: 96px; padding: 18px 14px 18px 16px; border-radius: var(--r-xl); background: var(--secondary-container); color: var(--on-secondary-container); }
 .plus-banner-body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "art text close"; align-items: center; column-gap: 14px; row-gap: 12px; min-height: 60px; }
 /* Colonna stretta (elenco delle Impostazioni sugli schermi larghi): icona e X sopra, testi sotto. */
 @container (max-width: 320px) {
   .plus-banner-body { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "art . close" "text text text"; align-items: start; }
 }
-.plus-banner-deco { position: absolute; z-index: -1; color: color-mix(in srgb, var(--secondary) 10%, transparent); pointer-events: none; }
+.plus-banner.sale { --tone: var(--primary); --on-tone: var(--on-primary); background: var(--primary-container); color: var(--on-primary-container); }
+.plus-banner.thanks { --tone: var(--tertiary); --on-tone: var(--on-tertiary); background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.plus-banner-deco { position: absolute; z-index: -1; color: color-mix(in srgb, var(--tone) 10%, transparent); pointer-events: none; }
 .plus-banner-deco.big { width: 150px; height: 150px; right: -46px; bottom: -58px; animation: lock-spin 60s linear infinite; }
-.plus-banner-deco.small { width: 44px; height: 44px; right: 96px; bottom: 60px; color: color-mix(in srgb, var(--secondary) 8%, transparent); }
-.plus-banner-art { grid-area: art; width: 52px; height: 52px; --shape-fill: var(--secondary); color: var(--on-secondary); }
+.plus-banner-deco.small { width: 44px; height: 44px; right: 96px; bottom: 60px; color: color-mix(in srgb, var(--tone) 8%, transparent); }
+.plus-banner-art { grid-area: art; width: 52px; height: 52px; --shape-fill: var(--tone); color: var(--on-tone); }
 .plus-banner-art > .icon { width: 28px; height: 28px; }
 .plus-banner-text { grid-area: text; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .plus-banner-text strong { font-size: 20px; line-height: 26px; font-weight: 650; font-variation-settings: "ROND" var(--rond); }
@@ -3298,6 +3301,11 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .plus-banner-close:active { border-radius: 12px; transform: scale(.95); }
 .plus-banner-close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .split-side .plus-banner { margin-bottom: 4px; }
+/* Tutto il banner apre BCW+: il pulsante lo copre, sotto la X. */
+.plus-banner-link { position: absolute; inset: 0; border-radius: inherit; -webkit-tap-highlight-color: transparent; }
+.plus-banner-link:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+@media (hover: hover) { .plus-banner-link:hover { background: color-mix(in srgb, currentColor 6%, transparent); } }
+.plus-banner-close { z-index: 1; }
 
 .plus-notice { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 12px; border-radius: var(--r-l); background: color-mix(in srgb, var(--primary-container) 55%, var(--surface-container-low)); color: var(--on-primary-container); }
 .plus-notice-art { width: 36px; height: 36px; --shape-fill: var(--primary); color: var(--on-primary); }
@@ -3308,8 +3316,54 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .plus-notice-close { flex: none; color: inherit; }
 .page-body > .plus-notice { margin-bottom: 12px; }
 
-@media (prefers-reduced-motion: reduce) { .plus-banner-deco.big { animation: none; } }
-:root[data-motion="reduced"] .plus-banner-deco.big { animation: none; }
+/* Senza BCW+, sul sito ufficiale: la scheda Orario, le opzioni che si vedono ma non si usano, l'invito nelle righe. */
+.plus-locked { min-height: min(520px, 70vh); justify-content: center; }
+.empty-state.plus-locked .empty-art { width: 112px; height: 112px; margin-bottom: 16px; --shape-fill: var(--primary-container); color: var(--on-primary-container); }
+.empty-state.plus-locked .empty-art .icon { width: 48px; height: 48px; }
+.empty-state.plus-locked h3 { font-size: 24px; line-height: 32px; font-weight: 550; font-variation-settings: "ROND" var(--rond); }
+.empty-state.plus-locked .empty-actions { margin-top: 20px; }
+.locked-options { display: contents; }
+.locked-options > * { opacity: .5; }
+.form-icon.plus-lock { color: var(--primary); }
+
+/* La schermata di BCW+ (`js/views/plus.js`): in alto il marchio su un contenitore con due forme che ruotano
+   piano, sotto le funzioni, in fondo il pulsante sempre in vista. Alta quanto il contenuto. */
+.sheet-layer.centered .sheet.plus { max-width: 520px; max-height: min(860px, 100%); }
+.sheet.plus .sheet-bar { position: absolute; inset: 8px 8px auto; z-index: 1; min-height: 0; padding: 8px; background: none; pointer-events: none; }
+.sheet.plus .sheet-bar .icon-btn { pointer-events: auto; background: color-mix(in srgb, var(--surface-container-high) 70%, transparent); }
+.sheet.plus .sheet-handle { display: none; }
+.sheet.plus .sheet-body { border-radius: inherit; }
+.plus-sheet { display: flex; flex-direction: column; gap: 16px; padding: 8px 8px 12px; }
+.plus-sheet .login-error { margin: 0; }
+.plus-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 220px; padding: 52px 24px 28px; border-radius: calc(var(--r-xl) - 8px); background: var(--primary-container); color: var(--on-primary-container); text-align: center; }
+.plus-hero.thanks { background: var(--tertiary-container); color: var(--on-tertiary-container); --plus-tone: var(--tertiary); --plus-on-tone: var(--on-tertiary); }
+.plus-hero h3 { font-size: 28px; line-height: 34px; font-weight: 650; font-variation-settings: "ROND" var(--rond); }
+.plus-hero p { max-width: 36ch; font-size: 15px; line-height: 21px; text-wrap: balance; overflow-wrap: anywhere; }
+.plus-hero-deco { position: absolute; z-index: -1; color: color-mix(in srgb, var(--plus-tone, var(--primary)) 10%, transparent); animation: lock-spin 60s linear infinite; }
+.plus-hero-deco.a { width: 210px; height: 210px; left: -70px; bottom: -90px; }
+.plus-hero-deco.b { width: 130px; height: 130px; right: -34px; top: -30px; animation-direction: reverse; }
+.plus-mark { display: flex; align-items: center; gap: 8px; font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -.01em; font-variation-settings: "ROND" 100; }
+.plus-mark > .shaped { width: 56px; height: 56px; --shape-fill: var(--primary); color: var(--on-primary); }
+.plus-mark .icon { width: 36px; height: 36px; }
+.plus-hero-art { width: 84px; height: 84px; --shape-fill: var(--plus-tone, var(--primary)); color: var(--plus-on-tone, var(--on-primary)); animation: release-art-in var(--spring-slow-dur, 600ms) var(--spring); }
+.plus-hero-art > .icon { width: 38px; height: 38px; }
+.plus-hero-art .loading-indicator { --size: 46px; }
+.plus-hero-art .loading-indicator > i { background: currentColor; }
+.plus-feature-art { flex: none; width: 44px; height: 44px; }
+.plus-feature-art > .icon { width: 24px; height: 24px; }
+.plus-note { padding: 0 12px; font-size: 13px; line-height: 18px; color: var(--on-surface-variant); }
+.plus-note.center { text-align: center; }
+.plus-note a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.plus-info { display: flex; gap: 12px; padding: 14px 16px; border-radius: var(--r-l); background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; line-height: 20px; }
+.plus-info .icon { flex: none; }
+.plus-recover, .plus-center { align-self: center; }
+.plus-footer { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; text-align: center; }
+.plus-footer p { font-size: 13px; line-height: 18px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.plus-footer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.plus-footer-row .btn { padding: 0 12px; }
+
+@media (prefers-reduced-motion: reduce) { .plus-banner-deco.big, .plus-hero-deco, .plus-hero-art { animation: none; } }
+:root[data-motion="reduced"] :is(.plus-banner-deco.big, .plus-hero-deco, .plus-hero-art) { animation: none; }
 
 /* MARK: - Note di rilascio (4.0, `js/updates.js`) e valori tecnici in monospazio */
 .form-value.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; letter-spacing: 0; }
@@ -3573,7 +3627,10 @@ html.theme-reveal::view-transition-new(reveal-ring) { animation: none; }
 .smart-tile-top { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; margin-bottom: 6px; }
 .smart-tile > strong { padding: 0 0 8px 4px; margin-bottom: auto; font-size: 15px; line-height: 21px; font-weight: 600; }
 .smart-tile-example { display: flex; flex-direction: column; padding: 7px 12px; border-radius: var(--r-m); background: var(--surface-container-lowest); color: var(--on-surface); font-size: 14px; line-height: 20px; font-weight: 500; opacity: .5; transition: opacity var(--effects-dur) var(--effects); }
-.smart-tile.on .smart-tile-example { opacity: 1; }
+/* Senza BCW+ gli esempi restano pieni: fanno vedere che cosa si sblocca. */
+.smart-tile:is(.on, .locked) .smart-tile-example { opacity: 1; }
+.smart-tile.locked { text-align: start; }
+.smart-tile-top .smart-tile-lock { width: 20px; height: 20px; margin: 6px 4px; }
 .smart-tile-example small { font-size: 11px; line-height: 15px; font-weight: 650; letter-spacing: .3px; color: var(--primary); }
 .smart-tile:nth-child(1) { border-top-left-radius: var(--r-xl); }
 .smart-tile:nth-child(2) { border-top-right-radius: var(--r-xl); }

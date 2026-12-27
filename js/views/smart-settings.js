@@ -6,6 +6,7 @@
 import { listGroup, listItem, pill, statusBanner, toggle, wavyProgress } from '../components.js';
 import { data } from '../dom.js';
 import { icon } from '../icons.js';
+import { PLUS_PRICE } from '../plus.js';
 import { shape } from '../shapes.js';
 import { CloudModel, EngineError, isComplete, serviceBase } from '../smart/engine/cloud.js';
 import { gemmaFile, isComputer } from '../smart/engine/gemma.js';
@@ -129,7 +130,8 @@ const sentences = (...texts) => texts.filter(Boolean).join(' ');
 
 /** Impostazioni › Funzioni intelligenti › Modello: la scelta, come sta quello scelto con i suoi comandi e che cosa cambia con un modello. */
 function modelPane(ctx) {
-  const { smart } = ctx.model;
+  const { smart, plus } = ctx.model;
+  if (!plus.isUnlocked) return plusInvite();
   const { gemma } = smart;
   const chosen = choiceOf(smart);
   const unsupported = gemma.isSupported ? '' : isComputer()
@@ -215,11 +217,22 @@ async function testService(ctx) {
 
 // MARK: - La pagina
 
+const note = (iconName, text) => `<span class="smart-reader-note">${icon(iconName)}<span>${esc(text)}</span></span>`;
+
+/** Il riquadro grande in cima: si tocca tutto. */
+const bigCard = ({ label, title, iconName, body, button }, attrs) => `<button class="smart-reader" ${attrs}>
+    <span class="smart-reader-top"><span class="grow"><small>${esc(label)}</small><strong>${esc(title)}</strong></span><span class="shaped">${shape('cookie12Sided')}${icon(iconName)}</span></span>
+    ${body}<span class="smart-reader-action">${esc(button)}${icon('chevronRight')}</span></button>`;
+
+/** Senza BCW+, dove serve, al posto del motore c'è l'invito: sotto si vede che cosa si sblocca (come in BCW per Android). */
+const plusInvite = () => bigCard({
+  label: 'Si sbloccano con', title: 'BCW+', iconName: 'lock', button: 'Scopri BCW+', body: note('checkCircle', `Un pagamento unico di ${PLUS_PRICE}, niente abbonamenti`),
+}, 'data-action="plus-sheet" data-key="smart-invite"');
+
 /** Il motore scelto e come sta: tutto il riquadro apre Modello. */
 function readerCard(ctx) {
   const { smart } = ctx.model;
   const chosen = choiceOf(smart);
-  const note = (iconName, text) => `<span class="smart-reader-note">${icon(iconName)}<span>${esc(text)}</span></span>`;
   const status = () => {
     if (chosen === 'rules') return note('checkCircle', 'Fanno tutto da sole, senza scaricare niente');
     if (chosen === 'cloud' && !smart.hasConsent) return note('info', smart.serviceIsComplete ? 'Rivedi cosa esce dal browser: intanto lavorano le regole' : 'Manca la chiave: intanto lavorano le regole');
@@ -233,9 +246,9 @@ function readerCard(ctx) {
     if (error) return note('alertCircle', error);
     return chosen === 'cloud' ? note('cloud', `I testi che servono vanno a ${smart.serviceHost}`) : note('checkCircle', 'Pronto. I testi non escono dal computer');
   };
-  return `<button class="smart-reader" data-action="settings-sub" data-pane="smart-model" data-key="smart-reader">
-    <span class="smart-reader-top"><span class="grow"><small>Legge il registro</small><strong>${esc(choices[chosen].name)}</strong></span><span class="shaped">${shape('cookie12Sided')}${icon(choices[chosen].icon)}</span></span>
-    ${status()}<span class="smart-reader-action">${chosen === 'rules' ? 'Aggiungi un modello' : 'Cambia'}${icon('chevronRight')}</span></button>`;
+  return bigCard({
+    label: 'Legge il registro', title: choices[chosen].name, iconName: choices[chosen].icon, button: chosen === 'rules' ? 'Aggiungi un modello' : 'Cambia', body: status(),
+  }, 'data-action="settings-sub" data-pane="smart-model" data-key="smart-reader"');
 }
 
 /**
@@ -251,17 +264,21 @@ export const SMART_FEATURES = [
   { key: 'smartForecast', icon: 'trendingUp', name: 'Media prevista', label: 'A giugno', example: 'da 7,2 a 7,6', title: 'Previsione della media', detail: 'Dove può arrivare a fine periodo' },
 ];
 
-/** Una funzione: accesa ha il suo colore, e l'esempio si legge bene. Si tocca tutto il riquadro. */
-const featureTile = (prefs, { key, icon: iconName, name, label, example }) => `<label class="smart-tile ${prefs.get(key) ? 'on' : ''}" data-key="tile-${key}">
-  <span class="smart-tile-top">${icon(iconName)}${toggle(prefs.get(key), 'pref-smart', { label: name, params: { key } })}</span><strong>${esc(name)}</strong>
-  <span class="smart-tile-example"><small>${esc(label)}</small><span>${esc(example)}</span></span></label>`;
+/** Una funzione: accesa ha il suo colore, e l'esempio si legge bene. Si tocca tutto il riquadro; `locked`: ha un lucchetto e porta a BCW+. */
+function featureTile(prefs, { key, icon: iconName, name, label, example }, locked) {
+  const content = (trailing) => `<span class="smart-tile-top">${icon(iconName)}${trailing}</span><strong>${esc(name)}</strong>
+  <span class="smart-tile-example"><small>${esc(label)}</small><span>${esc(example)}</span></span>`;
+  if (locked) return `<button class="smart-tile locked" data-action="plus-sheet" data-key="tile-${key}">${content(icon('lock', { cls: 'smart-tile-lock' }))}</button>`;
+  return `<label class="smart-tile ${prefs.get(key) ? 'on' : ''}" data-key="tile-${key}">${content(toggle(prefs.get(key), 'pref-smart', { label: name, params: { key } }))}</label>`;
+}
 
 export function smartPane(ctx) {
   const p = ctx.prefs;
-  const corrected = p.eventCorrections.size;
-  return `${readerCard(ctx)}<section class="list-section smart-features"><h3 class="list-header">Che cosa fa per te</h3>
-      <div class="smart-tiles">${SMART_FEATURES.map((feature) => featureTile(p, feature)).join('')}</div>
-      <p class="list-footer">Gli esempi sono inventati. Il registro non cambia, e se BCW sbaglia un evento lo correggi tenendolo premuto o con il tasto destro.</p></section>${
+  const locked = !ctx.model.plus.isUnlocked;
+  const corrected = locked ? 0 : p.eventCorrections.size;
+  return `${locked ? plusInvite() : readerCard(ctx)}<section class="list-section smart-features"><h3 class="list-header">Che cosa ${locked ? 'fanno' : 'fa'} per te</h3>
+      <div class="smart-tiles">${SMART_FEATURES.map((feature) => featureTile(p, feature, locked)).join('')}</div>
+      <p class="list-footer">Gli esempi sono inventati.${locked ? '' : ' Il registro non cambia, e se BCW sbaglia un evento lo correggi tenendolo premuto o con il tasto destro.'}</p></section>${
     corrected ? listGroup([actionRow('Togli le tue correzioni', corrected === 1 ? '1 evento corretto da te' : `${corrected} eventi corretti da te`, 'smart-clear-corrections', 'arrowUturn')]) : ''}`;
 }
 

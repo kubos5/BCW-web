@@ -21,6 +21,8 @@ const SESSION_KEY = 'bcw.cloud.session';
 const ACCOUNTS_KEY = 'bcw.cloud.accounts';
 const ACTIVE_KEY = 'bcw.cloud.activeAccount';
 const SYNC_KEY = 'bcw.cloud.sync';
+const PLUS_KEY = 'bcw.cloud.plus';
+const PLUS_CHECKOUT_KEY = 'bcw.cloud.plusCheckout';
 
 function readJSON(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -152,8 +154,13 @@ export const CloudStorage = {
   saveAccounts: (accounts) => writeJSON(ACCOUNTS_KEY, accounts.length ? accounts : null),
   activeAccount: () => readJSON(ACTIVE_KEY, null),
   saveActiveAccount: (id) => writeJSON(ACTIVE_KEY, id),
+  /** BCW+ dell'account (`js/plus-state.js`): l'ultima conferma del server e il pagamento aperto. */
+  plus: () => readJSON(PLUS_KEY, null),
+  savePlus: (value) => writeJSON(PLUS_KEY, value),
+  plusCheckout: () => readJSON(PLUS_CHECKOUT_KEY, null),
+  savePlusCheckout: (value) => writeJSON(PLUS_CHECKOUT_KEY, value),
   clear() {
-    for (const key of [SESSION_KEY, ACCOUNTS_KEY, ACTIVE_KEY, SYNC_KEY]) writeJSON(key, null);
+    for (const key of [SESSION_KEY, ACCOUNTS_KEY, ACTIVE_KEY, SYNC_KEY, PLUS_KEY, PLUS_CHECKOUT_KEY]) writeJSON(key, null);
   },
 };
 
@@ -228,8 +235,7 @@ const validators = {
   timetableShowsNowCard: isBool,
   showsTimetableTab: isBool,
   titleAbbreviation: oneOf('automatic', 'always', 'never'),
-  // L'immagine profilo in Tu con BCW+ (4.1): sul web conta solo con BCW+ simulata dal menu di debug,
-  // ma la scelta fatta nell'app resta e si sincronizza.
+  // L'immagine profilo in Tu con BCW+ (4.1).
   plusAvatarStyle: oneOf('emblem', 'outline', 'plain'),
   // Assenze consentite per account (4.1.2): id dell'account → giorni.
   absenceLimits: recordOf(Infinity, (n) => Number.isInteger(n) && n >= 0 && n <= 366),

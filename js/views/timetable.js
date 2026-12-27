@@ -22,7 +22,7 @@ import {
   detailSheet, editorSheet, generatorSheet, hiddenTestsSheet, seriesSheet, shiftSheet, deleteEntryDialog, timetableSheetActions,
 } from './timetable-sheets.js';
 import { withShortcut } from '../keyboard.js';
-import { plusTimetableNotice } from '../plus.js';
+import { plusTimetableNotice, timetableLockedPage } from '../plus.js';
 import { smartQuestion } from './smart.js';
 
 // MARK: - Stato
@@ -181,6 +181,11 @@ export const timetable = {
 
   render(ctx) {
     const model = ctx.model;
+    if (!model.plus.isUnlocked) {
+      // Un collegamento a un giorno o a un evento non resta in attesa: qui c'è l'invito a BCW+ (come nelle app).
+      ctx.takeLink('timetable');
+      return timetableLockedPage(ctx);
+    }
     const store = model.timetable;
     const s = ttState(ctx);
     if (!s.initialized) {
@@ -228,8 +233,8 @@ export const timetable = {
     const capsule = mode === 'day' && content.unmatchedTests.length ? unmatchedCapsule(content.unmatchedTests) : '';
     const extras = draftHeader(ctx) + (s.editing ? editHint(ctx) : '') + capsule;
     const bar = calendarBar(ctx, { selected: day, action: 'tt-select', shiftAction: 'tt-week-shift', pickAction: 'tt-pick', dir: s.weekDir });
-    // BCW+ (4.0.1): l'orario è ancora gratuito, ma tra poco lo richiederà. Non nelle modalità
-    // temporanee (modifica e anteprima della bozza).
+    // Sul sito ufficiale, finché BCW+ non serve ancora (4.0.1). Non nelle modalità temporanee (modifica e
+    // anteprima della bozza).
     const notice = s.editing || isDraft ? '' : plusTimetableNotice(ctx);
 
     if (ctx.wide) {
@@ -266,7 +271,7 @@ export const timetable = {
    * predefinito. Nella vista Giorno, che parte già scorsa alla prima ora, subito al giorno.
    */
   reselect(ctx) {
-    select(ctx, defaultDay(ctx));
+    if (ctx.model.plus.isUnlocked) select(ctx, defaultDay(ctx));
   },
   reselectSkipsTop: (ctx) => effectiveMode(ctx) === 'day',
 

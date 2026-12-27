@@ -28,7 +28,8 @@ import { renderLogin, loginActions } from './views/login.js';
 import { keyHint, SHORTCUTS_SHEET, shortcutsSheet } from './views/shortcuts.js';
 import { isFirstRun, newOnboarding, renderOnboarding, animateMorphShapes, onboardingActions } from './onboarding.js';
 import { Updates } from './updates.js';
-import { isPlusSupporter, plusRing } from './plus.js';
+import { plusRing } from './plus.js';
+import { PLUS_SHEET, plusSheet } from './views/plus.js';
 
 // MARK: - Stato
 
@@ -712,7 +713,22 @@ function render() {
   fitKeyboard();
   playFlips(flips);
   playMoves(moves);
+  presentPlusIfNeeded();
   presentReleaseNotesIfNeeded();
+}
+
+/** Si può aprire da soli un foglio: non sopra l'avvio, l'introduzione, il blocco o altro già aperto. */
+const canPresentSheet = () => model.phase !== 'launching' && !app.onboarding && !Lock.isLocked && !app.sheet && !app.dialog;
+
+/** La schermata di BCW+ tornando dal pagamento, o quando BCW+ arriva (`js/plus-state.js`). */
+function presentPlusIfNeeded() {
+  const { plus } = model;
+  if (!plus.wantsSheet) return;
+  if (app.sheet?.id !== PLUS_SHEET) {
+    if (!canPresentSheet()) return;
+    openSheet(plusSheet(model));
+  }
+  plus.wantsSheet = false;
 }
 
 /**
@@ -720,9 +736,9 @@ function render() {
  * l'introduzione, il blocco o un foglio o dialogo già aperto.
  */
 function presentReleaseNotesIfNeeded() {
-  if (!Updates.pending || model.phase === 'launching' || app.onboarding || Lock.isLocked || app.sheet || app.dialog) return;
+  if (!Updates.pending || !canPresentSheet()) return;
   Updates.presentIfNeeded((sheet) => {
-    if (app.onboarding || Lock.isLocked || app.sheet || app.dialog) return false;
+    if (!canPresentSheet()) return false;
     openSheet(sheet);
     return true;
   });
@@ -1123,7 +1139,7 @@ function searchField(search) {
  */
 function accountAvatar(action, size = 34, { ring = false } = {}) {
   const face = avatar(model.initials, { size, shapeName: 'cookie9Sided' });
-  const content = ring && isPlusSupporter() ? `<span class="plus-ring-host">${face}${plusRing('cookie9Sided', size)}</span>` : face;
+  const content = ring && model.plus.active ? `<span class="plus-ring-host">${face}${plusRing('cookie9Sided', size)}</span>` : face;
   return `<button class="account-avatar" data-action="${action}" aria-label="Account, ${esc(model.displayName)}" title="${esc(model.displayName)}">${content}</button>`;
 }
 
@@ -1367,7 +1383,7 @@ function renderOverlays() {
     const leading = sheet.leading ?? `<button class="icon-btn" data-action="sheet-close" aria-label="${closeLabel}" title="${closeLabel}">${icon(app.sheetStack.length ? 'arrowBack' : 'x')}</button>`;
     html += `<div class="sheet-layer ${app.wide ? 'centered' : 'bottom'}" data-key="sheet-${esc(app.sheet.id)}">
       <div class="scrim" data-action="${sheet.locked ? 'noop' : 'sheet-close'}"></div>
-      <div class="sheet ${sheet.size ?? ''}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(sheet.title ?? '')}">
+      <div class="sheet ${sheet.size ?? ''}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(sheet.title || sheet.label || '')}">
         ${app.wide ? '' : '<span class="sheet-handle" aria-hidden="true"></span>'}
         <header class="sheet-bar"><div class="sheet-lead">${leading}</div><h2>${esc(sheet.title ?? '')}</h2><div class="sheet-trail">${sheet.trailing ?? ''}</div></header>
         <div class="sheet-body" data-scroll="sheet">${sheet.body}</div>
@@ -2005,8 +2021,8 @@ const nothingFocused = () => !document.activeElement || document.activeElement =
 /** Il foglio delle scorciatoie: `?` lo apre, anche sopra un altro foglio, e lo chiude. */
 function toggleShortcuts() {
   if (app.sheet?.id === SHORTCUTS_SHEET) closeSheet();
-  else if (app.sheet) pushSheet(shortcutsSheet(shortcutSections()));
-  else openSheet(shortcutsSheet(shortcutSections()));
+  else if (app.sheet) pushSheet(shortcutsSheet(shortcutSections(), model.plus.isUnlocked));
+  else openSheet(shortcutsSheet(shortcutSections(), model.plus.isUnlocked));
 }
 
 /** Le sezioni con il loro numero, nell'ordine dei numeri. */
@@ -2154,7 +2170,9 @@ document.addEventListener('keydown', (event) => {
   if (arrowKey(event)) return;
   if (model.phase !== 'signedIn' || Lock.isLocked || app.onboarding || app.dialog || app.viewer) return;
   const typing = isTextField(active);
-  const route = parsePath(currentPath()).name;
+  let route = parsePath(currentPath()).name;
+  // Senza BCW+, dove serve, nell'Orario non c'è niente da spostare o modificare.
+  if (route === 'timetable' && !model.plus.isUnlocked) route = null;
   const id = shortcutFor(event, { route, typing, overlay: Boolean(app.sheet) });
   if (id) {
     // Con del testo selezionato Maiusc e le frecce cambiano la selezione; le frecce sono del comando che le usa.
@@ -2195,6 +2213,7 @@ document.addEventListener('visibilitychange', () => {
   }
   // Tornando su BCW si prendono le modifiche fatte sugli altri dispositivi.
   if (model.isCloud) model.refreshCloud();
+  model.plus.resume();
   if (model.preferences.get('useLock') && model.phase === 'signedIn' && hiddenAt && Date.now() - hiddenAt > 30_000) {
     Lock.lock();
     app.update();
@@ -2202,7 +2221,21 @@ document.addEventListener('visibilitychange', () => {
 });
 let hiddenAt = null;
 
+// Tornando indietro dalla pagina di pagamento il browser può riaprire questa com'era.
+window.addEventListener('pageshow', (event) => { if (event.persisted) model.plus.resume(); });
+
+/** L'esito del pagamento di BCW+ con cui Stripe riapre BCW (`?plus=ok`), tolto dall'indirizzo. */
+function takeCheckoutResult() {
+  const url = new URL(location.href);
+  const result = url.searchParams.get('plus');
+  if (result == null) return null;
+  url.searchParams.delete('plus');
+  history.replaceState(history.state, '', url);
+  return result;
+}
+
 async function start() {
+  const checkoutResult = takeCheckoutResult();
   await Promise.all([Lock.detect(), Proxy.init(), BCWServer.init()]);
   const initial = location.hash ? parsePath(location.hash).path : null;
   // Un collegamento nell'indirizzo (4.1): giorno ed evento li prende la scheda al primo disegno.
@@ -2215,6 +2248,10 @@ async function start() {
   else resetNavigation(app.wide && saved && sections[saved] ? saved : 'dashboard');
   syncHash(true);
   model.bootstrap();
+  if (checkoutResult) {
+    model.plus.returnFromCheckout(checkoutResult);
+    if (checkoutResult === 'annullato') showToast('Pagamento annullato: non hai speso nulla', 'info');
+  }
   // Prima apertura: l'introduzione, in bianco e nero finché non si sceglie un colore (il bianco e
   // nero l'ha già messo `js/theme-boot.js`, prima del primo disegno).
   const firstRun = isFirstRun();

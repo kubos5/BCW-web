@@ -42,7 +42,7 @@ const defaults = {
   timetableShowsNowCard: true,
   showsTimetableTab: true,
   // 4.1: l'immagine profilo in Tu con BCW+ (Emblema, Contorno, Semplice), sincronizzata come
-  // nell'app. Sul web si vede solo con BCW+ simulata dal menu di debug.
+  // nell'app. Conta solo con BCW+ (`model.plus.active`).
   plusAvatarStyle: 'emblem',
   // 4.1.2 (come BCW per Android): assenze consentite scelte a mano in Tu › Calendario, per account
   // (id dell'account o `demo` → giorni). Senza una scelta vale un quarto dei giorni di lezione. Si
@@ -115,6 +115,8 @@ function markDefaultsUpdate(name) {
 export class Preferences {
   constructor(onChange) {
     this.onChange = onChange;
+    /** Le funzioni di BCW+ si possono usare (`PlusAccount.isUnlocked`): lo collega `AppModel`. */
+    this.isPlusUnlocked = () => true;
     let stored = {};
     let saved = false;
     try {
@@ -262,17 +264,19 @@ export class Preferences {
 
   // MARK: Funzioni intelligenti
 
-  // Nell'app fanno parte di BCW+; sul web, per ora, è tutto sbloccato.
-  get smartEvents() { return this.values.smartEvents !== false; }
-  get smartSummary() { return this.values.smartSummary !== false; }
-  get smartStudy() { return this.values.smartStudy !== false; }
-  get smartForecast() { return this.values.smartForecast !== false; }
+  /** Fanno parte di BCW+: dove serve e non c'è sono spente, e tornano com'erano quando arriva (come nelle app). */
+  isSmartOn(key) { return this.values[key] !== false && this.isPlusUnlocked(); }
+
+  get smartEvents() { return this.isSmartOn('smartEvents'); }
+  get smartSummary() { return this.isSmartOn('smartSummary'); }
+  get smartStudy() { return this.isSmartOn('smartStudy'); }
+  get smartForecast() { return this.isSmartOn('smartForecast'); }
   /** La ricerca capisce le frasi e corregge gli errori di battitura. */
-  get smartSearch() { return this.values.smartSearch !== false; }
+  get smartSearch() { return this.isSmartOn('smartSearch'); }
   /** Le scadenze e gli appuntamenti nelle circolari aperte. */
-  get smartNotices() { return this.values.smartNotices !== false; }
-  /** La proposta dei nomi brevi delle materie è già stata accettata o chiusa. */
-  get subjectProposalsHidden() { return this.values.subjectProposalsHidden === true; }
+  get smartNotices() { return this.isSmartOn('smartNotices'); }
+  /** La proposta dei nomi brevi delle materie è già stata accettata o chiusa, o manca BCW+. */
+  get subjectProposalsHidden() { return this.values.subjectProposalsHidden === true || !this.isPlusUnlocked(); }
   get timetableUsesModel() { return this.values.timetableUsesModel !== false; }
   get timetableShortNames() { return this.values.timetableShortNames !== false; }
 
