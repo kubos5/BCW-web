@@ -1,4 +1,4 @@
-// Le anteprime delle funzioni intelligenti nell'introduzione e nelle Impostazioni (4.2, come in BCW per Android): avvisi finti di
+// Le anteprime delle funzioni intelligenti nell'introduzione e nelle Impostazioni (5.0, come in BCW per Android): avvisi finti di
 // domani letti dalle regole vere di BCW, disegnati come nella Dashboard. Mostrano ciò che farebbe davvero.
 
 import { agendaEventRow, statusChip } from '../components.js';

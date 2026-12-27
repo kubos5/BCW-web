@@ -31,7 +31,7 @@ const defaults = {
   roundedText: 'titles',
   // Solo in questo browser (non si sincronizza): la barra laterale c'è solo sul web.
   railDensity: 'normal',
-  // 4.2: le sezioni della barra laterale, spostate o nascoste (`js/sidebar.js`); `null` è quella di serie. Si sincronizza.
+  // 5.0: le sezioni della barra laterale, spostate o nascoste (`js/sidebar.js`); `null` è quella di serie. Si sincronizza.
   sidebarLayout: null,
   hideCompletedHomework: false,
   showUpcomingDays: true,
@@ -53,7 +53,7 @@ const defaults = {
   // browser, come le notifiche.
   notificationsHideDetails: false,
   unsyncedCategories: [],
-  // Funzioni intelligenti (4.2, le stesse chiavi di BCW per Android): interruttori, correzioni agli eventi,
+  // Funzioni intelligenti (5.0, le stesse chiavi di BCW per Android): interruttori, correzioni agli eventi,
   // nomi delle materie, piano di studio e risposte del modello del telefono si sincronizzano.
   smartEvents: true,
   smartSummary: true,

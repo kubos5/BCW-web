@@ -1,4 +1,4 @@
-// Impostazioni › Funzioni intelligenti (4.2, disposizione di BCW per Android): in alto chi legge il registro, con il suo
+// Impostazioni › Funzioni intelligenti (5.0, disposizione di BCW per Android): in alto chi legge il registro, con il suo
 // stato, e sotto che cosa fa per te, un riquadro per funzione con un esempio. Tutto ciò che riguarda i modelli (scelta,
 // download, chiave, pausa con il risparmio energetico) sta nella sottopagina Modello; la scelta e lo stato li usa anche
 // l'introduzione.

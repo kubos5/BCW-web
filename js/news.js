@@ -80,7 +80,7 @@ function items(model, kind) {
       // Solo compiti e verifiche futuri: quelli passati aggiunti in ritardo non servono.
       const today = startOfDay(new Date());
       return model.agenda.filter((e) => (e.kind !== 'event' || e.smart?.change?.type === 'notice') && e.begin >= today).map((e) => {
-        // L'avviso di una verifica spostata o annullata (dalla 4.2 non conta più come una verifica).
+        // L'avviso di una verifica spostata o annullata (dalla 5.0 non conta più come una verifica).
         const change = e.smart?.change;
         if (change?.type === 'notice') {
           const what = change.cancelled ? 'annullata' : change.to ? elided(`spostata al ${fmt.shortDay(change.to)}`) : 'rinviata';
@@ -194,7 +194,7 @@ export const News = {
   },
 
   /**
-   * Passando alla 4.2 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano senza
+   * Passando alla 5.0 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano senza
    * notificarli (una volta per account).
    */
   markFirstReading(owner, model) {

@@ -40,7 +40,7 @@ function detailState(ctx, id) {
   return ctx.state(`notice-${id}`, { detail: null, error: null, loading: true, downloading: null, reply: '', sending: false, readingFiles: false });
 }
 
-// MARK: - Date da ricordare (4.2)
+// MARK: - Date da ricordare (5.0)
 
 let titlesOf = null;
 

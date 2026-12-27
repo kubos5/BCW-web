@@ -82,7 +82,7 @@ export const absences = {
     const list = model.absences.filter((a) => (s.kind == null || a.kind === s.kind || (s.kind === 'late' && a.kind === 'shortLate')) &&
       (!s.onlyPending || !a.isJustified));
     const count = (kind) => model.absences.filter((a) => a.kind === kind).length;
-    // Quante assenze si possono ancora fare lo dicono i giorni di lezione del calendario (4.1.2; qui dalla 4.2,
+    // Quante assenze si possono ancora fare lo dicono i giorni di lezione del calendario (4.1.2; qui dalla 5.0,
     // richiesta dell'utente: prima stava nel Calendario scolastico).
     ctx.task('calendar', () => (model.calendarDays.length ? null : model.loadCalendar()));
     const summary = attendanceSummary(model.calendarDays, model.absences, startOfDay(new Date()), ctx.prefs.absenceLimit(model.cacheOwner));

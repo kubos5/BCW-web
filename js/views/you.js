@@ -19,7 +19,7 @@ export const you = {
     const footer = `<div class="page-footer">${logo()}<strong>Better ClasseViVa</strong>
       ${model.lastUpdated ? `<span>Aggiornato alle ${fmt.time(model.lastUpdated)}</span>` : ''}
       ${model.isDemo ? '<span>Modalità demo: i dati sono di esempio.</span>' : ''}</div>`;
-    // Le schede principali tolte dalla barra laterale (4.2) si aprono da qui, come le altre sezioni.
+    // Le schede principali tolte dalla barra laterale (5.0) si aprono da qui, come le altre sezioni.
     const shown = sidebarSections(ctx.prefs);
     const outside = ctx.wide ? sectionGroups[0].sections.filter((key) => !shown.includes(key) && !turnedOffIn(ctx.prefs, key)) : [];
     const groups = [listGroup(outside.map((key) => menuRow(ctx, key)), { header: 'Fuori dalla barra laterale' }),
@@ -49,7 +49,7 @@ export const you = {
   },
 
   actions: {
-    // Le sezioni sono pagine di Tu, anche quelle che hanno una voce nella barra laterale (4.2): la freccia
+    // Le sezioni sono pagine di Tu, anche quelle che hanno una voce nella barra laterale (5.0): la freccia
     // riporta qui e nella barra resta scelta Tu.
     'open-section': (ctx, el) => ctx.navigate(el.dataset.section),
     'profile-spin': (ctx) => {

@@ -1,4 +1,4 @@
-// La barra laterale degli schermi larghi come l'ha disposta l'utente (4.2): gruppi e sezioni in ordine e
+// La barra laterale degli schermi larghi come l'ha disposta l'utente (5.0): gruppi e sezioni in ordine e
 // quelle nascoste. Sta nelle preferenze (`sidebarLayout`, sincronizzata con l'account BCW) come
 // `{ groups: [{ id, items: [sezione…] }…], hidden: [sezione…] }`; `null` è la disposizione di serie.
 // Qui c'è solo la logica: la barra la disegna `app.js`, la si cambia da `views/sidebar-settings.js`.

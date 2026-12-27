@@ -78,7 +78,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
 - Da 840 px (come le app Google sul web): barra superiore con logo (un link all'indirizzo base, `goHome()`: Dashboard
   dall'inizio, chiude ricerca e pagine aperte; con Ctrl/⌘/Maiusc resta un link, `data-spa`), ricerca generale (fuori dalla `.page`, così non perde il
   fuoco), Aggiorna, Impostazioni e avatar (menu degli account); barra di navigazione espansa con le sezioni
-  (riducibile, gruppi comprimibili, voci da spostare e nascondere, vedi 4.2; tra 840 e 1000 si apre sopra il contenuto); pagina in un pannello con angoli ampi; ricerche di pagina nel
+  (riducibile, gruppi comprimibili, voci da spostare e nascondere, vedi 5.0; tra 840 e 1000 si apre sopra il contenuto); pagina in un pannello con angoli ampi; ricerche di pagina nel
   contenuto (`localSearchField`); Impostazioni e Bacheca con elenco e dettaglio affiancati.
 - Accesso (`views/login.js`): sui telefoni come nell'app; con un campo attivo (tastiera aperta, `pointer: coarse`)
   disposizione compatta in alto (logo piccolo e titolo su una riga, gruppo Classeviva/Account BCW, campi, Accedi);
@@ -115,7 +115,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   elementi annullate (altrimenti ripartirebbero). Lista e Giorno dell'Orario sui telefoni hanno contenitori diversi
   (`.view-swap`, chiave per vista, assi `tt-day`/`tt-grid`) e si scambiano con la dissolvenza, non di lato; tornando
   alla Lista si riparte dall'alto (`tt-mode`).
-- Componenti dell'app: `dayHero` (giorno in grande e chip, dentro `dayStage` con "Domani" e le frecce del giorno, vedi 4.2;
+- Componenti dell'app: `dayHero` (giorno in grande e chip, dentro `dayStage` con "Domani" e le frecce del giorno, vedi 5.0;
   il nome che non ci sta si rimpicciolisce fino al 70% con `fitDayTitles()` in `app.js`, come `minimumScaleFactor`
   nell'app, rimisurato a ogni disegno), `statusChip`, `segmentedSection` + `segCell`, `listGroup`
   (anche con `background`), `dateBadge`, `connectedGroup`, `primaryTabs`, `statTile` con `corners`, menu del FAB
@@ -174,13 +174,13 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   `visibleTabs()` in `app.js` per la barra di navigazione e la barra laterale; `leaveHiddenSections()` porta alla
   Dashboard se l'Orario è aperto (anche da `#/timetable` o dall'ultima sezione salvata) e `selectSection('timetable')`
   va alla Dashboard. Scorciatoie (`sectionShortcut`): le destinazioni principali numerate come compaiono (Alt+1–3 con
-  l'Orario nascosto, come ⌘1–⌘3 nell'app), le altre sezioni tengono la loro, ovunque stiano nella barra (le altre scorciatoie: vedi 4.2, tastiera).
+  l'Orario nascosto, come ⌘1–⌘3 nell'app), le altre sezioni tengono la loro, ovunque stiano nella barra (le altre scorciatoie: vedi 5.0, tastiera).
 - Cambi di sessione (account, demo) con `model.changeSession(fn)`: dissolvenza, cambio dei dati e ritorno quando ci
   sono (al massimo 3 s). La demo non è un account: si apre anche con un account collegato e uscendo si torna a quello.
 - `dom.js`: i nodi con `data-key` scomparsi vanno tolti prima di quelli nuovi; spostare un nodo gli toglie il fuoco.
   Niente stato negli attributi aggiunti a mano (il morph li toglie), tranne `data-signature` dei grafici.
 - Nomi dei file: le liste dei blocchi di pubblicità e tracciamento (EasyPrivacy, AdGuard) fermano i file per nome, e basta un
-  modulo fermato perché BCW non parta (4.2: `fingerprint.js`, ora `text-hash.js`; pagina nera segnalata dall'utente).
+  modulo fermato perché BCW non parta (5.0: `fingerprint.js`, ora `text-hash.js`; pagina nera segnalata dall'utente).
   Evitare nomi come `fingerprint`, `analytics`, `tracking`, `ads`, `banner`. Se un file non arriva, `index.html` mostra
   `#not-started` invece di una pagina vuota.
 - Aree scorrevoli: niente scorrimento orizzontale (eccezioni: immagini ingrandite, tabelle e fogli dell'anteprima dei
@@ -205,7 +205,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
   `bcw.onboardingCompleted`, account, account BCW né demo; chi aggiorna non la vede) e da Impostazioni › Generale ›
   Rivedi l'introduzione. Sta in `app.onboarding` (non nello stato delle viste, che si azzera cambiando sessione) e copre
   tutto: sotto non si disegna altro, fogli e dialoghi le stanno sopra. Passaggi (4.1, vedi sotto): accoglienza, colori,
-  tema e contrasto ("Com'è la tua app?"), vista della Dashboard, funzioni, notifiche, funzioni intelligenti e modello (4.2), Classeviva, account BCW, orario
+  tema e contrasto ("Com'è la tua app?"), vista della Dashboard, funzioni, notifiche, funzioni intelligenti e modello (5.0), Classeviva, account BCW, orario
   dalle lezioni (con la scheda Orario e un account; bozza tenuta nella pagina, `weekGlance`), fine con i coriandoli di
   forme. Bianco e nero: `data-mono` su
   `<html>` (blocchi `:root[data-mono]` in fondo al CSS, che battono anche il tema generato), messo già da
@@ -385,7 +385,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     menu della Dashboard e introduzione cambiano quella del layout in vista). Aggiornando, il browser copia la vista
     salvata nella nuova chiave; dal server `upgradedSettings` (in `cloud.js`) la ricava da `dashboardMode` per i
     documenti senza (dispositivi non aggiornati). Sincronizzate tutte e due.
-  - Assenze dell'anno (dalla 4.2 in cima ad Assenze e ritardi, prima in Tu › Calendario): la card (`attendanceCard` in
+  - Assenze dell'anno (dalla 5.0 in cima ad Assenze e ritardi, prima in Tu › Calendario): la card (`attendanceCard` in
     `views/sections.js`, `attendanceSummary` in `models.js`: giorni di assenza, presenze e assenze in percentuale sui
     giorni di lezione passati, quante se ne possono ancora fare). Limite di serie un quarto dei giorni di lezione
     (`defaultAbsenceLimit`), oppure quello della scuola dal foglio "Assenze consentite" (matita, 0–366 giorni, "Usa il
@@ -407,7 +407,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     (`primaryTabs(…, { scrollable: true })`, `viewer-sheet`), lettere e numeri fermi (`position: sticky`). Provati con i
     file di prova di BCW-android (`app/src/test/resources/office`, stessi risultati dei test di Android) e con quelli
     scritti nei suoi test; non provati file veri dei docenti.
-- 4.2, funzioni intelligenti (branch `v4.2-ai`, in pari con BCW per Android `v4.2-ai`; il documento di riferimento è
+- 5.0, funzioni intelligenti (branch `v5.0-ai`, in pari con il ramo `v5.0` di BCW per Android; il documento di riferimento è
   `AGENTS.md` di BCW-android, sezioni 3.4 e 3.7). Versione in `js/updates.js`, cache `bcw-v23` in `sw.js` (con tutti i moduli
   nuovi nella `SHELL`). Principi: le regole fanno tutto da sole e sono il valore di serie; un modello aggiunge soltanto,
   mai voti né date; il registro non cambia; le correzioni dell'utente vincono; una circolare non letta non si apre da
@@ -463,7 +463,7 @@ Rispondi all'utente in **italiano**. Testi UI e commenti in italiano.
     regole, modello di questo browser, risposta sincronizzata. Con un testo cambiato l'impronta non torna e la risposta
     non vale. Il formato è comune alle tre versioni: non cambiarlo da solo. Provato con il codice di BCW-api e due
     browser (stesso scenario di `SmartSyncTest` di Android), non con un account vero.
-- 4.2, tastiera e navigazione (solo web, richiesta dell'utente):
+- 5.0, tastiera e navigazione (solo web, richiesta dell'utente):
   - `js/keyboard.js` ha la tabella `Shortcuts` (una voce per scorciatoia: tasti, titolo, pagine in cui vale), da cui vengono
     sia i tasti (`shortcutFor`, un solo ascoltatore in `app.js`, sezione "Tastiera") sia il foglio di `?`
     (`views/shortcuts.js`) sia i suggerimenti dei pulsanti (`withShortcut`): una scorciatoia nuova si aggiunge lì.

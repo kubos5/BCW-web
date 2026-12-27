@@ -673,7 +673,7 @@ const leavesAlignment = (store, g) => store.alignment === 'automatic'
   && !(g.firstHourStart % 30 === 0 && (g.hourLength === 30 || g.hourLength === 60));
 
 /**
- * Le impostazioni della generazione, nel foglio e nell'introduzione (disposizione della 4.2, come in BCW per
+ * Le impostazioni della generazione, nel foglio e nell'introduzione (disposizione della 5.0, come in BCW per
  * Android). In grande le due cose che servono sempre: quando comincia la prima ora e quanto dura. Attaccata
  * sotto c'è la giornata che ne esce, dove si toccano i passaggi tra le ore per mettere gli intervalli. Il
  * resto, che va quasi sempre bene com'è, sta in una frase con le scelte da toccare. `id` è la chiave dello
@@ -803,7 +803,7 @@ function renderGenerator(ctx, id) {
  * Scarica le lezioni registrate e ne ricava una bozza dell'orario (`makeTimetableDraft`
  * nell'app), sempre con gli orari esatti delle ore indicate: se non stanno nell'allineamento
  * automatico, applicandola l'orario passa a quello libero (`applyDraft`). Prima le lezioni
- * venivano spostate all'ora o alla mezz'ora più vicina. Dalla 4.2 supplenze e attività di tutti diventano la
+ * venivano spostate all'ora o alla mezz'ora più vicina. Dalla 5.0 supplenze e attività di tutti diventano la
  * materia del docente di quell'ora (`effectiveSubjects`), i nomi lunghi si accorciano (`shortSubjectNames`) e,
  * con un modello che scrive, le ore può deciderle lui. Usata dal foglio e dall'introduzione.
  */

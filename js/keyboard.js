@@ -1,4 +1,4 @@
-// Tastiera (4.2): le scorciatoie, con un elenco solo per riconoscerle, per i suggerimenti dei
+// Tastiera (5.0): le scorciatoie, con un elenco solo per riconoscerle, per i suggerimenti dei
 // pulsanti e per il foglio "Scorciatoie da tastiera" (`views/shortcuts.js`), e il fuoco nei livelli
 // sopra la pagina (menu, dialoghi, fogli) e negli elenchi, così BCW si usa anche senza mouse.
 //

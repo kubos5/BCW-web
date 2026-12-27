@@ -1,4 +1,4 @@
-// Il foglio "Scorciatoie da tastiera" (4.2, tasto ?): tutte le scorciatoie di `Shortcuts`, per posto
+// Il foglio "Scorciatoie da tastiera" (5.0, tasto ?): tutte le scorciatoie di `Shortcuts`, per posto
 // in cui servono, con i tasti come sono scritti sulla tastiera (⌘ e ⌥ sui Mac).
 
 import { listGroup } from '../components.js';

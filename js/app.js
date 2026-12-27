@@ -126,7 +126,7 @@ function visibleTabs() {
   return model.preferences.showsTimetableTab ? tabs : tabs.filter((tab) => tab !== 'timetable');
 }
 
-/** La sezione ha una voce nella barra laterale (4.2: si possono spostare e nascondere, `js/sidebar.js`). */
+/** La sezione ha una voce nella barra laterale (5.0: si possono spostare e nascondere, `js/sidebar.js`). */
 const inRail = (key) => app.wide && sidebarSections(model.preferences).includes(key);
 
 /** Le schede principali nell'ordine in cui compaiono: sugli schermi larghi quello della barra laterale. */
@@ -143,7 +143,7 @@ function sectionShortcut(key) {
 }
 
 /**
- * Pagine con cui si apre una sezione: una scheda principale da sola, tutte le altre dentro Tu (4.2), con la
+ * Pagine con cui si apre una sezione: una scheda principale da sola, tutte le altre dentro Tu (5.0), con la
  * freccia che ci riporta. Sta dentro Tu anche una scheda principale nascosta dalla barra laterale.
  */
 const rootStack = (key) => (key === 'search' || (app.wide ? tabs.includes(key) && inRail(key) : tabs.includes(key)) ? [key] : ['you', key]);
@@ -995,7 +995,7 @@ function fitTimeFields() {
 /**
  * Il giorno in grande (Dashboard, Orario): il nome e la data lasciano libero il posto dei pulsanti fermi
  * accanto (`--nav-w`) e il nome che non ci sta si rimpicciolisce fino al 70%, come `minimumScaleFactor(0.7)`
- * nell'app, invece di finire subito con i puntini. Se non basta, di "Domani" resta l'icona (4.2). Il morph
+ * nell'app, invece di finire subito con i puntini. Se non basta, di "Domani" resta l'icona (5.0). Il morph
  * toglie le misure e la classe scritte qui, quindi si rimisura a ogni disegno (prima che la pagina si veda).
  */
 function fitDayTitles() {
@@ -1328,7 +1328,7 @@ function renderDesktop(ctx, page) {
  * poi i gruppi (Comunicazioni, Valutazioni, Frequenza, Didattica) che si chiudono toccandone il titolo; da
  * chiuso il titolo porta la somma dei contatori e, se dentro c'è la sezione aperta, il suo colore.
  * Ridotta alle icone, i titoli non ci sono e si vedono tutte le sezioni. Ordine e sezioni sono quelli
- * scelti dall'utente (4.2, `js/sidebar.js`): dal menu di una voce o da "Personalizza".
+ * scelti dall'utente (5.0, `js/sidebar.js`): dal menu di una voce o da "Personalizza".
  */
 function renderRail() {
   const current = app.nav.current;

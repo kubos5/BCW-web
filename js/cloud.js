@@ -233,7 +233,7 @@ const validators = {
   plusAvatarStyle: oneOf('emblem', 'outline', 'plain'),
   // Assenze consentite per account (4.1.2): id dell'account → giorni.
   absenceLimits: recordOf(Infinity, (n) => Number.isInteger(n) && n >= 0 && n <= 366),
-  // Funzioni intelligenti (4.2), con gli stessi nomi e formati dell'app e di BCW per Android.
+  // Funzioni intelligenti (5.0), con gli stessi nomi e formati dell'app e di BCW per Android.
   smartEvents: isBool,
   smartSummary: isBool,
   smartStudy: isBool,
@@ -250,7 +250,7 @@ const validators = {
   colorStyle: oneOf('tonalSpot', 'vibrant', 'expressive', 'fidelity', 'neutral', 'rainbow', 'fruitSalad'),
   contrast: oneOf('standard', 'medium', 'high'),
   corners: oneOf('square', 'standard', 'round'),
-  // La disposizione della barra laterale (4.2, solo web): le app conservano sul server ciò che non conoscono.
+  // La disposizione della barra laterale (5.0, solo web): le app conservano sul server ciò che non conoscono.
   sidebarLayout: isValidSidebar,
   motion: oneOf('expressive', 'standard', 'reduced'),
   roundedText: oneOf('titles', 'all', 'none'),

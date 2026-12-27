@@ -1,4 +1,4 @@
-// Funzioni intelligenti (4.2): testo, date e ore scritte dai docenti. Regole a mano, senza modelli né rete.
+// Funzioni intelligenti (5.0): testo, date e ore scritte dai docenti. Regole a mano, senza modelli né rete.
 //
 // I moduli di questa cartella sono gli stessi di BCW per Android (`data/smart`, da cui vengono) e dell'app iOS:
 // le tre versioni devono leggere un testo allo stesso modo, quindi una regola si cambia in tutte e tre, con la

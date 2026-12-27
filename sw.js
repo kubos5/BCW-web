@@ -1,7 +1,7 @@
 // Service worker: rende BCW installabile e la apre anche offline.
 // I dati del registro sono salvati a parte (IndexedDB) dall'app stessa.
 
-const VERSION = 'bcw-v23';
+const VERSION = 'bcw-v25';
 // La libreria di Gemma (`js/smart/engine/gemma-worker.js`), che arriva da jsDelivr: a versione fissa, quindi basta
 // scaricarla una volta e resta anche aggiornando BCW. Così il modello risponde anche offline.
 const GEMMA = 'bcw-gemma-0.21.0';

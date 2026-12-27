@@ -1,4 +1,4 @@
-// I nomi delle materie (4.2, come in BCW per Android): la proposta di quelli più corti in cima a Materie e il
+// I nomi delle materie (5.0, come in BCW per Android): la proposta di quelli più corti in cima a Materie e il
 // foglio per cambiarli. Valgono ovunque in BCW; sul registro non cambia nulla.
 
 import { spinner } from '../components.js';
